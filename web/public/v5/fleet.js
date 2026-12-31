@@ -82,7 +82,7 @@ function paintAgents(reset) {
   paintAgentRows(true);
 }
 function agentsPanel() {
-  return `<div class="abs glass agents" style="left:32px;top:332px;width:300px;height:724px;padding:14px 16px 10px">
+  return `<div class="abs glass agents" style="left:32px;top:332px;width:300px;height:calc(724px + var(--dy,0px));padding:14px 16px 10px">
   <div class="row sp"><h2 class="row">${ic('bot')}Agents</h2><span class="faint livecount"></span></div>
   ${(taBind('agpanel', AG, () => { paintAgents(true); repaintTopo(); window.onAgFilter?.(); }), taHtml('agpanel', 'Find an agent or namespace', 'agsearch'))}
   <div class="agpills" role="group" aria-label="Filter agents"></div>
@@ -93,7 +93,7 @@ function agentsPanel() {
 /* ---------- events ---------- */
 const EVH = 77;
 function eventsPanel() {
-  return `<div class="abs glass events" style="left:1560px;top:332px;width:328px;height:724px;padding:14px 16px 8px">
+  return `<div class="abs glass events" style="left:1560px;top:332px;width:328px;height:calc(724px + var(--dy,0px));padding:14px 16px 8px">
   <div class="row sp"><h2 class="row">${ic('pulse')}Events</h2><span class="faint">${isLive() && M.eventTotal > EVENTS.length ? `newest ${EVENTS.length} of ${fmtN(M.eventTotal)}` : `${fmtN(EVENTS.length)} · newest first`}</span></div>
   ${EVENTS.length ? '' : `<div class="empty" style="margin-top:12px">No events ${CTX ? 'for ' + esc(ctxName()) + ' ' : ''}in the ${M.span}</div>`}
   <div id="evlist" class="vl" data-vl="events"></div></div>`;
@@ -126,7 +126,7 @@ function lodPlan() {
   lodGroups = lodNamespaces();
   const any = lodGroups.some(lodIsOpen), ay = {}, agents = [], more = [];
   lodY = [];
-  if (!any) lodGroups.forEach((_, i) => { lodY[i] = 86 + i * Math.min(92, 528 / Math.max(1, lodGroups.length - 1)); });
+  if (!any) lodGroups.forEach((_, i) => { lodY[i] = 86 + i * Math.min(92, (528 + TOPO.GROW) / Math.max(1, lodGroups.length - 1)); });
   let y = 96, end = 0;
   if (any) lodGroups.forEach((g, i) => {
     lodY[i] = y; y += 32;

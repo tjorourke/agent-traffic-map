@@ -180,7 +180,7 @@ button.wt-caret{cursor:pointer} button.wt-caret:hover{background:var(--track);co
 @media (prefers-reduced-motion:reduce){.wt-row.flash{animation:none}}
 
 /* ---------- stage 3: Topology grouping, scrolling and filter ---------- */
-.toposcroll{height:672px;overflow-y:hidden;overflow-x:hidden;position:relative}
+.toposcroll{height:calc(672px + var(--dy,0px));overflow-y:hidden;overflow-x:hidden;position:relative}
 .topo.long .toposcroll{overflow-y:auto;scrollbar-width:thin}
 .topo.long.exploded .toposcroll{overflow-y:hidden}
 .toposcroll>svg{display:block}

@@ -238,7 +238,10 @@ function kpis() {
 /* ---------- topology ---------- */
 /* The gateway boxes sit midway between the agents and what they call: one box, or one per gateway
    stacked in the same column. */
-const TOPO = { AX: 212, G1: [494, 694], DX: 978, SHOW: 8, GY: [68, 626], EXT: 0 };
+/* DY is how much taller than 1080 the canvas is, in its own pixels (see fit). The Topology draws 704 units in 672 px,
+   so GROW is the same extra height in the drawing's units: the least EXT, and what the canvas shows without scrolling. */
+let DY = 0;
+const TOPO = { AX: 212, G1: [494, 694], DX: 978, SHOW: 8, GY: [68, 626], EXT: 0, GROW: 0 };
 /* Which destinations are drawn and where, and the lane each takes through each gateway's box. */
 function topoLayout() {
   const calls = d => callsOf(routesTo(d)), rank = d => ({ llm: 0, mcp: 1, a2a: 2, bypass: 3, egress: 4 })[DEST[d].type] ?? 3;
@@ -266,7 +269,7 @@ function topoLayout() {
   const list = ids.map((d, i) => {
     const one = n === 1 ? 320 : top + i * Math.min(64, (bottom - top) / (n - 1));
     const mine = many ? boxes.map(b => lanes[b.id + '|' + d]).find(v => v != null) : null;
-    return { id: d, y: n === 1 ? 300 : 150 + i * Math.min(100, (448 + EXT) / (n - 1)), lane: mine ?? (many && boxes[0] ? (boxes[0].y0 + boxes[0].y1) / 2 : one) };
+    return { id: d, y: n === 1 ? 300 : 150 + i * Math.min(100 + Math.min(40, TOPO.GROW / 6), (448 + EXT) / (n - 1)), lane: mine ?? (many && boxes[0] ? (boxes[0].y0 + boxes[0].y1) / 2 : one) };
   });
   const spot = d => list.find(o => o.id === d) || list.find(o => o.id === 'more');
   const lane = (d, gw) => (many ? lanes[gw + '|' + spotId(d)] : null) ?? spot(d)?.lane ?? 320;
@@ -287,13 +290,13 @@ let topoTick = () => {}, TOPO_PARTIAL = false;
 function topology() {
   const { AX, G1, DX } = TOPO, lod = lodOn(), live = isLive();
   // The left column first: it says how tall the canvas has to be, and the rest is laid out to that height.
-  TOPO.EXT = 0;
+  TOPO.GROW = Math.round(DY * 704 / 672); TOPO.EXT = TOPO.GROW;
   const plan = lod ? lodPlan() : null, TA = lod ? plan.agents : topoAgents(), filtered = !lod && !!topoFilter();
-  const n = TA.length, tall = !lod && n <= 6, step = lod ? 20 : tall ? 100 : Math.max(20, Math.min(58, 520 / Math.max(1, n - 1))), nh = tall ? 62 : Math.max(17, Math.min(55, step - 3));
+  const n = TA.length, tall = !lod && n <= 6, step = lod ? 20 : tall ? 100 + Math.min(40, TOPO.GROW / 6) : Math.max(20, Math.min(58, (520 + TOPO.GROW) / Math.max(1, n - 1))), nh = tall ? 62 : Math.max(17, Math.min(55, step - 3));
   const AY = lod ? plan.ay : Object.fromEntries(TA.map((a, i) => [a.id, (tall ? 138 : 92) + i * step]));
   const colEnd = lod ? plan.end : n ? (tall ? 138 : 92) + (n - 1) * step + nh / 2 : 0;
-  TOPO.EXT = Math.max(0, Math.ceil(colEnd + 14 - TOPO.GY[1]));
-  const EXT = TOPO.EXT, H = 704 + EXT, L = topoLayout();
+  TOPO.EXT = Math.max(TOPO.GROW, Math.ceil(colEnd + 14 - TOPO.GY[1]));
+  const EXT = TOPO.EXT, H = 704 + EXT, long = EXT > TOPO.GROW, L = topoLayout();
   const pairs = [];
   for (const a of TA) {
     const m = new Map();
@@ -378,7 +381,7 @@ function topology() {
 
   // What the canvas says about itself: how many agents are drawn, and why an agent has no line.
   const idle = filtered && TA.length && TA.every(a => !routesOf(a.id).length);
-  const note = lod ? '' : filtered ? `${TA.length === 1 ? esc(TA[0].name) : `${fmtN(TA.length)} of ${fmtN(AGENTS.length)} agents`} · filter on` : `${plural(TA.length, 'agent')}${EXT ? ' · scroll for more' : ''}`;
+  const note = lod ? '' : filtered ? `${TA.length === 1 ? esc(TA[0].name) : `${fmtN(TA.length)} of ${fmtN(AGENTS.length)} agents`} · filter on` : `${plural(TA.length, 'agent')}${long ? ' · scroll for more' : ''}`;
   // Live with nothing happening: the boxes stay, and the canvas says so rather than drawing old traffic.
   const liveLn = nowOnly ? (lod ? lodTrunksLive() : liveN) : 0;
   const qb = L.boxes[0] ? { x: (G1[0] + G1[1]) / 2, y: Math.round((L.boxes[0].y0 + L.boxes[0].y1) / 2) - 40 } : { x: 594, y: 300 };
@@ -388,7 +391,7 @@ function topology() {
   const forced = topoForced() && !topoFilter();
   const ctl = `<div class="topoctl"><div class="seg mini topogroup" role="group" aria-label="Draw the Topology by">${[['agents', 'Agents', forced ? `More than ${TOPO_FORCE} agents are always grouped by namespace` : 'One box per agent'], ['ns', 'Namespaces', 'One box per namespace. Open a namespace to see its agents']].map(([k, n, tip]) => `<button type="button" data-topogroup="${k}" class="${(k === 'ns') === lod ? 'on' : ''}" aria-pressed="${(k === 'ns') === lod}" title="${tip}"${k === 'agents' && forced ? ' disabled' : ''}${filtered ? ' disabled' : ''}>${n}</button>`).join('')}</div>${lod ? `<button type="button" class="pill topoexpand" data-topoexpand="${plan.allOpen ? 'none' : 'all'}">${plan.allOpen ? 'Collapse all' : 'Expand all'}</button>` : ''}
     <div class="toponote faint" id="lodnote" title="${esc(note.replace(/<[^>]+>/g, ''))}">${note}</div>${nowOnly ? `<div class="toponote faint" id="linesnote" title="${esc(lnote)}">${lnote}</div>` : ''}</div>`;
-  return `<div class="abs glass topo${EXT ? ' long' : ''}" style="left:348px;top:332px;width:1196px;height:724px">
+  return `<div class="abs glass topo${long ? ' long' : ''}" style="left:348px;top:332px;width:1196px;height:calc(724px + var(--dy,0px))">
   <div class="row sp" style="padding:16px 18px 0"><h2 class="row">${ic('link')}Topology</h2>
     <div class="row muted topolegend" style="gap:9px;font-size:12px">
       <span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted)" stroke-width="2"/></svg>via gateway</span>
@@ -1394,24 +1397,42 @@ stage.addEventListener('mouseleave', () => hotLine(null));
 stage.addEventListener('focusin', e => hotLine(e.target));
 stage.addEventListener('focusout', () => hotLine(null));
 
-/* Wide windows get the 16:9 canvas, scaled. Narrow ones (phones, and tablets either way up) get a scrolling
-   page at full size: below 1100 px the canvas would be scaled to under 58%, too small to read or to touch. */
+/* Wide windows get the 1920 px canvas, scaled. At 16:9 it is 1080 px tall; in a taller window the canvas grows
+   downwards by --dy so the panels reach the bottom of the window, and a window wider than 16:9 keeps the bands
+   at its sides. Narrow ones (phones, and tablets either way up) get a scrolling page at full size: below
+   1100 px the canvas would be scaled to under 58%, too small to read or to touch. */
 function fit() {
-  const slim = innerWidth < 1100, was = root.classList.contains('narrow');
+  const slim = innerWidth < 1100, was = root.classList.contains('narrow'), grew = DY;
   root.classList.toggle('narrow', slim);
   if (slim) {
-    root.style.setProperty('--vx', '0px'); root.style.setProperty('--vy', '0px');
+    DY = 0;
+    root.style.setProperty('--vx', '0px'); root.style.setProperty('--vy', '0px'); root.style.setProperty('--dy', '0px');
     stage.style.transform = 'none'; stage.style.width = innerWidth + 'px'; stage.style.height = innerHeight + 'px';
   } else {
-    const k = Math.min(innerWidth / 1920, innerHeight / 1080);
-    stage.style.width = '1920px'; stage.style.height = '1080px';
+    const k = Math.min(innerWidth / 1920, innerHeight / 1080), H = Math.max(1080, Math.round(innerHeight / k));
+    DY = H - 1080;
+    stage.style.width = '1920px'; stage.style.height = H + 'px';
+    root.style.setProperty('--dy', DY + 'px');
     root.style.setProperty('--vx', Math.ceil((innerWidth / k - 1920) / 2) + 'px');
-    root.style.setProperty('--vy', Math.ceil((innerHeight / k - 1080) / 2) + 'px');
-    stage.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`;
+    root.style.setProperty('--vy', Math.max(0, Math.ceil((innerHeight / k - H) / 2)) + 'px');
+    stage.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${Math.max(0, (innerHeight - H * k) / 2)}px) scale(${k})`;
   }
   // Widths measured by the virtual lists change between the two layouts.
   if (BY && was !== slim) { closeAll(); show(view); }
+  // A taller or shorter canvas: the page is drawn again at its new height and an open card is centred again.
+  else if (BY && !slim && grew !== DY) { show(view); recentre(); }
   placeEmbed();
+}
+/* Open cards keep their place across the window: each is put back in the middle of the canvas it now has. */
+function recentre() {
+  const H = stage.offsetHeight;
+  stack.forEach((rec, i) => {
+    const box = rec.el.querySelector('.modal'); if (!box) return;
+    if (box.style.maxHeight) box.style.maxHeight = H - (i ? 74 : 32) + 'px';
+    rec.h = box.offsetHeight; rec.y = Math.max(i ? 58 : 16, (H - rec.h) / 2);
+    box.style.top = rec.y + 'px';
+    const back = rec.el.querySelector(':scope > [data-back]'); if (back) back.style.top = rec.y - 42 + 'px';
+  });
 }
 addEventListener('resize', fit);
 // Decode the artwork once the page is up, so the first agent card opens without a stall and the first load is not slowed.
