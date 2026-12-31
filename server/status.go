@@ -95,6 +95,8 @@ type Status struct {
 	Traffic       StatusTraffic  `json:"traffic"`
 	Alerts        []Alert        `json:"alerts"`
 	Cursor        int64          `json:"cursor"`
+	// Fleet is every agent and the worker pools, sent only when asked for with ?fleet=1.
+	Fleet *StatusFleet `json:"fleet,omitempty"`
 }
 
 // ---- the roll-up ----
@@ -564,5 +566,9 @@ func (s *Server) statusHandler(w http.ResponseWriter, r *http.Request) {
 	since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
 	st := s.evaluate(r.Context(), window)
 	st.Alerts, st.Cursor = s.status.outbox.latest(since, limit)
+	if q.Get("fleet") == "1" {
+		f := s.fleet(r.Context(), window)
+		st.Fleet = &f
+	}
 	writeJSON(w, 200, st)
 }

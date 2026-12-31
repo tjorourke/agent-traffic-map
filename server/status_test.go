@@ -442,3 +442,113 @@ func TestMockScenarios(t *testing.T) {
 		}
 	}
 }
+
+// ?fleet=1 adds the agents and worker pools, from the model the web page draws.
+func TestStatusFleet(t *testing.T) {
+	h, s := statusApp(t)
+	token := "Bearer " + s.status.token
+	if w := ask(h, "GET", "/api/status?fleet=1", ""); w.Code != 401 || strings.Contains(w.Body.String(), "fleet") {
+		t.Fatalf("fleet without the token: %d %s", w.Code, w.Body)
+	}
+	var plain map[string]any
+	if err := json.Unmarshal(ask(h, "GET", "/api/status", token).Body.Bytes(), &plain); err != nil || plain["fleet"] != nil {
+		t.Fatalf("fleet was sent without being asked for: %v %v", err, plain["fleet"])
+	}
+	now := time.Now()
+	for i, e := range []Event{
+		{ID: "ok", Ts: now.Add(-3 * time.Minute), Actor: "bot", Hop: "agent>gateway>mcp", Verdict: VerdictAllow, FlowType: FlowMCP, Target: "mcp-web", Tool: "fetch"},
+		{ID: "no", Ts: now.Add(-2 * time.Minute), Actor: "bot", Hop: "agent>gateway>blocked", Verdict: VerdictBlock, FlowType: FlowMCP, Target: "mcp-web", Tool: "fetch", Policy: "Authorization"},
+		{ID: "life", Ts: now.Add(-9 * time.Minute), Actor: "bot", Hop: "substrate", FlowType: FlowSubstrate, Detail: "resumed from snapshot", LatencyMs: 80},
+	} {
+		if !s.Builder.Store.Add(e) {
+			t.Fatalf("event %d not stored", i)
+		}
+	}
+	w := ask(h, "GET", "/api/status?fleet=1", token)
+	var st Status
+	if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil || st.Fleet == nil {
+		t.Fatalf("no fleet: %v %s", err, w.Body)
+	}
+	if strings.Contains(w.Body.String(), s.status.token) {
+		t.Error("the answer carries the token")
+	}
+	f := st.Fleet
+	if len(f.Agents) != 1 || len(f.Pools) != 1 {
+		t.Fatalf("fleet = %+v", f)
+	}
+	a := f.Agents[0]
+	if a.Name != "bot" || a.Namespace != "orchard" || a.State != "running" || a.Pool != "orchard/p" || a.Requests != 2 || a.Denied != 1 || a.Bypass != 0 ||
+		a.SinceMinutes != 9 || len(a.Series) != buckets || a.Link != "/?ctx=bot" {
+		t.Errorf("agent = %+v", a)
+	}
+	kinds := []string{}
+	for _, e := range a.Events {
+		kinds = append(kinds, e.Kind)
+	}
+	if strings.Join(kinds, " ") != "denied allowed lifecycle" {
+		t.Errorf("events, newest first = %v", kinds)
+	}
+	if p := f.Pools[0]; p.ID != "orchard/p" || p.Slots != 1000 || p.Used != 2 || len(p.Workers) != 1 || p.Workers[0].ID != "w1" {
+		t.Errorf("pool = %+v", p)
+	}
+}
+
+func TestFleetState(t *testing.T) {
+	for state, want := range map[string]string{"Ready": "idle", "Idle": "suspended", "": "suspended", "Solving": "running", "Initialising": "starting", "Pending": "pending", "n/a": "unknown"} {
+		if got := fleetState(V5Agent{State: state}); got != want {
+			t.Errorf("fleetState(%q) = %q, want %q", state, got, want)
+		}
+	}
+	if got := fleetState(V5Agent{State: "Idle", Running: true}); got != "running" {
+		t.Errorf("a running agent reads %q", got)
+	}
+}
+
+// Mock mode fills the fleet too: four agents, two pools, and a full pool in the incident.
+func TestMockFleet(t *testing.T) {
+	old := registry.Load()
+	t.Cleanup(func() { registry.Store(old) })
+	t.Setenv("STATUS_TOKEN", "sample-token")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := mockServer(ctx, t.TempDir(), fstest.MapFS{})
+	s.status.ready.Store(true)
+	h := s.Handler()
+	get := func() StatusFleet {
+		var st Status
+		if err := json.Unmarshal(ask(h, "GET", "/api/status?fleet=1", "Bearer sample-token").Body.Bytes(), &st); err != nil || st.Fleet == nil {
+			t.Fatalf("no fleet: %v", err)
+		}
+		return *st.Fleet
+	}
+	f := get()
+	states := map[string]string{}
+	for _, a := range f.Agents {
+		states[a.Name] = a.State
+		if a.Requests == 0 || a.Pool == "" {
+			t.Errorf("agent %+v has no requests or pool", a)
+		}
+	}
+	if len(f.Agents) != 4 || states["ticket-triage"] != "running" || states["reply-drafter"] != "suspended" || len(f.Pools) != 2 {
+		t.Fatalf("healthy fleet: %v, %d pools", states, len(f.Pools))
+	}
+	for _, p := range f.Pools {
+		if p.Slots != mockSlots || p.Used < 1 || p.Used >= p.Slots || len(p.Workers) != 1 || len(p.Workers[0].Agents) != int(p.Used) {
+			t.Errorf("healthy pool %+v", p)
+		}
+	}
+	ask(h, "POST", "/api/status/mock?scenario=incident", "Bearer sample-token")
+	f = get()
+	full := false
+	for _, p := range f.Pools {
+		full = full || p.Used == p.Slots
+	}
+	denied, bypass := 0, 0
+	for _, a := range f.Agents {
+		denied += a.Denied
+		bypass += a.Bypass
+	}
+	if !full || denied == 0 || bypass == 0 {
+		t.Errorf("incident fleet: full %v, denied %d, bypass %d", full, denied, bypass)
+	}
+}

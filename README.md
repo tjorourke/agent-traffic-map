@@ -144,17 +144,20 @@ keeps in `DATA_DIR/status-token` (mode 0600). The log names the file and never t
 ```sh
 curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/api/status'
 curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/api/status?window=15&alerts=5&since=12'
+curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/api/status?fleet=1'
 ```
 
 `window` is in minutes (5 to 1440, default 60). `alerts` is how many of the newest alerts to return
 (default 20, at most 100) and `since` returns only those with a higher `seq`; `cursor` is the value
-to send as `since` next time. An alert is written once, when its condition first appears, and is
+to send as `since` next time. `fleet=1` adds every agent (state, request and denied counts, a series and
+its newest events) and the worker pools (slots, slots used, workers), from the model the page itself
+draws. An alert is written once, when its condition first appears, and is
 marked `resolved` when the condition is gone. The fields are listed in the [guide](docs/guide.md#status).
 
 ### Mock mode
 
 `MOCK=1` starts the server with no Kubernetes client and no telemetry source. It invents four agents
-in the namespaces `finance` and `support` and two gateways, and writes the access records they would
+in the namespaces `finance` and `support`, a worker pool for each and two gateways, and writes the access records they would
 have logged. Those go through the same parsers, roll-up and alert outbox as real ones, and `mode` in
 the answer is `simulated`. The scenario is switched while it runs:
 
@@ -179,7 +182,7 @@ read-only), is never cached, and never logs the token. The address in the code i
 `AUTH_REDIRECT_URL`, so a request cannot choose it. Without sign-in set up there is no code, and the
 token is read from the Secret as above.
 
-The phone app and its widgets that read this endpoint are in [`mobile/`](mobile/README.md).
+The phone app (kagent Traffic Flow) and its widgets that read this endpoint are in [`mobile/`](mobile/README.md).
 
 ## Tests
 

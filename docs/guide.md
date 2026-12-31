@@ -521,7 +521,7 @@ light and dark, and changes nothing.
 | `POST /api/replay/start` `{"id":...}` | returns a recording for this viewer to play |
 | `POST /api/replay/stop` | back to live |
 | `POST /api/record/start`, `/api/record/stop` | capture live events to JSON (signed-in admin) |
-| `GET /api/status?window=&alerts=&since=` | (bearer token) the roll-up for a phone: state, reasons, counts and the newest alerts. See [Status](#status) |
+| `GET /api/status?window=&alerts=&since=&fleet=1` | (bearer token) the roll-up for a phone: state, reasons, counts and the newest alerts, and with `fleet=1` every agent and the worker pools. See [Status](#status) |
 | `POST /api/status/mock?scenario=healthy\|warning\|incident` | (bearer token) only when the server runs with `MOCK=1`: switch the invented scenario |
 | `GET /api/phone/connect` | (signed-in session, same origin, CSRF token) the link and QR code that connect the phone app: `server`, `host`, `link`, `qr` (an SVG). Never cached |
 
@@ -566,6 +566,7 @@ kubectl -n agent-flow-ui get secret agent-flow-ui-status-token -o jsonpath='{.da
 | `traffic` | `callsLastMinute` and `deniedLastMinute`; 0 means idle |
 | `alerts` | the newest `alerts` entries (default 20, at most 100) with `seq` above `since`, newest first |
 | `cursor` | the highest `seq` given out so far |
+| `fleet` | only with `fleet=1`: `agents` and `pools`, described below |
 
 An alert has `seq`, `id`, `at`, `severity`, `kind`, `resolved`, `title`, `reason`, `agent`,
 `namespace`, `gateway`, `target`, `policy` and `link`. `link` is a path on this site: `/?ctx=<agent>`
@@ -581,6 +582,23 @@ comes back. A change of the overall state is an entry of `kind` `state`, whose `
 new state (`healthy` included). The last 500 entries are kept in `DATA_DIR/status-outbox.json`, so
 `seq` goes on after a restart. Marking an entry resolved does not give it a new `seq`: ask without
 `since` to see which of the older alerts have closed.
+
+`fleet=1` adds the agents and the worker pools, for the phone app's Agents and Workers tabs. They are
+a projection of the model `GET /api/v5` builds over the same `window`, so the phone and the page show
+the same thing; token totals and traces are left out, so nothing extra is read from ClickHouse or Tempo.
+
+* An agent has `name`, `namespace`, `state`, `pool`, `worker`, `sinceMinutes`, `requests`, `denied`,
+  `bypass`, `series`, `events` and `link`. `state` is the badge the Agents panel shows (`running`,
+  `suspended`, `idle`, `starting`, `pending` or `unknown`). `sinceMinutes` is the time since its last
+  resume or suspend record, `-1` when there is none. `series` is its requests over the window in 24
+  buckets, oldest first. `events` are its newest eight, each with `at`, `kind` (`allowed`, `denied`,
+  `bypass` or `lifecycle`), `title` and `detail`.
+* A pool has `id` (`namespace/name`), `runtimeClass`, `slots`, `used` and `workers`; a worker has `id`,
+  `slots`, `used` and the `agents` holding a slot on it. `used` is what the worker reports, which can
+  be more than the agents it names. These are current values: no source keeps slot history.
+
+With `MOCK=1` the four invented agents run in two pools of four slots, one agent is suspended, and the
+`incident` scenario fills the finance pool.
 
 Bypasses are the ones the Live view shows, found in the egress log. The ones only an agent's own
 span shows (the Bypass report's ClickHouse rows) are not part of the status.

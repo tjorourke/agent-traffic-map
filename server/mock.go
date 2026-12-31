@@ -33,6 +33,49 @@ var mockAgents = []struct{ ns, name, tool, server string }{
 	{"finance", "invoice-matcher", "read_ledger", "mcp-ledger"},
 }
 
+var mockNamespaces = []string{"finance", "support"}
+
+// mockSlots is each invented worker's capacity.
+const mockSlots = 4
+
+// mockDash is what the Agent Substrate dashboard would report: every agent has a
+// sandbox, and the last one listed is suspended. In the incident scenario the
+// finance pool is full.
+func mockDash(scenario string) *dashSnapshot {
+	d := &dashSnapshot{}
+	for _, ns := range mockNamespaces {
+		w := dashWorker{Name: "mock-worker-" + ns, Namespace: ns, Pool: "general", Pod: "general-" + ns + "-0", State: "READY"}
+		used := 0
+		for i, a := range mockAgents {
+			if a.ns != ns {
+				continue
+			}
+			state := "RUNNING"
+			if i == len(mockAgents)-1 && scenario == statusHealthy || a.name == "reply-drafter" {
+				state = "SUSPENDED"
+			} else {
+				w.ActorNames = append(w.ActorNames, "session-"+a.name)
+				used++
+			}
+			d.Actors = append(d.Actors, struct {
+				Atespace string `json:"atespace"`
+				Name     string `json:"name"`
+				State    string `json:"state"`
+			}{ns, "session-" + a.name, state})
+		}
+		if scenario == statusIncident && ns == "finance" {
+			used = mockSlots // sandboxes the dashboard does not name hold the rest
+		}
+		w.Resources = append(w.Resources, struct {
+			Name      string `json:"name"`
+			Capacity  string `json:"capacity"`
+			Allocated string `json:"allocated"`
+		}{"actors", fmt.Sprint(mockSlots), fmt.Sprint(used)})
+		d.Workers = append(d.Workers, w)
+	}
+	return d
+}
+
 type mockLister struct {
 	mu    sync.RWMutex
 	kinds map[string][]*unstructured.Unstructured
@@ -64,6 +107,7 @@ type mockState struct {
 	n        int
 	store    *Store
 	lister   *mockLister
+	dash     *Dash
 }
 
 // reset empties the store, so that a new scenario is not judged on the last one's records.
@@ -85,6 +129,7 @@ func newMockLister() *mockLister {
 	agents, routes := []string{}, []string{}
 	for _, a := range mockAgents {
 		agents = append(agents, fmt.Sprintf(`{"apiVersion":"api.kagent.dev/v1alpha3","kind":"Agent","metadata":{"name":%q,"namespace":%q},
+			"spec":{"harnessRef":{"name":"substrate"}},
 			"status":{"conditions":[{"type":"Accepted","status":"True"},{"type":"Ready","status":"True"}]}}`, a.name, a.ns))
 	}
 	for _, r := range []string{"llm-default", "mcp-helpdesk", "mcp-ledger", "mcp-billing"} {
@@ -96,6 +141,19 @@ func newMockLister() *mockLister {
 			"spec":{"targetRefs":[{"kind":"HTTPRoute","name":%q}],%s}}`, name, mockGatewayNS, route, spec)
 	}
 	l.set("agents", agents...)
+	// One worker pool per namespace, each with one worker, so the phone's Workers tab has something to draw.
+	pools, harnesses, pods := []string{}, []string{}, []string{}
+	for _, ns := range mockNamespaces {
+		pools = append(pools, fmt.Sprintf(`{"apiVersion":"ate.dev/v1","kind":"WorkerPool","metadata":{"name":"general","namespace":%q},
+			"spec":{"replicas":1,"sandboxClasses":[{"name":"gvisor"}]},"status":{"readyReplicas":1}}`, ns))
+		harnesses = append(harnesses, fmt.Sprintf(`{"apiVersion":"api.kagent.dev/v1alpha3","kind":"Harness","metadata":{"name":"substrate","namespace":%q},
+			"spec":{"substrate":{"workerPoolRef":{"name":"general"}}}}`, ns))
+		pods = append(pods, fmt.Sprintf(`{"apiVersion":"v1","kind":"Pod","metadata":{"name":%q,"namespace":%q,"uid":%q,"labels":{"ate.dev/worker-pool":"general"}}}`,
+			"general-"+ns+"-0", ns, "mock-worker-"+ns))
+	}
+	l.set("workerpools", pools...)
+	l.set("harnesses", harnesses...)
+	l.set("pods", pods...)
 	l.set("httproutes", routes...)
 	l.set("policies",
 		policy("billing-tool-allow-list", "mcp-billing", `"backend":{"mcp":{"authorization":{}}}`),
@@ -113,8 +171,11 @@ func (m *mockState) set(scenario string) {
 	m.store.reset()
 	now := time.Now().UTC()
 	for _, a := range mockAgents {
-		m.store.Place(placement{Session: "session-" + a.name, Atespace: a.ns, Agent: a.name, At: now})
+		m.store.Place(placement{Session: "session-" + a.name, Atespace: a.ns, Agent: a.name, WorkerUID: "mock-worker-" + a.ns, At: now})
 	}
+	m.dash.mu.Lock()
+	m.dash.snap = mockDash(scenario)
+	m.dash.mu.Unlock()
 	for back := 10 * time.Minute; back > 0; back -= mockBeat {
 		m.beat(now.Add(-back))
 	}
@@ -167,13 +228,13 @@ func (m *mockState) beat(ts time.Time) {
 
 // mockServer is the whole app on invented data.
 func mockServer(ctx context.Context, dir string, static fs.FS) *Server {
-	m := &mockState{store: NewStore(), lister: newMockLister()}
+	m := &mockState{store: NewStore(), lister: newMockLister(), dash: &Dash{}}
 	r := buildRegistry(nil)
 	r.cluster(m.lister, Scope{})
 	registry.Store(r)
 	clusterName = "mock"
 	ch := &ClickHouse{}
-	b := &Builder{CH: ch, Lister: m.lister, Store: m.store, Dash: &Dash{}, Prom: &Prom{}, Scope: Scope{}}
+	b := &Builder{CH: ch, Lister: m.lister, Store: m.store, Dash: m.dash, Prom: &Prom{}, Scope: Scope{}}
 	app := &Server{Builder: b, Recorder: &Recorder{dir: dir, builder: b}, Static: static, History: &History{CH: ch}, mock: m}
 	app.status = newStatusState(dir)
 	// Its own outbox: an invented incident must not end up in a real one's history.
