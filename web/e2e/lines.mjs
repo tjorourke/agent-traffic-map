@@ -105,6 +105,12 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
       const what = byKey ? 'the dashed bypass line' : 'a line'
       const w0 = await page.evaluate(k => parseFloat(getComputedStyle(document.querySelector(`#topo [data-key="${CSS.escape(k)}"]`)).strokeWidth), hk)
       await page.mouse.move(hp.x, hp.y); await page.waitForTimeout(250)
+      // The stroke width animates. On a slow runner the transition can start late, so wait for it to finish before measuring.
+      // If it never finishes, the assertions below still report the measured state.
+      await page.waitForFunction(() => {
+        const hot = [...document.querySelectorAll('#topo .hot')];
+        return hot.length > 0 && hot.every(e => { getComputedStyle(e).strokeWidth; return e.getAnimations().every(a => a.transitionProperty !== 'stroke-width' || a.playState === 'finished' || a.playState === 'idle') });
+      }, null, { timeout: 5000 }).catch(e => { if (e.name !== 'TimeoutError') throw e });
       const hov = await litFor(hk)
       ok(hov.hit && hov.hot && hov.glow && hov.dim, `7px off ${what} it lights up under the pointer, and the other lines dim`, JSON.stringify(hov))
       ok(Math.abs(hov.w - w0 - 1.5) < 0.2 && hov.band === 0, `the line itself gets 1.5px thicker (${w0}px to ${hov.w}px) and no wide band is drawn over it`, JSON.stringify(hov))
