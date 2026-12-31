@@ -9,6 +9,7 @@ import { Appear, Bleed, Button, Columns, DemoBadge, Glass, Label, Pill, Rise, Sc
 import { RollingNumber } from '../ui/RollingNumber'
 import { StateBand, StateRing } from '../ui/StateRing'
 import { TrafficLane } from '../ui/TrafficLane'
+import { InstanceSummary } from '../ui/InstanceGroups'
 import { font, useTheme, useWide } from '../ui/theme'
 import { useNow } from '../ui/useNow'
 
@@ -137,16 +138,18 @@ export default function Status() {
     </Rise>
   )
 
+  const instances = s.fleet?.agents ? <InstanceSummary agents={s.fleet.agents} /> : null
+
   const mode = s.mode === 'demo' ? <DemoBadge /> : <Pill label={MODE_LABEL[s.mode]} dot={s.mode === 'live' ? tone(p, 'healthy').band : undefined} />
   return (
     <Screen title="Status" health={s.health} right={mode}
       sub={story ? 'Made-up data · no server is being asked' : sampleData ? `Sample data · finance story · last ${s.windowMinutes} min` : `Last ${s.windowMinutes} min · updated ${ago(new Date(updatedAt).toISOString(), now)}`}>
       {wide ? (
         <Columns
-          left={<View style={{ gap: 12 }}><Rise>{hero}</Rise>{stale}{grid}{lane}{foot}</View>}
+          left={<View style={{ gap: 12 }}><Rise>{hero}</Rise>{stale}{instances}{grid}{lane}{foot}</View>}
           right={<View style={{ gap: 12 }}>{pool}{latest}</View>} />
       ) : (
-        <View style={{ gap: 12 }}><Rise>{hero}</Rise>{stale}{grid}{lane}{pool}{latest}{foot}</View>
+        <View style={{ gap: 12 }}><Rise>{hero}</Rise>{stale}{instances}{grid}{lane}{pool}{latest}{foot}</View>
       )}
     </Screen>
   )

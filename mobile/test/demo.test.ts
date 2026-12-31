@@ -48,7 +48,7 @@ test('healthy: steady traffic, nothing refused, nothing open', () => {
   assert.deepEqual(s.alerts, [])
   assert.ok(s.traffic.callsLastMinute > 0)
   assert.equal(s.traffic.deniedLastMinute, 0)
-  assert.equal(s.counts.agents, 5)
+  assert.equal(s.counts.agents, 6)
   assert.ok(metrics(s.counts).every((m) => m.value === 0))
 })
 

@@ -2,7 +2,7 @@
 // They are drawn from the sample data and from the finance demo, so these also
 // check that both fill the new tabs.
 import { beforeEach, describe, expect, jest, test } from '@jest/globals'
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 import { DEMO_STEPS, demoSnapshot } from '../src/shared/demo'
 import { sample } from '../src/shared/sample'
@@ -87,12 +87,25 @@ describe('the header and the tab bar', () => {
 })
 
 describe('Agents', () => {
-  test('lists every sample agent under its namespace', async () => {
+  test('lists every sample agent under its kagent instance with its namespace', async () => {
+    await render(<Agents />)
+for (const a of mockStore.snapshot.fleet.agents) {
+      const header = screen.getByTestId('instance-' + a.kagentInstance)
+      expect(within(header).getByText(a.namespace)).toBeTruthy()
+    }
+    for (const a of mockStore.snapshot.fleet.agents) expect(screen.getByTestId(a.kagentInstance === 'cluster-b' && a.name === 'invoice-triage' ? `agent-${a.name}@cluster-b` : `agent-${a.name}`)).toBeTruthy()
+    expect(mockStore.snapshot.fleet.agents.length).toBe(mockStore.snapshot.counts.agents)
+  })
+
+  test('lists every agent under its namespace when no kagent instance is recorded', async () => {
+    const original = sample('healthy')
+    const agents = original.fleet!.agents.filter(a => !(a.kagentInstance === 'cluster-b' && a.name === 'invoice-triage')).map(({ kagentInstance, ...a }) => a)
+    reset({ snapshot: { ...original, counts: { ...original.counts, agents: agents.length }, fleet: { ...original.fleet!, agents } } })
     await render(<Agents />)
     expect(screen.getByText('payments')).toBeTruthy()
     expect(screen.getByText('risk')).toBeTruthy()
     expect(screen.getByText('support')).toBeTruthy()
-    for (const a of mockStore.snapshot.fleet.agents) expect(screen.getByTestId(`agent-${a.name}`)).toBeTruthy()
+    for (const a of mockStore.snapshot.fleet.agents) expect(screen.getByTestId(a.kagentInstance === 'cluster-b' && a.name === 'invoice-triage' ? `agent-${a.name}@cluster-b` : `agent-${a.name}`)).toBeTruthy()
     expect(mockStore.snapshot.fleet.agents.length).toBe(mockStore.snapshot.counts.agents)
   })
 
@@ -149,7 +162,7 @@ describe('Workers', () => {
     expect(screen.getByTestId('pool-dial')).toBeTruthy()
     expect(screen.getByTestId('pool-payments/general')).toBeTruthy()
     expect(screen.getByTestId('pool-support/general')).toBeTruthy()
-    for (const a of mockStore.snapshot.fleet.agents) expect(screen.getByTestId(`agent-${a.name}`)).toBeTruthy()
+    for (const a of mockStore.snapshot.fleet.agents) expect(screen.getByTestId(a.kagentInstance === 'cluster-b' && a.name === 'invoice-triage' ? `agent-${a.name}@cluster-b` : `agent-${a.name}`)).toBeTruthy()
   })
 
   test('Status has a pool summary that opens Workers', async () => {

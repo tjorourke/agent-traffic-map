@@ -57,6 +57,8 @@ export interface AgentEvent {
 }
 
 export interface Agent {
+  /** kagent instance the agent belongs to, when recorded. */
+  kagentInstance?: string
   name: string
   namespace: string
   state: AgentState
@@ -179,7 +181,7 @@ export const AGENT_FILTERS: { value: AgentFilter; label: string }[] = [
 
 export function agentMatches(a: Agent, filter: AgentFilter, query: string): boolean {
   const q = query.trim().toLowerCase()
-  if (q && !a.name.toLowerCase().includes(q) && !a.namespace.toLowerCase().includes(q)) return false
+  if (q && !a.name.toLowerCase().includes(q) && !a.namespace.toLowerCase().includes(q) && !a.kagentInstance?.toLowerCase().includes(q)) return false
   switch (filter) {
     case 'all': return true
     case 'denied': return a.denied > 0

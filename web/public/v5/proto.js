@@ -348,6 +348,22 @@ function instanceHeader(g, clash) {
   return { label, lines, stacked };
 }
 
+function instanceSummary() {
+  if (isLive()) return '';
+  const groups = new Map();
+  for (const a of AGENTS) {
+    if (a.id === OUTSIDERS) continue;
+    const key = a.instance || 'default';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(a);
+  }
+  if (groups.size < 2) return '';
+  return `<div class="topoinstances" aria-label="kagent instances">` + [...groups].map(([key, list]) => {
+    const shown = list.slice(0, 3);
+    const clash = list.some(a => a.nameClash);
+    return `<div class="topoinstance" data-summary-instance="${esc(key)}"><div class="row sp"><b>${esc(instanceHeader({ key, issuer: list[0].issuer || '' }, '').label)}</b>${clash ? '<span class="topoinstance-clash">name clash</span>' : ''}</div><div class="topoinstance-agents">${shown.map(a => esc(a.name)).join(', ')}${list.length > shown.length ? ', and ' + fmtN(list.length - shown.length) + ' more' : ''}</div></div>`;
+  }).join('') + '</div>';
+}
 function topology() {
   const { AX, G1, DX } = TOPO, lod = lodOn(), live = isLive();
   // The left column first: it says how tall the canvas has to be, and the rest is laid out to that height.
@@ -555,7 +571,7 @@ function topology() {
       <span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted)" stroke-width="2"/></svg>via gateway</span>
       <span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--amber)" stroke-width="2" stroke-dasharray="6 4"/></svg>gateway bypass</span>
       ${egressRoutes.length ? '<span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--red)" stroke-width="2" stroke-dasharray="6 4"/></svg>egress blocked</span>' : ''}<span class="row" title="Credential injected by atenet-egress (or backend auth at agentgateway)"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/><path d="M7.2 6H13M10.5 6V8.5M12.5 6V8" style="stroke:var(--accent)" stroke-width="1.4" stroke-linecap="round"/></svg>cred injected</span><span class="row" title="Call with no credential injected"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/><path d="M7.2 6H12" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/></svg>not injected</span><span class="row"><b style="color:var(--red)">×</b>denied</span>${lod ? '<span class="row"><i class="key" style="background:var(--accent)"></i>running<i class="key" style="background:var(--red)"></i>with denials<i class="key" style="background:var(--faint);opacity:.35"></i>suspended</span>' : ''}${nowOnly && !lod ? `<span class="row" id="livekey"><svg width="26" height="10"><path d="M0 5H26" style="stroke:var(--muted)" stroke-width="2"/><circle cx="13" cy="5" r="3.4" style="fill:var(--accent)"/></svg>live now (${LIVE_SECS} s)</span>${HIST ? `<span class="row" id="histkey"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted);opacity:.45" stroke-width="2"/></svg>history (${M.span.replace(/^last (?=\d)/, '')})</span>` : ''}` : ''}<span id="litchip"></span>${histToggle()}${topoToggle()}</div></div>
-  ${replayBar()}${ctl}<div class="toposcroll" tabindex="-1"><svg id="topo" width="1194" height="${Math.round(672 * H / 704)}" viewBox="0 0 1194 ${H}" data-agents="${TA.length}" data-lines="${nowOnly ? (HIST ? 'live+history' : 'live') : 'window'}" data-live="${liveLn}" data-mode="${lod ? 'ns' : filtered ? 'filter' : 'agents'}">
+  ${replayBar()}${ctl}${!live && (lod || long) ? instanceSummary() : ''}<div class="toposcroll" tabindex="-1"><svg id="topo" width="1194" height="${Math.round(672 * H / 704)}" viewBox="0 0 1194 ${H}" data-agents="${TA.length}" data-lines="${nowOnly ? (HIST ? 'live+history' : 'live') : 'window'}" data-live="${liveLn}" data-mode="${lod ? 'ns' : filtered ? 'filter' : 'agents'}">
     <g id="xpfloors"></g>
     ${kagentBoxes.map(b => {
       if (b.outside) {
@@ -1684,6 +1700,15 @@ const loop = ms => { t0 ??= ms - now * 1000; window.frame((ms - t0) / 1000); raf
 function run() { cancelAnimationFrame(raf); t0 = null; if (motion() !== 'off' && !manual) raf = requestAnimationFrame(loop); }
 reduced.addEventListener('change', () => { applySettings(); run(); });
 
+window.addEventListener('finance-topology', e => {
+  const exploded = e.detail === 'exploded';
+  leaveReplay();
+  enterParty(5);
+  if (view !== 'overview') show('overview');
+  if (TG.grouped && !topoForced()) { TG.grouped = false; tgSave(); repaintTopo(); }
+  setExploded(exploded, true);
+  document.querySelector('.topo')?.scrollIntoView({ block: 'start' });
+});
 function startFinance() {
   if (window.showFinance) return window.showFinance();
   window.addEventListener('finance-ready', () => window.showFinance(), { once: true });
