@@ -107,12 +107,16 @@ export default function Settings() {
           ? story ? 'The finance demo is playing: every figure and alert is made up.' : demo === 'off' ? 'No server is connected yet, so the app and its widgets are showing sample data.' : 'Sample data: every figure and alert in the app and its widgets is made up, and the server is not asked.'
           : 'The app and its widgets are showing what the server reports.'}
       </Text>
-      <View style={{ height: 1, backgroundColor: p.line, marginVertical: 4 }} />
-      <Label>Finance demo</Label>
+    </Glass>
+  )
+
+  const demoSection = (
+    <Glass testID="settings-demo-section" style={{ gap: 10 }}>
+      <Label>Demo</Label>
       <Text style={hint}>
         {story
-          ? 'The demo is playing. Its controls are at the bottom of every screen. Stopping it brings back what was shown before.'
-          : 'A two and a half minute story played on this phone with made-up data: a token budget runs out, attacks are blocked, an agent goes round the gateway, then it all recovers. It raises example alerts and changes the widgets as it goes. No server is asked.'}
+          ? 'The finance demo is playing. Stopping it brings back what was shown before.'
+          : 'Play a two and a half minute finance story with made-up data, no server needed.'}
       </Text>
       {story
         ? <Button label="Stop the demo" testID="settings-stop-demo" onPress={stopStory} />
@@ -142,7 +146,7 @@ export default function Settings() {
       <View testID="settings-layout" style={wide ? { flexDirection: 'row', gap: 16, alignItems: 'flex-start' } : { gap: 12 }}>
         {/* Side by side, only the outer edge of each column can reach under a strip at the side of the screen. */}
         <View testID="settings-form" style={wide ? { flex: 1 } : undefined}><Bleed right={!wide}>{server}</Bleed></View>
-        <View style={wide ? { flex: 1, gap: 12 } : { gap: 12 }}><Bleed left={!wide}><Rise i={1}>{alerts}</Rise><Rise i={2}>{data}</Rise>{widgets ? <Rise i={3}>{widgets}</Rise> : null}</Bleed></View>
+        <View style={wide ? { flex: 1, gap: 12 } : { gap: 12 }}><Bleed left={!wide}><Rise i={1}>{alerts}</Rise><Rise i={2}>{data}</Rise><Rise i={3}>{demoSection}</Rise>{widgets ? <Rise i={4}>{widgets}</Rise> : null}</Bleed></View>
       </View>
     </Screen>
   )

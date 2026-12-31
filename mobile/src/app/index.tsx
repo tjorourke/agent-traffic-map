@@ -34,7 +34,7 @@ export default function Status() {
   const p = useTheme()
   const wide = useWide()
   const now = useNow()
-  const { snapshot: s, sampleData, error, updatedAt, beat, serverUrl, story, playStory } = useStore()
+  const { snapshot: s, sampleData, error, updatedAt, beat, serverUrl, story } = useStore()
   if (!s) return <Screen title="Status"><Waiting /></Screen>
 
   const t = tone(p, s.health)
@@ -63,18 +63,6 @@ export default function Status() {
     </Glass>
   ) : null
 
-  // Offered whenever the figures are not a server's: nothing connected, or a sample state chosen.
-  const demo = sampleData && !story ? (
-    <Rise i={1}>
-      <Glass style={{ gap: 10, borderColor: p.accent }}>
-        <Label>Finance demo</Label>
-        <Text style={{ fontFamily: font.medium, fontSize: 14.5, lineHeight: 20, color: p.ink2 }}>
-          A two and a half minute story with made-up data: a token budget runs out, attacks are blocked, an agent goes round the gateway, then it all recovers. No server needed.
-        </Text>
-        <Button primary label="Play finance demo" testID="play-demo" onPress={playStory} />
-      </Glass>
-    </Rise>
-  ) : null
 
   const grid = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
@@ -152,13 +140,13 @@ export default function Status() {
   const mode = s.mode === 'demo' ? <DemoBadge /> : <Pill label={MODE_LABEL[s.mode]} dot={s.mode === 'live' ? tone(p, 'healthy').band : undefined} />
   return (
     <Screen title="Status" health={s.health} right={mode}
-      sub={story ? 'Made-up data · no server is being asked' : `Last ${s.windowMinutes} min · updated ${ago(new Date(updatedAt).toISOString(), now)}`}>
+      sub={story ? 'Made-up data · no server is being asked' : sampleData ? `Sample data · finance story · last ${s.windowMinutes} min` : `Last ${s.windowMinutes} min · updated ${ago(new Date(updatedAt).toISOString(), now)}`}>
       {wide ? (
         <Columns
-          left={<View style={{ gap: 12 }}><Rise>{hero}</Rise>{demo}{stale}{grid}{lane}{foot}</View>}
+          left={<View style={{ gap: 12 }}><Rise>{hero}</Rise>{stale}{grid}{lane}{foot}</View>}
           right={<View style={{ gap: 12 }}>{pool}{latest}</View>} />
       ) : (
-        <View style={{ gap: 12 }}><Rise>{hero}</Rise>{demo}{stale}{grid}{lane}{pool}{latest}{foot}</View>
+        <View style={{ gap: 12 }}><Rise>{hero}</Rise>{stale}{grid}{lane}{pool}{latest}{foot}</View>
       )}
     </Screen>
   )

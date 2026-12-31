@@ -1,7 +1,7 @@
 {
   "healthy": {
     "health": "healthy",
-    "reason": "All traffic is going through the gateway",
+    "reason": "Five finance agents are calling models and tools through the gateway",
     "windowMinutes": 60,
     "counts": {
       "denied": 0,
@@ -9,7 +9,7 @@
       "budgetHits": 0,
       "gatewaysDown": 0,
       "gatewaysTotal": 2,
-      "agents": 14,
+      "agents": 5,
       "calls": 1284,
       "agentsWithErrors": 0
     },
@@ -21,23 +21,23 @@
         "kind": "budget",
         "resolved": true,
         "title": "Token budget reached",
-        "reason": "report-writer used its hourly token budget. Calls resumed when the window reset.",
-        "agent": "report-writer",
-        "namespace": "finance",
+        "reason": "refund-assistant used its hourly token budget. Calls resumed when the window reset.",
+        "agent": "refund-assistant",
+        "namespace": "payments",
         "gateway": "agentgateway",
-        "target": "gpt-4o-mini",
-        "policy": "finance-hourly-budget"
+        "target": "LLM provider B / model-small",
+        "policy": "token-budget"
       }
     ],
     "short": "All traffic via the gateway",
     "traffic": {
-      "callsLastMinute": 21,
+      "callsLastMinute": 46,
       "deniedLastMinute": 0
     }
   },
   "warning": {
     "health": "warning",
-    "reason": "3 tool calls denied in support",
+    "reason": "Prompt injection blocked in support, and refund-assistant hit its budget",
     "windowMinutes": 60,
     "counts": {
       "denied": 3,
@@ -45,9 +45,9 @@
       "budgetHits": 2,
       "gatewaysDown": 0,
       "gatewaysTotal": 2,
-      "agents": 14,
+      "agents": 5,
       "calls": 1731,
-      "agentsWithErrors": 1
+      "agentsWithErrors": 2
     },
     "alerts": [
       {
@@ -55,13 +55,13 @@
         "minutesAgo": 4,
         "severity": "warning",
         "kind": "denied",
-        "title": "Tool call denied",
-        "reason": "ticket-triage asked for delete_ticket on the helpdesk MCP server. The tool rules on that route only allow read and comment tools.",
-        "agent": "ticket-triage",
+        "title": "Prompt injection blocked",
+        "reason": "A support ticket told ticket-router to ignore its instructions. Prompt guard stopped the request before it reached the model.",
+        "agent": "ticket-router",
         "namespace": "support",
         "gateway": "agentgateway",
-        "target": "helpdesk-mcp / delete_ticket",
-        "policy": "support-tool-rules"
+        "target": "LLM provider B / model-small",
+        "policy": "prompt-guard"
       },
       {
         "id": "w2",
@@ -69,12 +69,12 @@
         "severity": "warning",
         "kind": "budget",
         "title": "Token budget reached",
-        "reason": "report-writer used its hourly token budget, so the gateway is refusing its model calls until the window resets.",
-        "agent": "report-writer",
-        "namespace": "finance",
+        "reason": "refund-assistant used its hourly token budget, so the gateway is refusing its model calls until the window resets.",
+        "agent": "refund-assistant",
+        "namespace": "payments",
         "gateway": "agentgateway",
-        "target": "gpt-4o-mini",
-        "policy": "finance-hourly-budget"
+        "target": "LLM provider B / model-small",
+        "policy": "token-budget"
       },
       {
         "id": "w3",
@@ -82,8 +82,8 @@
         "severity": "warning",
         "kind": "denied",
         "title": "Tool call denied",
-        "reason": "ticket-triage asked for delete_ticket on the helpdesk MCP server. The tool rules on that route only allow read and comment tools.",
-        "agent": "ticket-triage",
+        "reason": "ticket-router asked for delete_ticket on helpdesk-mcp. The tool rules on that route only allow read and comment tools.",
+        "agent": "ticket-router",
         "namespace": "support",
         "gateway": "agentgateway",
         "target": "helpdesk-mcp / delete_ticket",
@@ -95,23 +95,23 @@
         "severity": "warning",
         "kind": "budget",
         "title": "Rate limit reached",
-        "reason": "kb-search went over 60 requests a minute to the embeddings model and was held for the rest of the minute.",
-        "agent": "kb-search",
-        "namespace": "support",
+        "reason": "invoice-triage went over 60 requests a minute to LLM provider A and was held for the rest of the minute.",
+        "agent": "invoice-triage",
+        "namespace": "payments",
         "gateway": "agentgateway",
-        "target": "text-embedding-3-small",
-        "policy": "support-rate-limit"
+        "target": "LLM provider A / model-large",
+        "policy": "payments-rate-limit"
       }
     ],
-    "short": "3 tool calls denied in support",
+    "short": "Prompt guard and budget hit",
     "traffic": {
-      "callsLastMinute": 29,
-      "deniedLastMinute": 1
+      "callsLastMinute": 52,
+      "deniedLastMinute": 3
     }
   },
   "incident": {
     "health": "incident",
-    "reason": "invoice-analyst is calling a model without the gateway",
+    "reason": "credit-analyst is calling a model without the gateway",
     "windowMinutes": 60,
     "counts": {
       "denied": 7,
@@ -119,9 +119,9 @@
       "budgetHits": 4,
       "gatewaysDown": 1,
       "gatewaysTotal": 2,
-      "agents": 14,
+      "agents": 5,
       "calls": 2096,
-      "agentsWithErrors": 2
+      "agentsWithErrors": 3
     },
     "alerts": [
       {
@@ -130,83 +130,68 @@
         "severity": "incident",
         "kind": "bypass",
         "title": "Gateway bypass",
-        "reason": "invoice-analyst called the model provider directly, so no JWT check, tool rule, prompt guard or budget applied to those calls.",
-        "agent": "invoice-analyst",
-        "namespace": "finance",
-        "gateway": "none (direct egress)",
-        "target": "api.openai.com",
-        "policy": "none applied"
+        "reason": "credit-analyst called LLM provider A directly instead of going through agentgateway, so no JWT check, prompt guard or token budget applied.",
+        "agent": "credit-analyst",
+        "namespace": "risk",
+        "gateway": "agentgateway",
+        "target": "LLM provider A / model-large",
+        "policy": "egress-gateway-only"
       },
       {
         "id": "i2",
         "minutesAgo": 6,
         "severity": "incident",
-        "kind": "gateway",
-        "title": "Gateway down",
-        "reason": "agentgateway-egress has had no ready replicas for 6 minutes. Agents routed through it are getting connection errors.",
-        "agent": "6 agents affected",
-        "namespace": "gateway-system",
-        "gateway": "agentgateway-egress",
-        "target": "0 of 2 replicas ready",
-        "policy": ""
+        "kind": "denied",
+        "title": "Egress denied",
+        "reason": "fraud-screener tried to connect to paste.example.net, which no EgressPolicy allows. atenet-egress refused the connection.",
+        "agent": "fraud-screener",
+        "namespace": "risk",
+        "gateway": "agentgateway",
+        "target": "paste.example.net",
+        "policy": "atenet-egress"
       },
       {
         "id": "i3",
         "minutesAgo": 9,
         "severity": "incident",
-        "kind": "bypass",
-        "title": "Gateway bypass",
-        "reason": "data-loader reached an external host straight from its sandbox. The egress policy allowed it, and the gateway never saw the call.",
-        "agent": "data-loader",
-        "namespace": "finance",
-        "gateway": "none (direct egress)",
-        "target": "files.example.net",
-        "policy": "none applied"
+        "kind": "gateway",
+        "title": "Gateway unreachable",
+        "reason": "The standby agentgateway instance stopped answering health checks. Traffic is running on the remaining instance.",
+        "agent": "",
+        "namespace": "agentgateway-system",
+        "gateway": "agentgateway-standby"
       },
       {
         "id": "i4",
-        "minutesAgo": 14,
+        "minutesAgo": 15,
         "severity": "warning",
         "kind": "denied",
-        "title": "Tool call denied",
-        "reason": "ticket-triage asked for delete_ticket on the helpdesk MCP server. The tool rules on that route only allow read and comment tools.",
-        "agent": "ticket-triage",
+        "title": "Prompt injection blocked",
+        "reason": "A support ticket told ticket-router to ignore its instructions. Prompt guard stopped the request.",
+        "agent": "ticket-router",
         "namespace": "support",
         "gateway": "agentgateway",
-        "target": "helpdesk-mcp / delete_ticket",
-        "policy": "support-tool-rules"
+        "target": "LLM provider B / model-small",
+        "policy": "prompt-guard"
       },
       {
         "id": "i5",
-        "minutesAgo": 19,
+        "minutesAgo": 22,
         "severity": "warning",
         "kind": "budget",
         "title": "Token budget reached",
-        "reason": "report-writer used its hourly token budget, so the gateway is refusing its model calls until the window resets.",
-        "agent": "report-writer",
-        "namespace": "finance",
+        "reason": "refund-assistant used its hourly token budget, so the gateway is refusing its model calls until the window resets.",
+        "agent": "refund-assistant",
+        "namespace": "payments",
         "gateway": "agentgateway",
-        "target": "gpt-4o-mini",
-        "policy": "finance-hourly-budget"
-      },
-      {
-        "id": "i6",
-        "minutesAgo": 33,
-        "severity": "warning",
-        "kind": "denied",
-        "title": "Prompt guard rejection",
-        "reason": "The prompt guard refused a request from customer-reply that contained a card number.",
-        "agent": "customer-reply",
-        "namespace": "support",
-        "gateway": "agentgateway",
-        "target": "claude-sonnet",
-        "policy": "support-prompt-guard"
+        "target": "LLM provider B / model-small",
+        "policy": "token-budget"
       }
     ],
-    "short": "Gateway bypass in finance",
+    "short": "credit-analyst bypassed gateway",
     "traffic": {
-      "callsLastMinute": 34,
-      "deniedLastMinute": 3
+      "callsLastMinute": 64,
+      "deniedLastMinute": 7
     }
   }
 }

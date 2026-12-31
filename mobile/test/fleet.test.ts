@@ -53,9 +53,9 @@ test('every sample state fills the Agents and Workers tabs', () => {
     const s = sample(state, NOW)
     const f = s.fleet!
     assert.equal(f.agents.length, s.counts.agents, `${state}: as many agents as the status counts`)
-    assert.equal(f.pools.length, 2)
+    assert.equal(f.pools.length, 3)
     for (const p of f.pools) {
-      assert.ok(p.used <= p.slots && p.used > 0, `${state}: ${p.id} holds ${p.used} of ${p.slots}`)
+      assert.ok(p.used <= p.slots, `${state}: ${p.id} holds ${p.used} of ${p.slots}`)
       assert.equal(p.used, p.workers.reduce((n, w) => n + w.agents.length, 0))
     }
     // An agent named in an open alert shows what the alert is about.
@@ -66,7 +66,7 @@ test('every sample state fills the Agents and Workers tabs', () => {
       assert.ok(agent.events.some((e) => e.title === a.title))
     }
     assert.ok(f.agents.some((a) => a.series.some((v) => v > 0)), 'somebody has a sparkline')
-    assert.ok(f.agents.some((a) => a.state === 'idle' && a.sinceMinutes === null))
+    if (state !== 'incident') assert.ok(f.agents.some((a) => a.state === 'idle' && a.sinceMinutes === null))
   }
   assert.ok(poolTotals(sample('incident', NOW).fleet!.pools).used > poolTotals(sample('healthy', NOW).fleet!.pools).used)
 })
@@ -102,13 +102,13 @@ test('the demo snapshot carries the same agents its status counts', () => {
 
 test('filters, groups and labels', () => {
   const f = sample('incident', NOW).fleet!
-  assert.deepEqual(groupAgents(f.agents).map((g) => g.namespace), ['finance', 'support'])
+  assert.deepEqual(groupAgents(f.agents).map((g) => g.namespace), ['payments', 'risk', 'support'])
   const finance = groupAgents(f.agents)[0]
   assert.ok(finance.agents[0].requests >= finance.agents[1].requests, 'busiest first')
-  assert.deepEqual(f.agents.filter((a) => agentMatches(a, 'bypass', '')).map((a) => a.name).sort(), ['data-loader', 'invoice-analyst'])
+  assert.deepEqual(f.agents.filter((a) => agentMatches(a, 'bypass', '')).map((a) => a.name).sort(), ['credit-analyst'])
   assert.ok(f.agents.filter((a) => agentMatches(a, 'all', 'SUPPORT')).every((a) => a.namespace === 'support'))
-  assert.equal(f.agents.filter((a) => agentMatches(a, 'idle', '')).length, 2)
-  assert.equal(poolLabel('finance/general', f.pools), 'finance/general', 'two pools share the name, so the namespace stays')
+  assert.equal(sample('healthy', NOW).fleet!.agents.filter((a) => agentMatches(a, 'idle', '')).length, 1)
+  assert.equal(poolLabel('payments/general', f.pools), 'payments/general', 'pools share the name, so the namespace stays')
   assert.equal(poolLabel('agent-substrate/finance', [{ id: 'agent-substrate/finance' }]), 'finance')
   assert.deepEqual(poolTotals([]), { slots: 0, used: 0, free: 0, pressure: 0 })
   assert.deepEqual([0.5, 0.75, 0.9].map(pressureTone), ['healthy', 'warning', 'incident'])

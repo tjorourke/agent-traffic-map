@@ -43,11 +43,11 @@ import { DemoBar } from '../src/ui/DemoBar'
 beforeEach(() => { reset(); jest.clearAllMocks() })
 
 describe('Play finance demo', () => {
-  test('is on the Status screen with sample data, and starts the story', async () => {
+  test('is not shown on the Status screen even with sample data', async () => {
     await render(<Status />)
-    await fireEvent.press(screen.getByTestId('play-demo'))
-    expect(mockStore.playStory).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('play-demo')).toBeNull()
     expect(screen.queryByTestId('demo-badge')).toBeNull()
+    expect(screen.getByText('Sample data')).toBeTruthy()
   })
 
   test('is not offered over a server\'s real figures', async () => {

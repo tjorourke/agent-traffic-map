@@ -8,12 +8,18 @@ appId: ${APP_ID}
     clearState: true
     permissions:
       notifications: allow
-- assertVisible:
+- assertNotVisible:
     id: "play-demo"
 - assertVisible: "Sample data"
 - takeScreenshot: demo-0-before
 - tapOn:
-    id: "play-demo"
+    id: "open-settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-play-demo"
+    direction: DOWN
+- tapOn:
+    id: "settings-play-demo"
 - assertVisible:
     id: "demo-bar"
 - assertVisible: "Steady traffic"
@@ -76,7 +82,7 @@ appId: ${APP_ID}
     id: "demo-stop"
 - assertNotVisible:
     id: "demo-bar"
-- assertVisible:
+- assertNotVisible:
     id: "play-demo"
 - assertVisible: "Sample data"
 - takeScreenshot: demo-7-stopped

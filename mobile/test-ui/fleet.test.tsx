@@ -37,7 +37,7 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => mo
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
   usePathname: () => mockPath,
-  useLocalSearchParams: () => ({ id: 'finance/invoice-analyst' }),
+  useLocalSearchParams: () => ({ id: 'risk/credit-analyst' }),
 }))
 jest.mock('../src/state', () => ({ useStore: () => mockStore }))
 jest.mock('../src/ui/theme', () => ({ ...(jest.requireActual('../src/ui/theme') as object), useWide: () => mockWide }))
@@ -80,7 +80,7 @@ describe('the header and the tab bar', () => {
   })
 
   test('an agent opened from the list keeps the Agents tab lit', async () => {
-    mockPath = '/agent/finance%2Finvoice-analyst'
+    mockPath = '/agent/risk%2Fcredit-analyst'
     await render(<TabBar />)
     expect(screen.getByTestId('tab-agents').props.accessibilityState.selected).toBe(true)
   })
@@ -89,7 +89,8 @@ describe('the header and the tab bar', () => {
 describe('Agents', () => {
   test('lists every sample agent under its namespace', async () => {
     await render(<Agents />)
-    expect(screen.getByText('finance')).toBeTruthy()
+    expect(screen.getByText('payments')).toBeTruthy()
+    expect(screen.getByText('risk')).toBeTruthy()
     expect(screen.getByText('support')).toBeTruthy()
     for (const a of mockStore.snapshot.fleet.agents) expect(screen.getByTestId(`agent-${a.name}`)).toBeTruthy()
     expect(mockStore.snapshot.fleet.agents.length).toBe(mockStore.snapshot.counts.agents)
@@ -97,22 +98,21 @@ describe('Agents', () => {
 
   test('search and the state filters narrow the list', async () => {
     await render(<Agents />)
-    await fireEvent.changeText(screen.getByTestId('agents-search'), 'invoice')
-    expect(screen.getByTestId('agent-invoice-analyst')).toBeTruthy()
-    expect(screen.queryByTestId('agent-ticket-triage')).toBeNull()
+    await fireEvent.changeText(screen.getByTestId('agents-search'), 'credit')
+    expect(screen.getByTestId('agent-credit-analyst')).toBeTruthy()
+    expect(screen.queryByTestId('agent-ticket-router')).toBeNull()
     await fireEvent.changeText(screen.getByTestId('agents-search'), '')
     await fireEvent.press(screen.getByTestId('agents-filter-bypass'))
-    expect(screen.getByTestId('agent-invoice-analyst')).toBeTruthy()
-    expect(screen.getByTestId('agent-data-loader')).toBeTruthy()
-    expect(screen.queryByTestId('agent-ticket-triage')).toBeNull()
+    expect(screen.getByTestId('agent-credit-analyst')).toBeTruthy()
+    expect(screen.queryByTestId('agent-ticket-router')).toBeNull()
     await fireEvent.changeText(screen.getByTestId('agents-search'), 'no such agent')
     expect(screen.getByTestId('agents-none')).toBeTruthy()
   })
 
   test('a tap opens the agent, whose screen shows its counts and recent events', async () => {
     await render(<Agents />)
-    await fireEvent.press(screen.getByTestId('agent-invoice-analyst'))
-    expect(mockRouter.push).toHaveBeenCalledWith('/agent/finance%2Finvoice-analyst')
+    await fireEvent.press(screen.getByTestId('agent-credit-analyst'))
+    expect(mockRouter.push).toHaveBeenCalledWith('/agent/risk%2Fcredit-analyst')
     await screen.unmount()
     await render(<AgentScreen />)
     expect(screen.getByTestId('agent-detail')).toBeTruthy()
@@ -136,7 +136,7 @@ describe('Workers', () => {
   test('shows the dial, each pool and every agent', async () => {
     await render(<Workers />)
     expect(screen.getByTestId('pool-dial')).toBeTruthy()
-    expect(screen.getByTestId('pool-finance/general')).toBeTruthy()
+    expect(screen.getByTestId('pool-payments/general')).toBeTruthy()
     expect(screen.getByTestId('pool-support/general')).toBeTruthy()
     for (const a of mockStore.snapshot.fleet.agents) expect(screen.getByTestId(`agent-${a.name}`)).toBeTruthy()
   })
@@ -168,14 +168,14 @@ describe('the strip a folded iPhone Duo keeps at the right', () => {
     // The scroll content keeps text and controls out of the strip.
     expect(screen.getByTestId('screen-scroll').props.contentContainerStyle.paddingRight).toBe(84)
     // A card's background runs back out to the usual 16pt gutter, and its own padding grows by as much.
-    const card = flat('pool-finance/general')
+    const card = flat('pool-payments/general')
     expect(card.marginRight).toBe(-(84 - 16))
     expect(card.paddingRight).toBe(16 + 84 - 16)
   })
 
   test('with no strip a card is left alone', async () => {
     await render(<Workers />)
-    expect(flat('pool-finance/general').marginRight).toBeUndefined()
+    expect(flat('pool-payments/general').marginRight).toBeUndefined()
   })
 
   test('the alert screen has a padded Back button on the left and room below its last line', async () => {

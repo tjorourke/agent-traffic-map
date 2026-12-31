@@ -39,22 +39,22 @@ appId: ${APP_ID}
 - tapOn:
     id: "agents-filter-idle"
 - assertVisible:
-    id: "agent-payroll-check"
+    id: "agent-ticket-router"
 - assertNotVisible:
-    id: "agent-report-writer"
+    id: "agent-invoice-triage"
 - tapOn:
     id: "agents-filter-all"
 - tapOn:
     id: "agents-search"
-- inputText: "report"
+- inputText: "invoice"
 - assertVisible:
-    id: "agent-report-writer"
+    id: "agent-invoice-triage"
 - assertNotVisible:
-    id: "agent-ticket-triage"
+    id: "agent-ticket-router"
 # Return puts the keyboard away. (hideKeyboard does it by touching the screen, which can open a row.)
 - pressKey: Enter
 - tapOn:
-    id: "agent-report-writer"
+    id: "agent-invoice-triage"
 - assertVisible:
     id: "agent-detail"
 - assertVisible:
