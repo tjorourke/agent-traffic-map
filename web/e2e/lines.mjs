@@ -6,6 +6,7 @@
 // With one (the deployed site) it uses real data; what the cluster has no traffic for is reported as skipped.
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 
 let base = process.argv[2], server = null
 const out = process.argv[3] || '', out2 = process.argv[4] || ''
@@ -30,8 +31,8 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   const shot = async n => { if (out) await page.screenshot({ path: `${out}/${name}-${n}.png` }) }
-  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await page.waitForTimeout(1200) }
-  const settle = async () => { await page.waitForTimeout(450); await page.waitForFunction(() => !CTX || mode !== 'live' || (liveScoped && liveScoped.agentFilter === CTX), null, { timeout: 30000 }); await page.waitForTimeout(700) }
+  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200) }
+  const settle = async () => { await waitSettled(page, 450); await page.waitForFunction(() => !CTX || mode !== 'live' || (liveScoped && liveScoped.agentFilter === CTX), null, { timeout: 30000 }); await waitSettled(page, 700) }
   const st = () => page.evaluate(() => ({ ctx: CTX, modals: stack.length, key: stack[stack.length - 1]?.key || '' }))
   const closeAll = async () => { await page.evaluate(() => { closeAll(); setContext(null) }); await settle() }
   // A point on screen that is on the line with this key (off its centre by `off` px), scrolled into view.
@@ -104,7 +105,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
     else {
       const what = byKey ? 'the dashed bypass line' : 'a line'
       const w0 = await page.evaluate(k => parseFloat(getComputedStyle(document.querySelector(`#topo [data-key="${CSS.escape(k)}"]`)).strokeWidth), hk)
-      await page.mouse.move(hp.x, hp.y); await page.waitForTimeout(250)
+      await page.mouse.move(hp.x, hp.y); await waitSettled(page, 250)
       // The stroke width animates. On a slow runner the transition can start late, so wait for it to finish before measuring.
       // If it never finishes, the assertions below still report the measured state.
       await page.waitForFunction(() => {
@@ -116,8 +117,8 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
       ok(Math.abs(hov.w - w0 - 1.5) < 0.2 && hov.band === 0, `the line itself gets 1.5px thicker (${w0}px to ${hov.w}px) and no wide band is drawn over it`, JSON.stringify(hov))
       if (await page.locator(`#topo .linepill[data-open="${hk}"]`).count()) ok(hov.pill, 'and so does its label')
       else skip('this line has no label of its own with this data, so the label hover is not checked')
-      await page.evaluate(() => document.querySelector('#page .topo').scrollIntoView({ block: 'start' })); await page.mouse.move(hp.x, (await pointOn(hk, 7)).y); await page.waitForTimeout(200); await shot('1-bypass-line-hover')
-      await page.mouse.move(4, 4); await page.waitForTimeout(200)
+      await page.evaluate(() => document.querySelector('#page .topo').scrollIntoView({ block: 'start' })); await page.mouse.move(hp.x, (await pointOn(hk, 7)).y); await waitSettled(page, 200); await shot('1-bypass-line-hover')
+      await page.mouse.move(4, 4); await waitSettled(page, 200)
       ok(await page.locator('#topo .hot, #topo.hovering').count() === 0, 'and it goes out when the pointer leaves')
     }
   }
@@ -128,7 +129,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
     ok(/^bypass · .+ · [\d,]+ requests?$/.test(label), `the bypass label reads "${label}"`)
     const p = await pointOn(byKey, phone ? 0 : 6)
     ok(!!p, 'a point on the bypass line is free to press')
-    await pressAt(p); await page.waitForTimeout(900); await settle()
+    await pressAt(p); await waitSettled(page, 900); await settle()
     let s = await st(), c = await card()
     ok(s.modals === 1 && s.key === byKey, `pressing the bypass line opens that path's card (${s.key})`)
     ok(s.ctx === b.agent, `and selects ${b.agent} as the page's agent (${s.ctx})`)
@@ -150,7 +151,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
     await closeAll()
 
     // the label opens the same card
-    await press(page.locator('#topo .linepill', { hasText: 'bypass' }).first()); await page.waitForTimeout(900); await settle()
+    await press(page.locator('#topo .linepill', { hasText: 'bypass' }).first()); await waitSettled(page, 900); await settle()
     s = await st()
     ok(s.modals === 1 && (s.key === byKey || s.key.startsWith('paths:direct')), `the bypass label opens ${s.key.startsWith('paths') ? 'the list of bypass paths' : 'the same card'}`)
     await closeAll()
@@ -163,7 +164,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   if (!nk) skip('no line through a gateway is drawn with this data')
   else {
     const n = dec(nk), nw = await want(nk)
-    await pressAt(np); await page.waitForTimeout(900); await settle()
+    await pressAt(np); await waitSettled(page, 900); await settle()
     let s = await st(), c = await card()
     ok(s.modals === 1 && s.key === nk, `pressing a line through the gateway opens that path's card (${nw.name} to ${nw.dest})`, s.key)
     ok(s.ctx === n.agent, `and selects ${n.agent} as the page's agent`)
@@ -181,10 +182,10 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
     if (!phone) {
       await page.evaluate(k => document.querySelector(`#topo .lnhit[tabindex][data-open="${CSS.escape(k)}"]`).focus(), nk)
       const fl = await litFor(nk), lit = fl.hit && fl.hot ? 1 : 0
-      await page.keyboard.press('Enter'); await page.waitForTimeout(900); await settle()
+      await page.keyboard.press('Enter'); await waitSettled(page, 900); await settle()
       s = await st()
       ok(lit > 0 && s.modals === 1 && s.key === nk, 'a focused line lights up, and Enter opens its card')
-      await page.keyboard.press('Escape'); await page.waitForTimeout(600)
+      await page.keyboard.press('Escape'); await waitSettled(page, 600)
       ok((await st()).modals === 0, 'Esc closes it')
       await closeAll()
     }
@@ -194,10 +195,10 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   const tk = await page.evaluate(() => { const e = EVENTS.find(e => e[7] && e[4] !== 3 && e[5] && ROUTES.some(r => r.agent === e[1] && r.to === e[5])); return e ? { key: edgeKey(e[1], e[5], e[4] === 2), trace: e[7] } : null })
   if (!tk) { if (local) ok(true, 'the simulated sample has no trace ids, and its rows say so'); else skip('no record in the feed carries a trace id, so the trace link is not exercised') }
   else {
-    await page.evaluate(k => openModal(k), tk.key); await page.waitForTimeout(900); await settle()
+    await page.evaluate(k => openModal(k), tk.key); await waitSettled(page, 900); await settle()
     const c = await card()
     ok(c.traces.length > 0 && c.traces.every(h => /^\?mode=replay&trace=[0-9a-f]+$/.test(h)), `recent requests link to their trace (${c.traces.length} links, first ${c.traces[0]})`)
-    await page.locator('.modal .tracelink').first().scrollIntoViewIfNeeded(); await page.waitForTimeout(300)
+    await page.locator('.modal .tracelink').first().scrollIntoViewIfNeeded(); await waitSettled(page, 300)
     await shot('4-path-with-trace-links')
     const linked = new URLSearchParams(c.traces[0]).get('trace')
     await press(page.locator('.modal .tracelink').first())
@@ -207,7 +208,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
     ok(r.replay && r.frame && r.trace === linked && !r.path.includes('classic'), `the link opens that trace in Replay, inside the page (trace ${r.trace})`, JSON.stringify(r))
     const cap = (await page.frameLocator('#embed').locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ')
     ok(/Step\s*\d+\s*\/\s*\d+/.test(cap), `and it plays: ${(cap.match(/Step\s*\d+\s*\/\s*\d+/) || [''])[0]}`)
-    await page.waitForTimeout(3500); await shot('5-trace-opened-from-path')
+    await waitSettled(page, 3500); await shot('5-trace-opened-from-path')
     await page.goto(home()); await up()
   }
 
@@ -215,10 +216,10 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   const some = (await page.evaluate(() => AGENTS.filter(a => a.calls).sort((x, y) => y.bypass - x.bypass || y.calls - x.calls)[0]?.id))
   if (!some) skip('no agent has traffic, so the lines in the agent card are not exercised')
   else {
-    await page.evaluate(id => openModal('agent:' + id), some); await page.waitForTimeout(900); await settle()
+    await page.evaluate(id => openModal('agent:' + id), some); await waitSettled(page, 900); await settle()
     const inCard = await page.evaluate(() => { const svg = stack[0].el.querySelector('svg.path'); return { hits: svg.querySelectorAll('.lnhit[tabindex]').length, lines: svg.querySelectorAll('path[id^="pm"]').length, keys: [...svg.querySelectorAll('.lnhit[tabindex]')].map(h => h.dataset.open) } })
     ok(inCard.hits >= inCard.lines && inCard.lines > 0, `the ${inCard.lines} lines in the agent's card can be clicked too`, JSON.stringify(inCard))
-    await page.evaluate(k => { const el = stack[0].el.querySelector(`.lnhit[tabindex][data-open="${CSS.escape(k)}"]`); el.dispatchEvent(new MouseEvent('click', { bubbles: true })) }, inCard.keys[0]); await page.waitForTimeout(900)
+    await page.evaluate(k => { const el = stack[0].el.querySelector(`.lnhit[tabindex][data-open="${CSS.escape(k)}"]`); el.dispatchEvent(new MouseEvent('click', { bubbles: true })) }, inCard.keys[0]); await waitSettled(page, 900)
     const s = await st()
     ok(s.modals === 2 && s.key === inCard.keys[0] && s.ctx === some, 'one of them opens its path on top of the agent, with a way back')
     await closeAll()
@@ -231,22 +232,22 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
     ok(g.lod && g.hits.length === g.trunks && g.trunks > 0, `grouped Topology: each of the ${g.trunks} trunks can be clicked`, JSON.stringify(g))
     const tk2 = g.hits.find(k => k.startsWith('paths:to:'))
     const tp = await pointOn(tk2, 0)
-    await pressAt(tp); await page.waitForTimeout(900)
+    await pressAt(tp); await waitSettled(page, 900)
     let s = await st()
     ok(s.modals === 1 && s.key === tk2 && !s.ctx, 'a trunk opens the list of the paths it carries, and selects nobody')
     const row = page.locator('.modal [data-open^="edge:"]').first(), rk = await row.getAttribute('data-open')
-    await press(row); await page.waitForTimeout(900)
+    await press(row); await waitSettled(page, 900)
     s = await st()
     ok(s.key === rk && s.ctx === dec(rk).agent, 'a row in the list opens that path and selects its agent')
     await closeAll()
-    await page.evaluate(() => setContext(AGENTS.find(a => a.bypass)?.id || AGENTS[0].id)); await page.waitForTimeout(700)
+    await page.evaluate(() => setContext(AGENTS.find(a => a.bypass)?.id || AGENTS[0].id)); await waitSettled(page, 700)
     // A selected agent is the filter: it is drawn alone, with its own lines, and the namespace boxes go.
     const mode = await page.evaluate(() => ({ mode: document.getElementById('topo').dataset.mode, ns: document.querySelectorAll('#topo .nsnode').length, boxes: document.querySelectorAll('#topo [data-open^="agent:"]').length }))
     ok(mode.mode === 'filter' && mode.ns === 0 && mode.boxes === 1, 'selecting an agent draws it alone, without the namespace boxes', JSON.stringify(mode))
     const sel = await page.evaluate(() => [...document.querySelectorAll('#topo .lnhit[tabindex]')].map(h => h.dataset.open))
     ok(sel.length > 0 && sel.every(k => k.startsWith('edge:')), `the selected agent's own ${sel.length} lines can be clicked`)
     const sp = await pointOn(sel[0], 0)
-    if (sp) { await pressAt(sp); await page.waitForTimeout(900); s = await st(); ok(s.modals === 1 && s.key.startsWith('edge:'), `and open a path (${s.key})`) } else ok(false, 'a point on the selected agent line is free to press')
+    if (sp) { await pressAt(sp); await waitSettled(page, 900); s = await st(); ok(s.modals === 1 && s.key.startsWith('edge:'), `and open a path (${s.key})`) } else ok(false, 'a point on the selected agent line is free to press')
   }
 
   ok(errors.length === 0, 'no page errors', errors.join(' | '))

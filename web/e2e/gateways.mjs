@@ -10,6 +10,7 @@
 //                 write path (ConfigMap and Secret), not the role mapping.
 // It adds one gateway named e2e-<random>, changes it and removes it. No secret is printed.
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 import { execFileSync } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 const base = (process.argv[2] || process.env.APP_URL).replace(/\/?$/, '/')
@@ -25,8 +26,8 @@ const page = await ctx.newPage()
 const errors = []
 page.on('pageerror', e => errors.push(e.message))
 const shot = async name => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
-const ready = async () => { await page.waitForFunction(() => window.ready, null, { timeout: 30000 }); await page.waitForTimeout(600) }
-const settings = async () => { await page.evaluate(() => { closeAll(); closeSettings(true); openSettings() }); await page.waitForSelector('#gwadmin'); await page.waitForFunction(() => GWA.list !== null); await page.locator('#gwadmin').scrollIntoViewIfNeeded(); await page.waitForTimeout(300) }
+const ready = async () => { await page.waitForFunction(() => window.ready, null, { timeout: 30000 }); await waitSettled(page, 600) }
+const settings = async () => { await page.evaluate(() => { closeAll(); closeSettings(true); openSettings() }); await page.waitForSelector('#gwadmin'); await page.waitForFunction(() => GWA.list !== null); await page.locator('#gwadmin').scrollIntoViewIfNeeded(); await waitSettled(page, 300) }
 const api = (method, path, { body = {}, headers = {} } = {}) => page.evaluate(async ([method, path, body, headers]) => {
   const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: method === 'GET' ? undefined : JSON.stringify(body) })
   return { status: r.status, text: await r.text() }

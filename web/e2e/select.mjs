@@ -1,6 +1,7 @@
 // Browser checks for selecting an agent, clearing it, opening it, its lines and the loading screen.
 // Usage: node e2e/select.mjs <url> [screenshot dir] [agent]
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 const base = process.argv[2] || 'http://localhost:5173/', out = process.argv[3] || '', override = process.argv[4]
 const browser = await chromium.launch()
 let bad = 0
@@ -17,7 +18,7 @@ for (const [name, w, h] of [['desktop', 1600, 900], ['phone', 390, 844]]) {
   const page = await ctx.newPage()
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text()))
   const shot = n => out ? page.screenshot({ path: `${out}/${name}-${n}.png` }) : null
-  const settle = async () => { await page.waitForTimeout(450); await page.waitForFunction(() => !CTX || mode !== 'live' || (liveScoped && liveScoped.agentFilter === CTX), null, { timeout: 30000 }); await page.waitForTimeout(500) }
+  const settle = async () => { await waitSettled(page, 450); await page.waitForFunction(() => !CTX || mode !== 'live' || (liveScoped && liveScoped.agentFilter === CTX), null, { timeout: 30000 }); await waitSettled(page, 500) }
   const st = () => page.evaluate(() => ({ ctx: CTX, modals: stack.length, chip: !!document.querySelector('#page [data-ctxchip]') }))
   const AG = override || (await (await page.request.get(new URL("/api/v5",base).href)).json()).agents.find(a=>a.id!=="not-an-agent").id
   const row = `#page .agentrow[data-id="${AG}"]`
@@ -34,15 +35,15 @@ for (const [name, w, h] of [['desktop', 1600, 900], ['phone', 390, 844]]) {
   await page.waitForSelector('#loading .spin', { timeout: 10000 })
   const during = await page.evaluate(() => { const e = document.getElementById('loading'), s = e.querySelector('.spin'); return { shown: getComputedStyle(e).opacity === '1' && e.getBoundingClientRect().width >= innerWidth, spins: getComputedStyle(s).animationName === 'spin', ready: !!window.ready } })
   ok(during.shown && during.spins && !during.ready, 'spinner covers the page while it loads')
-  await page.waitForTimeout(250); await shot('01-loading')
+  await waitSettled(page, 250); await shot('01-loading')
   await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 })
   const load = await page.evaluate(() => ({ bg: Math.round(window.bgMs), shown: Math.round(window.shownMs), img: getComputedStyle(document.getElementById(document.documentElement.classList.contains('dark') ? 'bg-d' : 'bg-l')).backgroundImage.slice(0, 60) }))
   ok(load.bg > 0 && load.bg <= load.shown, `backdrop was in (${load.bg} ms) before the page was shown (${load.shown} ms): ${load.img}`)
-  await page.waitForTimeout(700)
+  await waitSettled(page, 700)
   ok(await page.evaluate(() => !document.getElementById('loading')), 'spinner is gone once the page is up')
   await page.unroute('**/api/v5*')
-  if (await page.evaluate(() => mode) !== 'live') { await page.evaluate(() => setMode('live')); await page.waitForTimeout(3000) }
-  await page.waitForTimeout(800); await shot('02-all-agents')
+  if (await page.evaluate(() => mode) !== 'live') { await page.evaluate(() => setMode('live')); await waitSettled(page, 3000) }
+  await waitSettled(page, 800); await shot('02-all-agents')
 
   // ---- one click selects, and opens nothing
   await press(row); await settle()
@@ -62,12 +63,12 @@ for (const [name, w, h] of [['desktop', 1600, 900], ['phone', 390, 844]]) {
   console.log('LINES', JSON.stringify(lines))
   ok(lines.n > 0 && lines.drawn === lines.n && lines.others === 0, `Topology draws ${lines.n} line(s) for ${AG} (${lines.calls} requests), stroke ${lines.stroke}, none for anyone else`)
   ok(lines.agent && lines.gwA && lines.dest && lines.boxes === 1, `the line runs ${lines.lod ? 'namespace' : 'agent'} -> agentgateway -> destination, and there is one gateway box (${lines.boxes})`)
-  await page.waitForTimeout(400)
+  await waitSettled(page, 400)
   const moved = await page.evaluate(([a, lod]) => [...document.querySelectorAll(lod ? '#topo circle.lodpk' : `#topo g.pk[data-a="${a}"]`)].map(d => d.getAttribute(lod ? 'cx' : 'transform')), [AG, lines.lod])
   // In Live a moving dot is a request from the last seconds; the window's older paths are still.
   if (lines.still) ok(lines.dots === 0, `Live with nothing current: the history lines are still, with no moving dot (${lines.dots})`)
   else ok(lines.dots > 0 && lines.dotFill !== 'rgb(0, 0, 0)' && moved.some((t, i) => t !== lines.at[i]), lines.lod ? `traffic is animated: ${lines.dots} dot(s) moving on the grouped lines (a grouped Topology draws no dots per agent)` : `its traffic is animated: ${lines.dots} dot(s) in the agent's colour, moving`)
-  await page.evaluate(() => document.querySelector('#page .topo').scrollIntoView({ block: 'start' })); await page.mouse.move(2, 2); await page.waitForTimeout(300); await shot('03-selected-topology')
+  await page.evaluate(() => document.querySelector('#page .topo').scrollIntoView({ block: 'start' })); await page.mouse.move(2, 2); await waitSettled(page, 300); await shot('03-selected-topology')
   ok(await page.locator(`${row} [data-agent-open]`).count() === 1 && await page.locator('#page .ctxbar [data-agent-open]').count() === 1, 'the selected agent has an Open button, on its card and beside the chip')
 
   // ---- clear: empty space, Esc, the selected agent again
@@ -77,20 +78,20 @@ for (const [name, w, h] of [['desktop', 1600, 900], ['phone', 390, 844]]) {
     const s = stage.getBoundingClientRect(), k = s.width / 1920; return [s.left + 14 * k, s.top + 500 * k] }) // the page margin: the header row now holds the page's actions
   ok(await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return !e.closest('.glass,[data-open],button') }, empty), 'the point used for the outside click is empty space')
   if (name === 'phone') await page.touchscreen.tap(...empty); else await page.mouse.click(...empty)
-  await page.waitForTimeout(900); s = await st()
+  await waitSettled(page, 900); s = await st()
   ok(s.ctx === null && !s.chip, `${name === 'phone' ? 'tapping' : 'clicking'} empty space clears the agent`)
   await shot('04-cleared-by-outside-click')
   await press(row); await settle(); ok((await st()).ctx === AG, 'selected again')
-  await page.keyboard.press('Escape'); await page.waitForTimeout(900); s = await st()
+  await page.keyboard.press('Escape'); await waitSettled(page, 900); s = await st()
   ok(s.ctx === null && !s.chip, 'Esc clears the agent')
   await press(row); await settle()
-  await press(row); await page.waitForTimeout(1200); s = await st()
+  await press(row); await waitSettled(page, 1200); s = await st()
   ok(s.ctx === null && s.modals === 0, 'a second click on the selected agent clears it')
 
   // ---- open: the Open button, Enter, double click
   await press(row); await settle(); await reveal()
   if (name === 'phone') await page.locator(`${row} [data-agent-open]`).tap(); else await page.locator(`${row} [data-agent-open]`).click()
-  await page.waitForTimeout(1300)
+  await waitSettled(page, 1300)
   const panel = await page.evaluate(a => {
     const m = stack[stack.length - 1], svg = m?.el.querySelector('svg.path'); if (!svg) return { open: !!m }
     const paths = [...svg.querySelectorAll('path[id]')], boxes = [...svg.querySelectorAll('g[data-open] > rect')].map(r => ({ key: r.parentNode.dataset.open, x0: +r.getAttribute('x'), x1: +r.getAttribute('x') + +r.getAttribute('width') }))
@@ -104,33 +105,33 @@ for (const [name, w, h] of [['desktop', 1600, 900], ['phone', 390, 844]]) {
   ok(panel.paths > 0 && panel.stroke.every(c => c !== 'none') && panel.boxes.length >= 3 && panel.boxes.every(b => b.hit), `panel path: ${panel.paths} coloured line(s) joining ${panel.boxes.map(b => b.key).join(' -> ')}`)
   ok(panel.dots.every(c => c !== 'rgb(0, 0, 0)'), 'the dot on the panel path has the agent’s colour')
   await shot('05-panel-path')
-  await page.keyboard.press('Escape'); await page.waitForTimeout(700); s = await st()
+  await page.keyboard.press('Escape'); await waitSettled(page, 700); s = await st()
   ok(s.modals === 0 && s.ctx === AG, 'Esc closes the panel and keeps the agent selected')
-  await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Enter'); await page.waitForTimeout(1200)
+  await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Enter'); await waitSettled(page, 1200)
   ok((await st()).modals === 1, 'Enter opens the selected agent')
-  await page.keyboard.press('Escape'); await page.waitForTimeout(700)
-  await page.keyboard.press('Escape'); await page.waitForTimeout(900)
+  await page.keyboard.press('Escape'); await waitSettled(page, 700)
+  await page.keyboard.press('Escape'); await waitSettled(page, 900)
   ok((await st()).ctx === null, 'a second Esc clears the agent')
   if (name === 'desktop') {
-    await dbl(page.locator(row)); await page.waitForTimeout(1500); s = await st()
+    await dbl(page.locator(row)); await waitSettled(page, 1500); s = await st()
     ok(s.modals === 1 && s.ctx === AG, 'a double click opens the panel')
-    await page.keyboard.press('Escape'); await page.waitForTimeout(700)
-    await dbl(page.locator(row)); await page.waitForTimeout(1500); s = await st()
+    await page.keyboard.press('Escape'); await waitSettled(page, 700)
+    await dbl(page.locator(row)); await waitSettled(page, 1500); s = await st()
     ok(s.modals === 1 && s.ctx === AG, 'a double click on the selected agent opens it too')
-    await page.keyboard.press('Escape'); await page.waitForTimeout(700)
+    await page.keyboard.press('Escape'); await waitSettled(page, 700)
     // the agent's box in the Topology behaves the same way
-    await page.keyboard.press('Escape'); await page.waitForTimeout(900)
+    await page.keyboard.press('Escape'); await waitSettled(page, 900)
     if (!await page.locator(`#topo [data-open="agent:${AG}"]`).count()) console.log(`skip the Topology is grouped by namespace with this many agents, so ${AG} has no box of its own to click`)
     else {
       await page.locator(`#topo [data-open="agent:${AG}"]`).click(); await settle(); s = await st()
       ok(s.ctx === AG && s.modals === 0, 'a click on the agent in the Topology selects it')
-      await page.locator(`#topo [data-open="agent:${AG}"]`).focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1200)
+      await page.locator(`#topo [data-open="agent:${AG}"]`).focus(); await page.keyboard.press('Enter'); await waitSettled(page, 1200)
       ok((await st()).modals === 1, 'Enter on the focused agent opens it')
     }
-    await page.keyboard.press('Escape'); await page.waitForTimeout(600); await page.keyboard.press('Escape'); await page.waitForTimeout(900)
+    await page.keyboard.press('Escape'); await waitSettled(page, 600); await page.keyboard.press('Escape'); await waitSettled(page, 900)
   }
   // ---- every line on the unfiltered page has a colour (an agent colour with no value draws nothing)
-  await page.evaluate(() => setContext(null)); await page.waitForTimeout(1500)
+  await page.evaluate(() => setContext(null)); await waitSettled(page, 1500)
   const blank = await page.evaluate(() => [...document.querySelectorAll('#topo path.ln')].filter(e => getComputedStyle(e).stroke === 'none').map(e => e.dataset.a))
   ok(blank.length === 0, 'every agent’s line has a colour' + (blank.length ? ': none for ' + [...new Set(blank)] : ''))
   if (errors.length) { bad++; console.log('PAGE ERRORS', errors.slice(0, 5)) }

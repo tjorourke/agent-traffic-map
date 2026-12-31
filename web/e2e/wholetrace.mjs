@@ -6,6 +6,7 @@
 // otherwise those checks are reported as skipped.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 
 const base = (process.argv[2] || 'http://localhost:5201/').replace(/\/?$/, '/')
 const out = process.argv[3] || ''
@@ -23,10 +24,10 @@ async function session(w, h) {
   const errors = [], framed = []
   page.on('pageerror', e => (/\/src\/|\/assets\/classic/.test(e.stack || '') ? framed : errors).push(e.message))
   page.on('console', m => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()))
-  const go = async q => { await page.goto(base + q); await page.waitForFunction(() => window.ready, null, { timeout: 60000 }); await page.waitForTimeout(500) }
+  const go = async q => { await page.goto(base + q); await page.waitForFunction(() => window.ready, null, { timeout: 60000 }); await waitSettled(page, 500) }
   const shot = async name => { if (out) await page.screenshot({ path: `${out}/${name}.png` }) }
   // The panel is up once it shows a tree or says why it cannot.
-  const up = async () => { await page.waitForSelector('#wtrace [data-wttree=main] .wt-row, #wtrace .wt-state[role=alert]', { timeout: 45000 }); await page.waitForTimeout(350) }
+  const up = async () => { await page.waitForSelector('#wtrace [data-wttree=main] .wt-row, #wtrace .wt-state[role=alert]', { timeout: 45000 }); await waitSettled(page, 350) }
   const gone = () => page.waitForSelector('#wtrace', { state: 'detached', timeout: 5000 }).then(() => true, () => false)
   const state = () => page.evaluate(() => {
     const el = document.getElementById('wtrace'); if (!el) return { open: false }
@@ -86,7 +87,7 @@ console.log('===== simulated, desktop')
   ok(s.open && s.rows > 10, 'the Open whole trace button opens it too')
   await page.locator('#wtrace [data-wtclose]').last().click()
   ok(await gone(), 'the close button closes it')
-  await page.evaluate(() => document.querySelector('#fx [data-fx="close"]')?.click()); await page.waitForTimeout(300)
+  await page.evaluate(() => document.querySelector('#fx [data-fx="close"]')?.click()); await waitSettled(page, 300)
 
   // 2. an event
   const links = await page.locator('.evrow .wt-evlink').count()
@@ -105,7 +106,7 @@ console.log('===== simulated, desktop')
   ok(s.open && s.rows > 10, 'the event card has an Open whole trace button, and it opens the panel')
   await page.keyboard.press('Escape'); await gone()
   ok(await page.evaluate(() => stack.length === 1), 'Escape closes the panel only: the event card is still open')
-  await page.keyboard.press('Escape'); await page.waitForTimeout(500)
+  await page.keyboard.press('Escape'); await waitSettled(page, 500)
 
   // 3. an agent card
   const card = page.locator('.agentrow[data-id="invoice-triage"]')
@@ -121,21 +122,21 @@ console.log('===== simulated, desktop')
   ok(['agent', 'a2a', 'llm', 'mcp', 'tool', 'egress', 'denial', 'gateway'].every(k => s.kinds.includes(k)), `every kind of record is present (${s.kinds.join(', ')})`)
   ok(s.folds >= 1 && /\d+ task-store calls/.test(s.text), `task-store calls are folded into one row (${s.folds} folds)`)
   ok(s.joins === 1 && s.missing >= 1, 'joined traces and what is missing are listed')
-  await page.locator('#wtrace .wt-fold').first().click(); await page.waitForTimeout(200)
+  await page.locator('#wtrace .wt-fold').first().click(); await waitSettled(page, 200)
   const s2 = await state()
   ok(s2.rows > s.rows, `a fold opens to its records (${s.rows} -> ${s2.rows})`)
   const mcp = page.locator('#wtrace [data-wttree=main] .wt-row[data-kind=mcp]').last()
-  await mcp.click(); await page.waitForTimeout(200)
+  await mcp.click(); await waitSettled(page, 200)
   ok(await page.locator('#wtrace .wt-attrs').count() === 1 && /jwt\.sub/.test(await page.locator('#wtrace .wt-attrs').innerText()), 'clicking a record shows its attributes')
   await page.evaluate(() => { const r = [...document.querySelectorAll('#wtrace [data-wttree=main] .wt-row[data-kind=mcp]')].pop(), b = document.querySelector('#wtrace .wt-body'); b.scrollTop += r.getBoundingClientRect().top - b.getBoundingClientRect().top - 330 })
-  await page.waitForTimeout(200)
+  await waitSettled(page, 200)
   await shot('04-whole-trace-deep-chain')
-  await page.locator('#wtrace [data-wtfilter=denied]').click(); await page.waitForTimeout(200)
+  await page.locator('#wtrace [data-wtfilter=denied]').click(); await waitSettled(page, 200)
   const s3 = await state()
   ok(s3.rows < s2.rows && s3.kinds.includes('denial'), `the Denied chip narrows the tree (${s3.rows} records)`)
   ok(await page.locator('#wtrace .wt-row[data-kind=denial] .wt-bad').first().innerText().then(t => /denied: \w+/.test(t)), 'a denial shows its reason')
   await page.locator('#wtrace [data-wtfilter=all]').click()
-  await page.locator('#wtrace [data-wtgo]').click(); await page.waitForTimeout(300)
+  await page.locator('#wtrace [data-wtgo]').click(); await waitSettled(page, 300)
   ok(await page.evaluate(() => document.activeElement?.dataset.kind === 'a2a'), 'Show the record that says so goes to the gateway record')
   clean(await state(), 'agent')
   await page.keyboard.press('Escape'); ok(await gone(), 'Escape closes it'); await page.keyboard.press('Escape')
@@ -157,7 +158,7 @@ console.log('===== simulated, desktop')
   await up(); s = await state()
   ok(/No sample trace has this id/.test(s.error), 'an unknown sample id says so')
   await go('?oncall=0&fleet=5&mode=replay&trace=abc')
-  await page.waitForTimeout(800)
+  await waitSettled(page, 800)
   ok(await page.evaluate(() => !!document.getElementById('embed') && !document.getElementById('wtrace')), 'a ?mode=replay&trace= link still opens Replay, not the panel')
   ok(errors.length === 0, 'no page errors', errors.join(' | '))
   if (framed.length) console.log(`note the stage app in the Replay frame raised: ${[...new Set(framed)].join(' | ')}`)
@@ -173,7 +174,7 @@ console.log('===== simulated, phone')
   ok(s.open && s.who === 'user' && s.rows > 10, 'the panel opens at 390 px')
   ok(!s.wide, 'and nothing runs off the side')
   await page.evaluate(() => { const b = document.querySelector('#wtrace .wt-body'), t = document.querySelector('#wtrace .wt-filters'); b.scrollTop += t.getBoundingClientRect().top - b.getBoundingClientRect().top - 150 })
-  await page.waitForTimeout(200)
+  await waitSettled(page, 200)
   await shot('04-whole-trace-390')
   ok(errors.length === 0, 'no page errors', errors.join(' | '))
   await ctx.close()

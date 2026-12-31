@@ -6,6 +6,7 @@
 // With one (the deployed site) it uses real data, and also loads and plays a real trace in Replay.
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 
 let base = process.argv[2], server = null
 const out = process.argv[3] || ''
@@ -28,8 +29,8 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   page.on('pageerror', e => errors.push(e.message))
   page.on('framenavigated', f => { if (f === page.mainFrame()) visited.push(f.url()) })
   const shot = n => out ? page.screenshot({ path: `${out}/${name}-${n}.png` }) : null
-  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await page.waitForTimeout(1200) }
-  const settle = async () => { await page.waitForTimeout(450); await page.waitForFunction(() => !CTX || mode !== 'live' || (liveScoped && liveScoped.agentFilter === CTX), null, { timeout: 30000 }); await page.waitForTimeout(600) }
+  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200) }
+  const settle = async () => { await waitSettled(page, 450); await page.waitForFunction(() => !CTX || mode !== 'live' || (liveScoped && liveScoped.agentFilter === CTX), null, { timeout: 30000 }); await waitSettled(page, 600) }
   const st = () => page.evaluate(() => ({ ctx: CTX, modals: stack.length, key: stack[0]?.key || '' }))
   const press = async l => { await l.scrollIntoViewIfNeeded(); if (name === 'phone') await l.tap(); else await l.click() }
   const stageApp = () => page.frameLocator('#embed')
@@ -54,26 +55,26 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   }, AG)
   ok(geo.text === 'Open' && geo.gap >= 0 && geo.gap <= 12 && geo.dy <= 2 && geo.w <= 60 && geo.h <= 24, `the pill says Open, is small and sits right beside the agent's box`, JSON.stringify(geo))
   ok(/^Open the details of /.test(geo.label), `it is labelled for a screen reader: ${geo.label}`)
-  await page.evaluate(() => document.querySelector('#page .topo').scrollIntoView({ block: 'start' })); await page.waitForTimeout(300); await shot('1-selected-open-pill')
+  await page.evaluate(() => document.querySelector('#page .topo').scrollIntoView({ block: 'start' })); await waitSettled(page, 300); await shot('1-selected-open-pill')
 
-  await press(pill); await page.waitForTimeout(900)
+  await press(pill); await waitSettled(page, 900)
   s = await st()
   ok(s.modals === 1 && s.key === 'agent:' + AG && s.ctx === AG, 'the pill opens that agent\'s card and the agent stays selected')
   await shot('2-opened-card')
-  await page.keyboard.press('Escape'); await page.waitForTimeout(700)
+  await page.keyboard.press('Escape'); await waitSettled(page, 700)
   ok((await st()).modals === 0 && (await st()).ctx === AG, 'Esc closes the card and keeps the selection')
 
-  await pill.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(800)
+  await pill.focus(); await page.keyboard.press('Enter'); await waitSettled(page, 800)
   ok((await st()).modals === 1, 'Enter on the pill opens the card')
-  await page.keyboard.press('Escape'); await page.waitForTimeout(700)
-  await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Enter'); await page.waitForTimeout(800)
+  await page.keyboard.press('Escape'); await waitSettled(page, 700)
+  await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Enter'); await waitSettled(page, 800)
   ok((await st()).modals === 1, 'Enter with an agent selected still opens it')
-  await page.keyboard.press('Escape'); await page.waitForTimeout(700)
+  await page.keyboard.press('Escape'); await waitSettled(page, 700)
   if (name === 'desktop') {
-    await node.dblclick({ position: { x: 20, y: 8 } }); await page.waitForTimeout(900)
+    await node.dblclick({ position: { x: 20, y: 8 } }); await waitSettled(page, 900)
     s = await st()
     ok(s.modals === 1 && s.key === 'agent:' + AG, 'a double click on the agent still opens it')
-    await page.keyboard.press('Escape'); await page.waitForTimeout(700)
+    await page.keyboard.press('Escape'); await waitSettled(page, 700)
   }
   ok(await page.locator(`#page .agentrow[data-id="${AG}"] [data-agent-open], #page .ctxbar [data-agent-open]`).count() >= 1, 'the Open buttons on the agent\'s row and beside the chip are still there')
 
@@ -87,7 +88,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   ok(await page.locator('#page [data-exploded], #page .tb button:has-text("Exploded")').count() === 0, 'the header has no Exploded button')
   ok(await explode.count() === 1 && await flow.count() === 1 && (await explode.innerText()).trim() === 'Exploded' && await explode.getAttribute('aria-pressed') === 'false' && await flow.getAttribute('aria-pressed') === 'true', 'the Topology card has a Flow / Exploded switch, on Flow')
   await press(explode)
-  await page.waitForFunction(() => XP.on && XP.t === 1, null, { timeout: 5000 }).catch(() => {}); await page.waitForTimeout(300)
+  await page.waitForFunction(() => XP.on && XP.t === 1, null, { timeout: 5000 }).catch(() => {}); await waitSettled(page, 300)
   const inPage = async what => {
     ok(onHome() && await page.locator("#embed").count() === 0 && await page.locator("#topo").isVisible() && await page.locator("#replaybar").isVisible(), `${what} uses the same v5 page shell with no iframe`);
     ok(await page.locator("#page nav.seg").isVisible() && await page.locator("#page button[data-mode='replay']").isVisible(), `${what}: the home page header is still on screen`);
@@ -97,7 +98,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   ok(await page.locator('#xpfloors polygon').count() === 3, 'the three floors are drawn')
   ok(await page.locator('#page nav.seg').isVisible() && await page.locator('#page button[data-mode="replay"]').isVisible(), 'Exploded: the home page\'s header is still on screen')
   await shot('3-exploded')
-  await press(flow); await page.waitForFunction(() => XP.t === 0, null, { timeout: 5000 }).catch(() => {}); await page.waitForTimeout(300)
+  await press(flow); await page.waitForFunction(() => XP.t === 0, null, { timeout: 5000 }).catch(() => {}); await waitSettled(page, 300)
   s = await xp()
   ok(!s.on && s.t === 0 && await page.locator('#xpfloors polygon').count() === 0 && await page.locator('#topo').isVisible() && !new URL(page.url()).searchParams.has('view'), 'the Flow switch brings the flat map back', JSON.stringify(s))
   await press(explode); await page.waitForFunction(() => XP.t === 1, null, { timeout: 5000 }).catch(() => {})
@@ -105,12 +106,12 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
 
   // ---- 4. Replay stays in the home page
   await press(page.locator('#page button[data-mode="replay"]'))
-  await page.locator('#replaybar').waitFor({ timeout: 30000 }); await page.waitForTimeout(1200)
+  await page.locator('#replaybar').waitFor({ timeout: 30000 }); await waitSettled(page, 1200)
   await inPage('Replay')
   ok(await page.locator('#page button[data-mode="replay"]').getAttribute('aria-pressed') === 'true' && new URL(page.url()).searchParams.get('mode') === 'replay', 'Replay is the pressed mode and the address says mode=replay')
   ok((await page.locator('#status').innerText()).includes('Recorded'), 'the status says the data is recorded')
   ok(await page.locator('#embednote').count() === 0 && await page.locator('#replaybar').isVisible(), 'Replay has no embed banner and shows the v5 replay bar')
-  await press(page.locator(`#page button[data-mode="${local ? 'party' : 'live'}"]`)); await page.waitForTimeout(local ? 900 : 3000)
+  await press(page.locator(`#page button[data-mode="${local ? 'party' : 'live'}"]`)); await waitSettled(page, local ? 900 : 3000)
   ok(await page.locator('#embed').count() === 0 && await page.locator('#topo').isVisible(), 'leaving Replay brings the overview back')
 
   if (!local) {
@@ -122,7 +123,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
       await page.locator('#replaybar').waitFor({ timeout: 30000 })
       const cap = await page.locator('#replaybar').innerText()
       ok(onHome() && /Step\s+\d+\s+of\s+\d+/.test(cap), `a trace link plays in the v5 page: ${cap.replace(/\s+/g, ' ').slice(0, 90)}`)
-      await page.waitForTimeout(600); await shot('4-replay-running')
+      await waitSettled(page, 600); await shot('4-replay-running')
       ok(new URL(page.url()).searchParams.get('trace') === trace, 'the address keeps the trace, so the link can be shared')
     }
   } else {
@@ -130,7 +131,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
     // On a narrow screen the story is in the header's overflow menu.
     if (name === 'phone') { await press(page.locator('[data-more]')); await press(page.locator('#moremenu [data-story]')) }
     else await press(page.locator('#page [data-story]'))
-    await page.locator('#finance .story-current').waitFor({ timeout: 30000 }); await page.waitForTimeout(1000)
+    await page.locator('#finance .story-current').waitFor({ timeout: 30000 }); await waitSettled(page, 1000)
     ok(await page.locator('#embed').count() === 0 && await page.locator('.home').isVisible(), 'The finance story keeps the page shell')
     await shot('4-finance-story')
   }

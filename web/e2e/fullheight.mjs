@@ -10,6 +10,7 @@
 import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { waitSettled, settled, resizeTo } from './settled.mjs'
 
 let base = process.argv[2], server = null
 const out = process.argv[3] || ''
@@ -54,13 +55,13 @@ for (const [w, h] of [...WIDE, ...SLIM]) {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   const shot = n => out ? page.screenshot({ path: `${out}/${tag}-${n}.png` }) : null
-  await page.goto(home); await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await page.waitForTimeout(1200)
+  await page.goto(home); await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200)
   await page.evaluate(() => document.fonts.ready)
 
   const views = [['overview', null], ['agents', 'kpi:requests'], ['mcp', 'kpi:mcp'], ['llm', 'llm:all'], ['advisor', null]]
   for (const [name, key] of views) {
     await page.evaluate(([n, k]) => { closeAll(); if (k) openModal(k, null); else if (view !== n) show(n) }, [name, key])
-    await page.waitForTimeout(700)
+    await waitSettled(page, 700)
     await shot(name)
     const m = await page.evaluate(measure), near = 24 * m.k + 3
     if (slim) {
@@ -97,7 +98,7 @@ for (const [w, h] of [...WIDE, ...SLIM]) {
   if (!slim) {
     // Exploded keeps inside the taller canvas.
     await page.evaluate(() => { closeAll(); if (view !== 'overview') show('overview'); setExploded(true, true) })
-    await page.waitForTimeout(500); await shot('exploded')
+    await waitSettled(page, 500); await shot('exploded')
     const x = await page.evaluate(() => { const s = document.querySelector('.toposcroll').getBoundingClientRect(); return [...document.querySelectorAll('#topo .xpfloor polygon')].map(p => p.getBoundingClientRect()).filter(b => b.top < s.top - 1 || b.bottom > s.bottom + 1).length })
     ok(x === 0, 'exploded: the three floors are inside the Topology panel', `${x} outside`)
     // This run has motion off, and the page has been drawn again several times: every travelling dot must be on
@@ -109,12 +110,14 @@ for (const [w, h] of [...WIDE, ...SLIM]) {
     const df = await dots()
     ok(df[0] > 0 && df[1] === 0 && df[2] === 0, 'flat again: every travelling dot is on its line', df.join(' '))
     // A resize redraws the page at the new height and keeps an open card whole and centred.
-    await page.evaluate(() => openModal('kpi:requests', null)); await page.waitForTimeout(500)
-    await page.setViewportSize({ width: w, height: Math.round(w / 1.3) }); await page.waitForTimeout(600)
+    await page.evaluate(() => openModal('kpi:requests', null)); await waitSettled(page, 500)
+    await resizeTo(page, w, Math.round(w / 1.3))
     const m = await page.evaluate(measure), hh = Math.round(w / 1.3)
     ok(Math.abs(m.stage.b - hh) <= 1 && hh - m.agents.b <= 24 * m.k + 3 && m.agents.b <= hh + .5, 'after a resize the panels reach the new bottom', `${m.agents.b} of ${hh}`)
     ok(m.modal && Math.abs((m.modal.y + m.modal.b) / 2 - hh / 2) <= 2 && m.modal.y >= 0, 'after a resize the open card is still there, in the middle', JSON.stringify(m.modal))
-    await page.setViewportSize({ width: 800, height: 900 }); await page.waitForTimeout(600)
+    await page.setViewportSize({ width: 800, height: 900 })
+    await page.waitForFunction(() => document.documentElement.classList.contains('narrow') && document.documentElement.style.getPropertyValue('--dy') === '0px', null, { timeout: 10000 }).catch(e => { if (e.name !== 'TimeoutError') throw e })
+    await settled(page)
     const n = await page.evaluate(measure)
     ok(n.narrow && n.dy === '0px' && Math.round(n.agents.h) === 520, 'narrowing the window gives the narrow page, unstretched', JSON.stringify([n.narrow, n.dy, n.agents?.h]))
   }

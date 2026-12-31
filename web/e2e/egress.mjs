@@ -2,6 +2,7 @@
 // atenet-egress and one allowed, on reserved hosts and on agents with no real egress so live records cannot collide. It proves the drawing and the cards, not that the server sends such routes.
 // Usage: node e2e/egress.mjs <base url> [screenshot dir]
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 const base = process.argv[2], shots = process.argv[3]
 const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 } })
 await ctx.addInitScript(() => { const u = new URL(location.href); if (u.protocol.startsWith('http') && !u.searchParams.has('history')) { u.searchParams.set('history', '1'); history.replaceState(null, '', u) } }) // Live draws only current traffic; these checks are about the window's lines
@@ -10,7 +11,7 @@ const errs = []; page.on('pageerror', e => errs.push(e.message))
 const out = []
 const ok = (n, c, x = '') => out.push(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : ': ' + x}`)
 for (const small of [false, true]) {
-  await page.goto(base); await page.waitForFunction(() => window.ready && typeof liveData === 'object' && liveData, null, { timeout: 30000 }); await page.waitForTimeout(800)
+  await page.goto(base); await page.waitForFunction(() => window.ready && typeof liveData === 'object' && liveData, null, { timeout: 30000 }); await waitSettled(page, 800)
   const info = await page.evaluate(small => {
     window.loadLive = async () => {}
     const v = JSON.parse(JSON.stringify(liveData)), now = new Date().toISOString()
@@ -23,7 +24,7 @@ for (const small of [false, true]) {
     redraw(liveModel(v))
     return { bad, good, before, lod: lodOn(), agents: AGENTS.length }
   }, small)
-  await page.waitForTimeout(700)
+  await waitSettled(page, 700)
   const P = s => `${small ? 'lines' : 'grouped'} (${info.agents} agents): ${s}`
   const s = await page.evaluate(() => ({
     self: selfCheck(), pill: [...document.querySelectorAll('#topo g.linepill')].map(g => g.textContent.trim()), legend: document.querySelector('.topo').innerText.slice(0, 300),
@@ -43,13 +44,13 @@ for (const small of [false, true]) {
   ok(P('a red dashed line and a muted dashed line'), s.red >= 1 && s.muted >= 1, `${s.red} red, ${s.muted} muted`)
   ok(P('blocked egress counted under egress'), s.deniedEgress >= 3, String(s.deniedEgress))
   if (shots) await page.screenshot({ path: `${shots}/egress-${small ? 'lines' : 'grouped'}.png` })
-  const modal = async key => { await page.evaluate(k => { closeAll(); openModal(k, null) }, key); await page.waitForTimeout(500); return page.evaluate(() => stack.length ? stack[stack.length - 1].el.querySelector('.modal').innerText : '') }
+  const modal = async key => { await page.evaluate(k => { closeAll(); openModal(k, null) }, key); await waitSettled(page, 500); return page.evaluate(() => stack.length ? stack[stack.length - 1].el.querySelector('.modal').innerText : '') }
   let t = await modal(`edge:${encodeURIComponent(info.bad)}:${encodeURIComponent('egress-192.0.2.7')}:direct`)
   ok(P('blocked path card'), /blocked by atenet-egress: no EgressPolicy grants this destination/.test(t) && t.includes(info.bad) && /192\.0\.2\.7/.test(t) && /Last seen/i.test(t) && !/went round agentgateway|undefined|NaN/.test(t), t.slice(0, 300))
   if (shots && small) await page.screenshot({ path: `${shots}/egress-card.png` })
   t = await modal(`edge:${encodeURIComponent(info.good)}:${encodeURIComponent('egress-example.net')}:direct`)
   ok(P('allowed path card'), /allowed by atenet-egress/.test(t) && !/undefined|NaN/.test(t), t.slice(0, 300))
-  await page.evaluate(() => { closeAll(); setContext(null) }); await page.waitForTimeout(400); t = await modal('egress:egress-192.0.2.7')
+  await page.evaluate(() => { closeAll(); setContext(null) }); await waitSettled(page, 400); t = await modal('egress:egress-192.0.2.7')
   ok(P('destination card'), /atenet-egress blocked 3 requests/.test(t) && /not a gateway bypass/.test(t), t.slice(0, 300))
   t = await modal('paths:egress:')
   ok(P('paths list for the pill'), /Egress blocked/.test(t), t.slice(0, 200))

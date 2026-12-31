@@ -3,6 +3,7 @@
 // Built page, mocked API, no cluster: npm run build && node e2e/phone.mjs
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 import { preview } from 'vite'
 const W = fileURLToPath(new URL('..', import.meta.url))
 const srv = await preview({ root: W, preview: { port: 0, host: '127.0.0.1' } }), base = srv.resolvedUrls.local[0]
@@ -23,7 +24,7 @@ for (const [who, me] of [['not configured', { configured: false }], ['visitor', 
     }
     return r.fulfill({ status: 503, json: { error: 'none' } })
   })
-  await p.goto(base); await p.waitForFunction(() => window.ready); await p.waitForTimeout(500)
+  await p.goto(base); await p.waitForFunction(() => window.ready); await waitSettled(p, 500)
   const offered = await p.locator('[data-phone]').count()
   if (!me.signedIn) {
     ok(who + ': no Connect a phone', offered === 0 && await p.locator('#phonepanel').count() === 0)

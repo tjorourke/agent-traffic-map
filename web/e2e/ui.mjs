@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 import { preview } from 'vite'
 
 const SHOTS = process.env.SHOTS
@@ -59,7 +60,7 @@ async function animation(view) {
   assert.ok(pale.length > 8 && pale.every((o) => o >= 0.2 && o <= 0.35), `pale paths: ${pale.length}`)
   const toggle = page.getByRole('button', { name: 'Animation' })
   await toggle.click()
-  await page.waitForTimeout(150)
+  await waitSettled(page, 150)
   assert.equal(await page.locator('canvas.motion').getAttribute('data-motion'), 'off')
   assert.deepEqual(await dots(page), [], 'no dots with Animation off')
   await toggle.click()
@@ -67,7 +68,7 @@ async function animation(view) {
   if (view === 'flow') {
     await page.getByRole('button', { name: 'Pause' }).click()
     await page.locator('.flatview [data-agent="treasury-payments"]').click()
-    await page.waitForTimeout(400)
+    await waitSettled(page, 400)
     const lines = await opacity(page, '.track[data-track="treasury-payments"] .line:not(.after)')
     assert.ok(lines.length && lines.every((o) => o === 1), 'the picked agent’s lines are opaque')
     assert.ok((await opacity(page, '.mesh .strand:not(.bypass) .line')).every((o) => o <= 0.11), 'the rest nearly gone')
@@ -133,14 +134,14 @@ async function drag(page, floor, dy, when) {
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + dy, { steps: 6 })
   await clear(page, `${when}, held`, { settled: false })
   await page.mouse.up()
-  await page.waitForTimeout(60)
+  await waitSettled(page, 60)
   await clear(page, when)
 }
 
 async function floors(skin, size) {
   const page = await open({ skin, view: 'exploded', ...size })
   await page.locator('[data-badge="3"]').waitFor()
-  await page.waitForTimeout(200)
+  await waitSettled(page, 200)
   const at = `skin ${skin || 'b'} ${size.width}px`
   await clear(page, `${at}, at rest`)
   for (const floor of [1, 2, 3]) for (const dy of [-2500, 2500]) await drag(page, floor, dy, `${at}, floor ${floor} dragged ${dy < 0 ? 'up' : 'down'}`)
@@ -151,18 +152,18 @@ async function floors(skin, size) {
   const dialog = page.getByRole('dialog', { name: 'Floor controls' })
   for (const name of ['Collapse', 'Expand', 'Reset heights', 'Collapse']) {
     await dialog.getByRole('button', { name, exact: true }).click()
-    await page.waitForTimeout(60)
+    await waitSettled(page, 60)
     await clear(page, `${at}, ${name}`)
   }
   for (const floor of [1, 2, 3]) for (const end of ['min', 'max']) {
     const slider = dialog.getByRole('slider', { name: new RegExp(`Raise floor ${floor}`) })
     await slider.fill(await slider.getAttribute(end))
-    await page.waitForTimeout(60)
+    await waitSettled(page, 60)
     await clear(page, `${at}, floor ${floor} slider at ${end}`)
   }
   await dialog.getByRole('button', { name: 'Collapse', exact: true }).click()
   await dialog.getByRole('button', { name: 'Close' }).click()
-  await page.waitForTimeout(100)
+  await waitSettled(page, 100)
   return page
 }
 

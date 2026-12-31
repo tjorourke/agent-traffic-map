@@ -3,6 +3,7 @@
 // search and the signed-in chip.
 // Usage: node e2e/stage2.mjs <base url> [screenshot dir]   (VERBOSE=1 prints the passes too)
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 import { renameSync, readdirSync } from 'node:fs'
 const base = (process.argv[2] || 'http://localhost:5173/').replace(/\/?$/, '/')
 const shots = process.argv[3] || ''
@@ -17,7 +18,7 @@ const newPage = async (w = +(process.env.WIDTH || 1440), h = +(process.env.HEIGH
   page.on('pageerror', e => errors.push(e.message))
   return page
 }
-const load = async (page, q = '') => { await page.goto(base + q); await page.waitForFunction(() => window.ready, null, { timeout: 30000 }); await page.waitForTimeout(900) }
+const load = async (page, q = '') => { await page.goto(base + q); await page.waitForFunction(() => window.ready, null, { timeout: 30000 }); await waitSettled(page, 900) }
 const shot = async (page, name, clip) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, ...(clip ? { clip } : {}) }) }
 const rgb = s => (s.match(/\d+(\.\d+)?/g) || []).slice(0, 3).join(',')
 
@@ -37,7 +38,7 @@ for (const mode of ['simulated', 'live']) {
   /* ---- notes on the page ---- */
   ok(P('Overview leaves descriptions in Help'), await page.locator('.pnotebar,.pnote').count() === 0)
   /* ---- ? help panel ---- */
-  await page.keyboard.press('?'); await page.waitForTimeout(250)
+  await page.keyboard.press('?'); await waitSettled(page, 250)
   ok(P('? opens the help panel'), await page.locator('#helppanel [role=dialog]').isVisible())
   const help = await page.locator('#helppanel').innerText()
   for (const w of ['Overview', 'Agents', 'MCP', 'LLM', 'Advisor', 'Live / Simulated', 'Exploded', 'Replay', 'Run demo', 'Request waterfall', 'Time travel', 'Incident', 'Alerts', 'Blast radius', 'Delegation', 'Cost heat', 'Budgets', 'Slot sizing', 'What-if and PR', 'Egress builder', 'Fleet', 'Ask a question', 'Share', 'Shortcuts'])
@@ -45,15 +46,15 @@ for (const mode of ['simulated', 'live']) {
   passes.push(P('help panel lists every page, tab and switch'))
   ok(P('help has no em-dash'), !help.includes('\u2014'))
   if (mode === 'simulated') await shot(page, '02-help-panel')
-  await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  await page.keyboard.press('Escape'); await waitSettled(page, 200)
   ok(P('Esc closes the help panel'), await page.locator('#helppanel').count() === 0)
-  await page.locator('.tb [data-help]').click(); await page.waitForTimeout(200)
+  await page.locator('.tb [data-help]').click(); await waitSettled(page, 200)
   ok(P('the header ? button opens it'), await page.locator('#helppanel').count() === 1)
   await page.keyboard.press('Escape')
 
   /* ---- Explore drawer ---- */
   ok(P('the button reads Explore'), (await page.locator('[data-fx="open"]').innerText()).trim() === 'Explore')
-  await page.locator('[data-fx="open"]').click(); await page.waitForTimeout(600)
+  await page.locator('[data-fx="open"]').click(); await waitSettled(page, 600)
   ok(P('the drawer title reads Explore'), (await page.locator('#fx .fx-title').innerText()).trim() === 'Explore' && await page.locator('#fx').getAttribute('aria-label') === 'Explore')
   const groups = await page.evaluate(() => [...document.querySelectorAll('#fx .fx-group')].map(g => [g.querySelector('.fx-ghead').textContent, [...g.querySelectorAll('[role=tab]')].map(b => b.textContent)]))
   const want = [['Investigate', ['Request waterfall', 'Time travel', 'Incident', 'Alerts', 'Blast radius', 'Delegation']], ['Cost and capacity', ['Cost heat', 'Budgets', 'Slot sizing']], ['Policy changes', ['What-if and PR', 'Egress builder']], ['Fleet and sharing', ['Fleet', 'Ask a question', 'Run demo', 'Share', 'Shortcuts']]]
@@ -66,13 +67,13 @@ for (const mode of ['simulated', 'live']) {
     if (!n.startsWith(t) && !n.includes(t)) fails.push(P(`the ${t} tab has a heading`) + ': ' + n.slice(0, 60))
   }
   passes.push(P('every drawer tab has a heading'))
-  await page.locator('#fx [role=tab]:text-is("Request waterfall")').click(); await page.waitForTimeout(1200)
+  await page.locator('#fx [role=tab]:text-is("Request waterfall")').click(); await waitSettled(page, 1200)
   if (mode === 'live') await shot(page, '01-explore-drawer-groups')
-  await page.locator('#fx [data-help]').click(); await page.waitForTimeout(200)
+  await page.locator('#fx [data-help]').click(); await waitSettled(page, 200)
   ok(P('the drawer ? button opens help'), await page.locator('#helppanel').count() === 1)
-  await page.keyboard.press('Escape'); await page.waitForTimeout(150)
+  await page.keyboard.press('Escape'); await waitSettled(page, 150)
   ok(P('Esc closed help and left the drawer open'), await page.locator('#helppanel').count() === 0 && await page.locator('#fx').isVisible())
-  await page.locator('#fx [data-fx="close"]').click(); await page.waitForTimeout(200)
+  await page.locator('#fx [data-fx="close"]').click(); await waitSettled(page, 200)
 
   /* ---- line hover: same colour, a little thicker, nothing thick and grey ---- */
   // A point on a line where its own hit path is on top, as a pointer would find it.
@@ -86,7 +87,7 @@ for (const mode of ['simulated', 'live']) {
   })
   if (!line) { fails.push(P('a line can be hovered')); }
   else {
-  await page.mouse.move(line.x, line.y); await page.waitForTimeout(350)
+  await page.mouse.move(line.x, line.y); await waitSettled(page, 350)
   const hov = await page.evaluate(k => {
     const l = document.querySelector(`#topo [data-key="${CSS.escape(k)}"].hot`), cs = l && getComputedStyle(l)
     const m = l && l.getScreenCTM(), scale = m ? Math.hypot(m.a, m.b) : 1
@@ -103,7 +104,7 @@ for (const mode of ['simulated', 'live']) {
   }
   await shot(page, `16-line-hover-after-${mode}`)
   }
-  await page.mouse.move(4, 4); await page.waitForTimeout(250)
+  await page.mouse.move(4, 4); await waitSettled(page, 250)
   ok(P('leaving the line clears the hover'), await page.locator('#topo .hot').count() === 0)
 
   /* ---- Flow / Exploded in the Topology panel ---- */
@@ -111,7 +112,7 @@ for (const mode of ['simulated', 'live']) {
   ok(P('the Exploded switch is inside the Topology panel'), await tgl.count() === 1 && await page.locator('.topo [data-topoview="flow"]').count() === 1)
   const d0 = await page.evaluate(() => document.querySelector('#topo .ln, #topo .trunk').getAttribute('d'))
   const t0 = Date.now(); await tgl.click()
-  await page.waitForTimeout(280)
+  await waitSettled(page, 280)
   const mid = await page.evaluate(() => ({ t: XP.t, frames: document.querySelectorAll('iframe#embed').length, init: /Initialising/i.test(document.body.innerText) }))
   ok(P('the switch starts straight away, in place, with no iframe and no wait'), mid.t > 0 && mid.t < 1 && mid.frames === 0 && !mid.init, mid)
   await page.waitForFunction(() => XP.t === 1, null, { timeout: 3000 }); const took = Date.now() - t0
@@ -137,13 +138,13 @@ for (const mode of ['simulated', 'live']) {
   const d2 = await page.evaluate(() => document.querySelector('#topo .ln, #topo .trunk').getAttribute('d'))
   ok(P('the lines follow the drag'), d2 !== d1)
   await shot(page, `10-exploded-dragged-${mode}`)
-  await page.locator('[data-xpreset]').click(); await page.waitForTimeout(500)
+  await page.locator('[data-xpreset]').click(); await waitSettled(page, 500)
   const a3 = await page.evaluate(() => ({ yaw: XP.yaw, tilt: XP.tilt, lift: [...XP.lift] }))
   ok(P('Reset view puts it back'), JSON.stringify(a3) === JSON.stringify(a0), a3)
   await page.keyboard.press('Escape'); await page.waitForFunction(() => XP.t === 0, null, { timeout: 3000 }).catch(() => {})
   const back = await page.evaluate(() => ({ on: XP.on, d: document.querySelector('#topo .ln, #topo .trunk').getAttribute('d') }))
   ok(P('Esc goes back to Flow, lines where they were'), !back.on && back.d === d0)
-  await page.goto(base + (mode === 'live' ? '?view=exploded' : '?fleet=5&view=exploded')); await page.waitForFunction(() => window.ready); await page.waitForTimeout(900)
+  await page.goto(base + (mode === 'live' ? '?view=exploded' : '?fleet=5&view=exploded')); await page.waitForFunction(() => window.ready); await waitSettled(page, 900)
   ok(P('an old ?view=exploded link opens Exploded in the panel'), await page.evaluate(() => XP.on && XP.t === 1 && !document.querySelector('iframe#embed')))
   await page.locator('.topo [data-topoview="flow"]').click(); await page.waitForFunction(() => XP.t === 0, null, { timeout: 3000 }).catch(() => {})
   ok(P('the Flow switch goes back'), await page.evaluate(() => !XP.on))
@@ -170,59 +171,59 @@ for (const mode of ['simulated', 'live']) {
   })
   ok(P('scrolling the panel reaches every agent'), listed.n >= listed.want, listed)
   await shot(page, `12-agents-panel-${mode}`)
-  await page.waitForTimeout(200) // the list repaints after the scroll back to the top; the first header must be the one on screen
+  await waitSettled(page, 200) // the list repaints after the scroll back to the top; the first header must be the one on screen
   const g1 = page.locator('.agents .grouprow').first(), nsName = await g1.getAttribute('data-group')
-  await g1.click(); await page.waitForTimeout(250)
+  await g1.click(); await waitSettled(page, 250)
   ok(P('a namespace header collapses'), await page.locator(`.agents .grouprow[data-group="${nsName}"]`).getAttribute('aria-expanded') === 'false')
-  await page.locator(`.agents .grouprow[data-group="${nsName}"]`).click(); await page.waitForTimeout(250)
+  await page.locator(`.agents .grouprow[data-group="${nsName}"]`).click(); await waitSettled(page, 250)
 
   /* ---- type-ahead in the Agents panel ---- */
   const two = await page.evaluate(() => { const ns = [...new Set(realAgents().map(a => a.namespace))]; const other = realAgents().find(a => a.namespace !== ns[0]) || realAgents()[1]; return { ns: ns[0], inNs: realAgents().filter(a => a.namespace === ns[0]).length, agent: other.id, name: other.name || other.id } })
   const q = page.locator('.agents [data-taq]')
-  await q.click(); await q.pressSequentially(two.ns.slice(0, 4), { delay: 20 }); await page.waitForTimeout(250)
+  await q.click(); await q.pressSequentially(two.ns.slice(0, 4), { delay: 20 }); await waitSettled(page, 250)
   const dd = await page.evaluate(() => { const l = document.querySelector('.agents .talist'); return { open: l && !l.hidden, heads: [...l.querySelectorAll('.tahead')].map(h => h.textContent.trim()), opts: l.querySelectorAll('[data-taopt]').length, status: !!l.querySelector('.badge, .taopt small, .taopt .sub2, .taopt span') } })
   ok(P('typing opens a dropdown with Namespaces and Agents groups and counts'), dd.open && /^Namespaces\s*\d+/.test(dd.heads[0] || '') && dd.opts > 0, dd)
   await shot(page, `13-typeahead-${mode}`)
-  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(80)
+  await page.keyboard.press('ArrowDown'); await waitSettled(page, 80)
   const on1 = await page.evaluate(() => document.querySelector('.agents .taopt.on')?.dataset.taopt)
-  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp'); await page.waitForTimeout(80)
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp'); await waitSettled(page, 80)
   const on2 = await page.evaluate(() => document.querySelector('.agents .taopt.on')?.dataset.taopt)
   ok(P('arrow keys move through the options'), on1 !== undefined && on1 === on2, [on1, on2])
   // The namespace is the first option. An agent whose name holds the same letters comes after it (live:
   // "mast" finds a namespace and the agents named after it), so go back up to the namespace.
-  if (on2 !== '0') { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(80) }
-  await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  if (on2 !== '0') { await page.keyboard.press('ArrowUp'); await waitSettled(page, 80) }
+  await page.keyboard.press('Enter'); await waitSettled(page, 300)
   let sel = await page.evaluate(() => ({ sel: AG.sel, chips: document.querySelectorAll('.agents .tachip').length, match: realAgents().filter(a => taMatch(a, AG)).length }))
   ok(P('Enter picks the namespace as a chip and filters to all its agents'), sel.sel.length === 1 && sel.sel[0].type === 'ns' && sel.chips === 1 && sel.match === realAgents_inNs(two, sel), sel)
-  await q.pressSequentially(two.name.slice(0, 6), { delay: 20 }); await page.waitForTimeout(250)
+  await q.pressSequentially(two.name.slice(0, 6), { delay: 20 }); await waitSettled(page, 250)
   const agOpt = page.locator('.agents .tagroup[aria-label="Agents"] [data-taopt]').first()
-  if (await agOpt.count()) await agOpt.click(); await page.waitForTimeout(300)
+  if (await agOpt.count()) await agOpt.click(); await waitSettled(page, 300)
   sel = await page.evaluate(() => ({ sel: AG.sel, chips: document.querySelectorAll('.agents .tachip').length, match: realAgents().filter(a => taMatch(a, AG)).length }))
   ok(P('a second pick adds a chip: a namespace and an agent together'), sel.sel.length === 2 && sel.chips === 2 && sel.sel.some(x => x.type === 'ns') && sel.sel.some(x => x.type !== 'ns'), sel)
   await shot(page, `13-typeahead-chips-${mode}`)
-  await q.pressSequentially('zz', { delay: 20 }); await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  await q.pressSequentially('zz', { delay: 20 }); await page.keyboard.press('Escape'); await waitSettled(page, 200)
   ok(P('Esc closes the dropdown'), await page.evaluate(() => { const l = document.querySelector('.agents .talist'); return !l || l.hidden }))
-  await page.locator('.agents [data-tadrop]').first().click(); await page.waitForTimeout(200)
+  await page.locator('.agents [data-tadrop]').first().click(); await waitSettled(page, 200)
   ok(P('a chip can be dropped'), await page.evaluate(() => AG.sel.length) === 1)
-  await page.locator('.agents [data-taclear]').click(); await page.waitForTimeout(200)
+  await page.locator('.agents [data-taclear]').click(); await waitSettled(page, 200)
   ok(P('clear empties the filter'), await page.evaluate(() => AG.sel.length === 0 && !AG.q))
 
   /* ---- search palette (header search) ---- */
-  await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Meta+k'); await page.waitForTimeout(300)
-  if (!await page.locator('#palette input').count()) { await page.keyboard.press('Control+k'); await page.waitForTimeout(300) }
-  await page.locator('#palette input').pressSequentially(two.ns.slice(0, 4), { delay: 20 }); await page.waitForTimeout(300)
+  await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Meta+k'); await waitSettled(page, 300)
+  if (!await page.locator('#palette input').count()) { await page.keyboard.press('Control+k'); await waitSettled(page, 300) }
+  await page.locator('#palette input').pressSequentially(two.ns.slice(0, 4), { delay: 20 }); await waitSettled(page, 300)
   const pal = await page.evaluate(() => ({ heads: [...document.querySelectorAll('#palette .cmdhead')].map(h => h.textContent.trim()), add: document.querySelectorAll('#palette [data-padd]').length }))
   ok(P('the header search groups namespaces and agents'), pal.heads.some(h => /^Namespaces/.test(h)) && pal.add > 0, pal)
-  await page.locator('#palette [data-padd]').first().click(); await page.waitForTimeout(200)
-  if (await page.locator('#palette [data-padd]:not(.on)').count()) await page.locator('#palette [data-padd]:not(.on)').first().click(); await page.waitForTimeout(200)
+  await page.locator('#palette [data-padd]').first().click(); await waitSettled(page, 200)
+  if (await page.locator('#palette [data-padd]:not(.on)').count()) await page.locator('#palette [data-padd]:not(.on)').first().click(); await waitSettled(page, 200)
   ok(P('and picks several into the Agents filter'), await page.evaluate(() => AG.sel.length) >= 2, await page.evaluate(() => AG.sel))
   await shot(page, `13-header-search-${mode}`)
-  await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  await page.keyboard.press('Escape'); await waitSettled(page, 200)
   await page.evaluate(() => { AG.sel = []; AG.q = ''; if (typeof paintAgents === 'function') paintAgents(true) })
 
   /* ---- every agent in the figure cards ---- */
   for (const [key, label] of [['kpi:requests', 'Requests'], ['kpi:tokens', 'Tokens'], ['kpi:mcp', 'MCP tool calls'], ['kpi:denied', 'Denied'], ['kpi:latency', 'Latency']]) {
-    await page.evaluate(k => { closeAll(); openModal(k, null) }, key); await page.waitForTimeout(600)
+    await page.evaluate(k => { closeAll(); openModal(k, null) }, key); await waitSettled(page, 600)
     const m = await page.evaluate(() => { const top = stack[stack.length - 1].el; return { more: /and \d+ more agents/.test(top.innerText), lists: top.querySelectorAll('[data-al]').length, rows: top.querySelectorAll('.alrow').length, foot: top.querySelector('.alfoot')?.textContent || '', short: top.querySelectorAll('.modal [data-open^="agent:"]').length } })
     ok(P(`${label}: no "and N more agents"`), !m.more)
     if (key === 'kpi:requests') {
@@ -231,22 +232,22 @@ for (const mode of ['simulated', 'live']) {
       const sc = page.locator('.alscroll').first(), bb = await sc.boundingBox()
       const dims = await sc.evaluate(e => [e.scrollHeight, e.clientHeight])
       if (dims[0] > dims[1] + 20) {
-        await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.wheel(0, 300); await page.waitForTimeout(250)
+        await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.wheel(0, 300); await waitSettled(page, 250)
         ok(P('the wheel scrolls the list inside the card'), await sc.evaluate(e => e.scrollTop) > 100, await sc.evaluate(e => e.scrollTop))
-        await sc.evaluate(e => { e.scrollTop = e.scrollHeight }); await page.waitForTimeout(100)
+        await sc.evaluate(e => { e.scrollTop = e.scrollHeight }); await waitSettled(page, 100)
         ok(P('and reaches the last agent'), await sc.evaluate(e => e.scrollTop + e.clientHeight >= e.scrollHeight - 2))
       } else passes.push(P('the list fits without scrolling'))
       await shot(page, `11-requests-all-agents-${mode}`)
       const fq = page.locator('[data-al] [data-taq]').first()
-      await fq.click(); await fq.pressSequentially(two.name.slice(0, 6), { delay: 20 }); await page.waitForTimeout(300)
+      await fq.click(); await fq.pressSequentially(two.name.slice(0, 6), { delay: 20 }); await waitSettled(page, 300)
       const f = await page.evaluate(() => { const top = stack[stack.length - 1]?.el || document; return { rows: [...top.querySelectorAll('.alrow')].filter(r => r.offsetParent).length, foot: top.querySelector('.alfoot')?.textContent } })
       ok(P('the filter box narrows the list'), f.rows >= 1 && f.rows < all, f)
-      await page.locator('[data-al] [data-taclear]').first().click().catch(() => {}); await page.waitForTimeout(200)
-      if (!await page.locator('[data-al]').count()) { await page.evaluate(() => { closeAll(); openModal('kpi:requests', null) }); await page.waitForTimeout(500) }
-      await page.locator('[data-al] [data-alns]').first().selectOption(two.ns); await page.waitForTimeout(250)
+      await page.locator('[data-al] [data-taclear]').first().click().catch(() => {}); await waitSettled(page, 200)
+      if (!await page.locator('[data-al]').count()) { await page.evaluate(() => { closeAll(); openModal('kpi:requests', null) }); await waitSettled(page, 500) }
+      await page.locator('[data-al] [data-alns]').first().selectOption(two.ns); await waitSettled(page, 250)
       const n1 = await page.evaluate(() => [...document.querySelectorAll('.alrow')].filter(r => r.offsetParent).length)
       ok(P('the namespace select narrows the list'), n1 === two.inNs, [n1, two.inNs])
-      await page.locator('[data-al] [data-alns]').first().selectOption(''); await page.locator('[data-al] [data-alsort]').first().selectOption('name'); await page.waitForTimeout(250)
+      await page.locator('[data-al] [data-alns]').first().selectOption(''); await page.locator('[data-al] [data-alsort]').first().selectOption('name'); await waitSettled(page, 250)
       const names = await page.evaluate(() => [...document.querySelectorAll('.alrow .alname b')].map(b => b.textContent.trim().toLowerCase()).filter(Boolean).slice(0, 12))
       ok(P('sort by name orders the list'), names.length > 1 && names.join('|') === [...names].sort((a, b) => a.localeCompare(b)).join('|'), names)
       const opts = await page.locator('[data-al] [data-alsort] option').allInnerTexts()
@@ -254,7 +255,7 @@ for (const mode of ['simulated', 'live']) {
     } else ok(P(`${label}: the card opens with its agents`), m.lists + m.short > 0 || key === 'kpi:mcp' || key === 'kpi:tokens', m)
   }
   await page.evaluate(() => closeAll())
-  await page.locator('nav[aria-label="Pages"] button:has-text("Agents")').click(); await page.waitForTimeout(600)
+  await page.locator('nav[aria-label="Pages"] button:has-text("Agents")').click(); await waitSettled(page, 600)
   ok(P('the Agents tab opens the full list'), await page.evaluate(() => document.querySelectorAll('.alrow').length === AGENTS.length))
   ok(P('detail cards leave notes in Help'), await page.locator('.modal [data-note]').count() === 0)
   await page.evaluate(() => closeAll())
@@ -287,11 +288,11 @@ for (const [w, h] of [[1440, 900], [1280, 800], [1024, 768], [390, 844]]) {
   ok(`${w}px: it is the last control on its row`, r.last, r)
   if (w < 1100) ok(`${w}px: only the avatar shows`, r.who === 'none', r.who)
   ok(`${w}px: no bare x on the chip`, !/[×✕]|\bx\b/.test(r.x), r.x)
-  await page.locator('#auth').click(); await page.waitForTimeout(250)
+  await page.locator('#auth').click(); await waitSettled(page, 250)
   const m = await page.evaluate(() => { const e = document.querySelector('#authmenu'), q = e.getBoundingClientRect(); return { open: !e.hidden, text: e.innerText, in: q.left >= 0 && q.right <= innerWidth + 1 } })
   ok(`${w}px: the menu has the name, the role and Sign out, on screen`, m.open && m.in && /Alex/.test(m.text) && /admin/.test(m.text) && /Sign out/.test(m.text), m)
   if (shots) await page.screenshot({ path: `${shots}/15-signed-in-chip-${w}.png`, clip: { x: 0, y: 0, width: w, height: Math.min(h, w < 600 ? 420 : 300) } })
-  await page.keyboard.press('Escape'); await page.waitForTimeout(150)
+  await page.keyboard.press('Escape'); await waitSettled(page, 150)
   ok(`${w}px: Esc closes the menu`, await page.evaluate(() => document.querySelector('#authmenu').hidden))
   await page.context().close()
 }
@@ -302,7 +303,7 @@ for (const [w, h] of [[1440, 900], [1280, 800], [1024, 768], [390, 844]]) {
   await load(page, '?fleet=5&oncall=0')
   ok('390px: no page banner', await page.locator('.pnote').count() === 0)
   await shot(page, 'overview-390')
-  await page.keyboard.press('?'); await page.waitForTimeout(250)
+  await page.keyboard.press('?'); await waitSettled(page, 250)
   const hb = await page.evaluate(() => { const r = document.querySelector('#helppanel .helpbox').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 })
   ok('390px: the help panel fits', hb)
   await shot(page, '02-help-panel-390')
@@ -313,19 +314,19 @@ for (const [w, h] of [[1440, 900], [1280, 800], [1024, 768], [390, 844]]) {
 if (shots) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: shots, size: { width: 1440, height: 900 } } })
   const page = await ctx.newPage()
-  await page.goto(base + '?fleet=5'); await page.waitForFunction(() => window.ready); await page.waitForTimeout(1500)
-  await page.locator('.topo [data-topoview="exploded"]').click(); await page.waitForTimeout(1900)
+  await page.goto(base + '?fleet=5'); await page.waitForFunction(() => window.ready); await waitSettled(page, 1500)
+  await page.locator('.topo [data-topoview="exploded"]').click(); await waitSettled(page, 1900)
   const box = await page.locator('#topo').boundingBox()
   await page.mouse.move(box.x + 40, box.y + box.height - 50); await page.mouse.down()
   for (let i = 1; i <= 30; i++) { await page.mouse.move(box.x + 40 + i * 7, box.y + box.height - 50 - i * 2); await page.waitForTimeout(25) }
   for (let i = 30; i >= 8; i--) { await page.mouse.move(box.x + 40 + i * 7, box.y + box.height - 50 - i * 2); await page.waitForTimeout(25) }
-  await page.mouse.up(); await page.waitForTimeout(500)
+  await page.mouse.up(); await waitSettled(page, 500)
   const slab = await page.locator('#xpfloors polygon').first().boundingBox(), sx = slab.x + slab.width * .5, sy = slab.y + slab.height * .85
   await page.mouse.move(sx, sy); await page.mouse.down()
   for (let i = 1; i <= 24; i++) { await page.mouse.move(sx, sy - i * 3); await page.waitForTimeout(25) }
-  await page.mouse.up(); await page.waitForTimeout(700)
-  await page.locator('[data-xpreset]').click(); await page.waitForTimeout(900)
-  await page.locator('.topo [data-topoview="flow"]').click(); await page.waitForTimeout(1700)
+  await page.mouse.up(); await waitSettled(page, 700)
+  await page.locator('[data-xpreset]').click(); await waitSettled(page, 900)
+  await page.locator('.topo [data-topoview="flow"]').click(); await waitSettled(page, 1700)
   const video = page.video(); await ctx.close()
   const p = await video.path(); renameSync(p, `${shots}/10-flow-exploded-drag-back.webm`)
   passes.push('film written')

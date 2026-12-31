@@ -1,5 +1,6 @@
 // node e2e/generic.mjs <deployment origin> <screenshot directory> [expected bypass agent]
 import { chromium } from 'playwright'
+import { resizeTo } from './settled.mjs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
@@ -30,8 +31,7 @@ try {
   await page.waitForFunction(() => M.range === '1h')
   await page.waitForFunction(() => document.querySelector('#fxheat')?.textContent)
   for (const width of [1280, 1440, 1920]) {
-    await size(width)
-    await page.waitForTimeout(350)
+    await resizeTo(page, width, Math.round(width * 9 / 16))
     check(await clear('.brand, nav[aria-label=Pages], .utilities, .page-actions, #page h1, #page .kpi'), 'Layout at ' + width)
     check(await clear('#fxbar button,#fxheat'), 'Toolbar at ' + width)
     check(await page.evaluate(() => {
@@ -77,8 +77,7 @@ try {
   await page.locator('#finance .story-current h2').waitFor()
   check(await page.evaluate(() => window.homeBeforeStory === document.querySelector('.home') && !document.querySelector('#embed') && location.search === '?story=finance'), 'Finance changed shell or URL')
   for (const width of [1440, 1920]) {
-    await size(width)
-    await page.waitForTimeout(350)
+    await resizeTo(page, width, Math.round(width * 9 / 16))
     check(await clear('#finance header,#finance article,.brand,.utilities'), 'Story geometry at ' + width)
     await shot('finance-' + width)
   }

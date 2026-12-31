@@ -1,6 +1,7 @@
 // Checks: smaller centred agentgateway box, no text overlap in Topology, Replay matches Simulated layout.
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 
 let base = process.argv[2], server = null
 if (!base) {
@@ -48,26 +49,26 @@ for (const [w, h] of [[1280, 1024], [1440, 900], [1920, 1080], [1920, 1200], [25
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${base}?oncall=0&fleet=5`);
   await page.waitForFunction(() => window.ready, null, { timeout: 30000 });
-  await page.waitForTimeout(500);
+  await waitSettled(page, 500);
   const r = await checkNoOverlap(page, `${w}x${h} Flow`);
   if (w === 1440) ok(r.credKeys > 0, '1440x900: credential key markers drawn');
   if (w === 1440) {
     const kb = await page.locator('#topo .kagentbox').count();
     ok(kb >= 2, '1440x900: draws ' + kb + ' kagent instance boxes');
     await page.locator('[data-agf="egress-den"]').click();
-    await page.waitForTimeout(250);
+    await waitSettled(page, 250);
     ok(new URL(page.url()).searchParams.get('agf') === 'egress-den', '1440x900: agent filter persists in URL (?agf=egress-den)');
     const faded = await page.locator('#topo .faded').count();
     ok(faded > 0, '1440x900: non-matching agent paths faded (' + faded + ' elements)');
     await page.locator('[data-agf-clear]').click();
-    await page.waitForTimeout(200);
+    await waitSettled(page, 200);
     ok(!new URL(page.url()).searchParams.has('agf'), '1440x900: Clear all removes filter from URL');
   }
   if (w === 1440 || w === 390) {
     const simNav = await page.locator('#page nav.seg').boundingBox();
     await page.locator('#page button[data-mode="replay"]').click();
     await page.locator('#replaybar').waitFor({ timeout: 15000 });
-    await page.waitForTimeout(300);
+    await waitSettled(page, 300);
     const repNav = await page.locator('#page nav.seg').boundingBox();
     ok(await page.locator('#embed').count() === 0 && await page.locator('#topo').isVisible(), `${w}x${h} Replay: uses v5 shell with #topo and #replaybar`);
     ok(Math.abs(simNav.y - repNav.y) < 4 && Math.abs(simNav.width - repNav.width) < 4, `${w}x${h} Replay: header layout matches Simulated`);

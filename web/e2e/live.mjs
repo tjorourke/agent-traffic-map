@@ -4,6 +4,7 @@
 //   --traffic   also starts a Good vs Bad run (sample agents on a mock model only) and checks that
 //               its paths are drawn as live lines while it runs. Needs the admin session key (e2e/admin.mjs).
 import { webkit, chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 import { signInAdmin } from './admin.mjs'
 const args = process.argv.slice(2), base = (args[0] || process.env.BASE || 'http://localhost:8080/').replace(/\/?$/, '/')
 const shots = args[1] && !args[1].startsWith('--') ? args[1] : '', traffic = args.includes('--traffic')
@@ -18,7 +19,7 @@ const open = async (w, h, query = '', admin = false) => {
   const page = await ctx.newPage()
   page.on('pageerror', e => errors.push(`${w}: ${e.message}`))
   page.on('console', m => { if (m.type() === 'error') errors.push(`${w}: ${m.text().slice(0, 160)}`) })
-  await page.goto(base + query); await page.waitForFunction(() => window.ready, null, { timeout: 30000 }); await page.waitForTimeout(500)
+  await page.goto(base + query); await page.waitForFunction(() => window.ready, null, { timeout: 30000 }); await waitSettled(page, 500)
   return { ctx, page, csrf }
 }
 const shot = async (page, name, sel) => {
@@ -27,7 +28,7 @@ const shot = async (page, name, sel) => {
   if (!sel) return page.screenshot({ path })
   // A clipped shot of the page: an element shot waits for the element to stop moving, and the map animates.
   const r = await page.evaluate(q => { const e = document.querySelector(q); e.scrollIntoView({ block: 'start' }); const b = e.getBoundingClientRect(); return { x: Math.max(0, b.left), y: Math.max(0, b.top), width: Math.min(innerWidth, b.right) - Math.max(0, b.left), height: Math.min(innerHeight, b.bottom) - Math.max(0, b.top) } }, sel)
-  await page.waitForTimeout(250)
+  await waitSettled(page, 250)
   await page.screenshot({ path, clip: r })
 }
 const topo = page => page.evaluate(() => { const s = document.getElementById('topo'); return {
@@ -56,7 +57,7 @@ const fits = page => page.evaluate(() => { const p = document.querySelector('.to
     ok('idle Live says "No live traffic right now"', t.quiet && /No live traffic right now/.test(t.quietText), t.quietText)
     await shot(page, 'live-idle-no-lines-1440')
   }
-  await page.click('[data-history]'); await page.waitForTimeout(300)
+  await page.click('[data-history]'); await waitSettled(page, 300)
   t = await topo(page)
   ok('the toggle draws the window as history', t.toggle === 'true' && t.lines === 'live+history' && t.hist > 0, JSON.stringify(t))
   ok('history lines are faded and still: no dot on them', t.dots === (idle ? 0 : t.dots) && await page.evaluate(() => [...document.querySelectorAll('#topo .ln.hist')].every(e => +getComputedStyle(e).opacity < .4)))
@@ -66,24 +67,24 @@ const fits = page => page.evaluate(() => { const p = document.querySelector('.to
   if (idle) ok('with history on, the canvas still says nothing is live', t.quiet && /faded lines/.test(t.quietText), t.quietText)
   ok('the header row of the map fits its panel, toggle included', await fits(page))
   await shot(page, 'live-history-on-1440')
-  await page.reload(); await page.waitForFunction(() => window.ready); await page.waitForTimeout(400)
+  await page.reload(); await page.waitForFunction(() => window.ready); await waitSettled(page, 400)
   t = await topo(page)
   ok('a reload keeps history on', t.toggle === 'true' && t.hist > 0)
-  await page.evaluate(() => setTopoGrouped(true)); await page.waitForTimeout(300)
+  await page.evaluate(() => setTopoGrouped(true)); await waitSettled(page, 300)
   t = await topo(page)
   ok('by namespace, the header row still fits its panel', await fits(page))
   ok('by namespace, history is faded too', t.hist > 0 && t.ln === t.live, JSON.stringify(t))
-  await page.click('[data-history]'); await page.waitForTimeout(300)
+  await page.click('[data-history]'); await waitSettled(page, 300)
   t = await topo(page)
   ok('by namespace, Live draws only live trunks', t.hist === 0 && t.ln === t.live && (!idle || (t.ln === 0 && t.dots === 0 && t.quiet)), JSON.stringify(t))
   ok('turning it off takes it out of the address', !new URL(page.url()).searchParams.has('history'))
   await page.evaluate(() => setTopoGrouped(false))
   // Simulated keeps its own behaviour.
-  await page.click('button[data-mode="party"]'); await page.waitForTimeout(600)
+  await page.click('button[data-mode="party"]'); await waitSettled(page, 600)
   t = await topo(page)
   ok('Simulated still draws its lines and dots, with no history toggle', t.lines === 'window' && t.ln > 0 && t.dots > 0 && t.toggle === null && !t.quiet, JSON.stringify(t))
   ok('one mode indicator: Simulated is the lit switch and Live has no dot', await page.evaluate(() => { const live = document.querySelector('button[data-mode="live"]'), st = document.getElementById('status'); return document.querySelector('button[data-mode="party"]').classList.contains('on') && getComputedStyle(live.querySelector('.dot')).display === 'none' && st.getBoundingClientRect().width <= 1 }))
-  await page.click('button[data-mode="live"]'); await page.waitForTimeout(800)
+  await page.click('button[data-mode="live"]'); await waitSettled(page, 800)
   ok('back in Live the dot is on Live', await page.evaluate(() => getComputedStyle(document.querySelector('button[data-mode="live"] .dot')).display !== 'none'))
   await ctx.close()
 }
@@ -124,7 +125,7 @@ for (const [w, h, kind] of [[720, 1000, 'tablet'], [768, 1024, 'tablet'], [820, 
   await page.click('[data-tz="in"]'); await page.click('[data-tz="in"]')
   let z = await page.evaluate(() => { const sc = document.querySelector('.toposcroll'), svg = document.getElementById('topo'); sc.scrollLeft = 99999; return { w: svg.getBoundingClientRect().width, scW: sc.clientWidth, left: sc.scrollLeft, font: 13 * svg.getBoundingClientRect().width / 1194, pct: document.getElementById('tzpct').textContent } })
   ok(P('zooming in makes the labels larger and the map can be moved'), z.w > m.svgW * 1.8 && z.left > 50 && /%/.test(z.pct), JSON.stringify(z))
-  await page.waitForFunction(() => { loadLive(true); return true }); await page.waitForTimeout(900)
+  await page.waitForFunction(() => { loadLive(true); return true }); await waitSettled(page, 900)
   ok(P('the zoom survives the page refreshing itself'), Math.abs(await page.evaluate(() => document.getElementById('topo').getBoundingClientRect().width) - z.w) < 2)
   await page.click('[data-tz="fit"]')
   ok(P('Fit brings the whole map back'), await page.evaluate(() => document.getElementById('topo').getBoundingClientRect().width <= document.querySelector('.toposcroll').clientWidth + 1))
@@ -141,15 +142,15 @@ for (const [w, h, kind] of [[720, 1000, 'tablet'], [768, 1024, 'tablet'], [820, 
   await page.evaluate(() => page.scrollTo(0, 0)); await page.click('[data-more]')
   const menu = await page.evaluate(() => { const m = document.getElementById('moremenu'); return { open: !m.hidden, right: m.getBoundingClientRect().right, left: m.getBoundingClientRect().left, items: [...m.querySelectorAll('button')].map(b => b.textContent.trim()) } })
   ok(P('the menu opens on screen with theme, search, settings and help'), menu.open && menu.left >= 0 && menu.right <= w + 1 && ['Light', 'Dark', 'Search', 'Settings', 'Help'].every(x => menu.items.includes(x)), JSON.stringify(menu))
-  await page.click('#moremenu [data-theme-set="dark"]'); await page.waitForTimeout(200)
+  await page.click('#moremenu [data-theme-set="dark"]'); await waitSettled(page, 200)
   ok(P('Dark in the menu changes the theme and closes the menu'), await page.evaluate(() => document.documentElement.classList.contains('dark') && document.getElementById('moremenu').hidden))
   await page.click('[data-more]'); await page.click('#moremenu [data-theme-set="light"]')
-  await page.click('button[data-mode="party"]'); await page.waitForTimeout(500); await page.click('[data-more]')
+  await page.click('button[data-mode="party"]'); await waitSettled(page, 500); await page.click('[data-more]')
   ok(P('in Simulated the menu also has the fleet size and the finance story'), await page.evaluate(() => { const m = document.getElementById('moremenu'); return !!m.querySelector('[data-fleet]') && !!m.querySelector('[data-story]') && ![...document.querySelectorAll('.page-actions [data-story], .page-actions [data-fleet]')].some(e => e.getBoundingClientRect().width > 0) }))
   await page.keyboard.press('Escape')
   ok(P('Escape closes the menu'), await page.evaluate(() => document.getElementById('moremenu').hidden))
   ok(P('Simulated: still nothing wider than the screen, and the map fits'), await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.getElementById('topo').getBoundingClientRect().width <= document.querySelector('.toposcroll').clientWidth + 1))
-  if (shots && [720, 390].includes(w)) { await shot(page, `simulated-${w}`); await page.click('button[data-mode="live"]'); await page.waitForTimeout(900); await shot(page, `live-idle-${w}`); await shot(page, `live-idle-map-${w}`, '.topo'); await page.click('[data-history]'); await page.waitForTimeout(300); await shot(page, `live-history-map-${w}`, '.topo') }
+  if (shots && [720, 390].includes(w)) { await shot(page, `simulated-${w}`); await page.click('button[data-mode="live"]'); await waitSettled(page, 900); await shot(page, `live-idle-${w}`); await shot(page, `live-idle-map-${w}`, '.topo'); await page.click('[data-history]'); await waitSettled(page, 300); await shot(page, `live-history-map-${w}`, '.topo') }
   await ctx.close()
 }
 
@@ -161,8 +162,8 @@ if (traffic) {
   ok('a Good vs Bad run starts (sample agents, mock model)', start.ok(), start.ok() ? '' : String(start.status?.()))
   let t = {}, seen = null
   for (const began = Date.now(); Date.now() - began < 5 * 60000;) {
-    await page.waitForTimeout(4000)
-    await page.evaluate(() => loadLive(true)); await page.waitForTimeout(700)
+    await waitSettled(page, 4000)
+    await page.evaluate(() => loadLive(true)); await waitSettled(page, 700)
     t = await topo(page)
     if (t.live > 0 && t.ln === t.live && t.dots > 0) { seen = t; break }
   }
@@ -171,7 +172,7 @@ if (traffic) {
     ok('only the active paths are drawn: fewer lines than the window has paths', seen.hist === 0 && !seen.quiet && /live path/.test(seen.note), JSON.stringify(seen))
     ok('the figures agree while traffic flows', seen.self.length === 0, seen.self.join('; '))
     await shot(page, 'live-active-820'); await shot(page, 'live-active-map-820', '.topo')
-    await page.click('[data-history]'); await page.waitForTimeout(300)
+    await page.click('[data-history]'); await waitSettled(page, 300)
     const h = await topo(page)
     ok('with history on, live lines stay bright over the faded ones', h.ln >= 1 && h.hist > 0, JSON.stringify(h))
     await shot(page, 'live-active-history-map-820', '.topo')
