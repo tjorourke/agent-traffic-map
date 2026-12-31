@@ -4,6 +4,7 @@
 import type { Agent, AgentEvent, AgentState, CredentialState, Pool } from './model'
 
 export interface AgentSeed {
+  kagentInstance?: string
   name: string
   namespace: string
   state: AgentState
@@ -50,6 +51,7 @@ export function seedAgent(s: AgentSeed, now: number): Agent {
   }
   events.sort((a, b) => b.at.localeCompare(a.at))
   return {
+    ...(s.kagentInstance ? { kagentInstance: s.kagentInstance } : {}),
     name: s.name, namespace: s.namespace, state: s.state, pool: s.pool, sinceMinutes: s.sinceMinutes,
     requests: s.requests, denied: s.denied ?? 0, bypass: s.bypass ?? 0,
     series: seedSeries(s.name, s.requests), events,

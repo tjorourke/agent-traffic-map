@@ -109,7 +109,14 @@ function partyModel(n) {
   if (partyCache.has(cacheKey)) return partyCache.get(cacheKey);
   const S = window.SAMPLE, extra = n > 5 ? window.makeFleet(n) : { agents: [], routes: [] };
   const routes = S.routes.concat(S.a2a, extra.routes).map(r => ({ ...r, kind: r.to.startsWith('llm-') ? 'llm' : S.tools[r.to] ? 'mcp' : 'a2a', bypass: !r.via.length && r.kind !== 'egress' }));
-  const all = S.agents.concat(extra.agents).map(a => ({ id: a.id, name: a.name, namespace: a.namespace, runtime: SAMPLE_AGENTS[a.id]?.[0] || a.runtime, issuer: a.issuer || 'https://cluster-a.idp.example.com', instance: a.instance || 'cluster-a' }));
+  const sampleInstances = [...new Set(S.agents.map(a => a.instance).filter(Boolean))];
+  const all = S.agents.concat(extra.agents).map((a, i) => {
+    const generated = i >= S.agents.length && sampleInstances.length > 1
+      ? sampleInstances[(i - S.agents.length) % sampleInstances.length] : null;
+    const instance = a.instance || generated || 'cluster-a';
+    const source = S.agents.find(x => x.instance === instance);
+    return { id: a.id, name: a.name, namespace: a.namespace, runtime: SAMPLE_AGENTS[a.id]?.[0] || a.runtime, issuer: a.issuer || (generated && source?.issuer) || 'https://cluster-a.idp.example.com', instance };
+  });
   const sample = k => Object.fromEntries(Object.entries(SAMPLE_AGENTS).map(([id, v]) => [id, v[k]]));
   const dests = {
     'llm-a': { name: 'LLM provider A', sub: 'alias chat-default', icon: 'spark', type: 'llm' }, 'llm-b': { name: 'LLM provider B', sub: 'alias fast', icon: 'spark', type: 'llm' },

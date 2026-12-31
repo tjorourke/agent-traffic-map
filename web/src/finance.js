@@ -14,6 +14,13 @@ export const AGENTS = [
   'cash-forecaster', 'tax-withholding', 'wire-reconciler', 'margin-monitor', 'collateral-valuer',
   'settlement-router', 'dividend-processor', 'regulatory-reporter', 'vendor-onboarding', 'expense-approver',
 ]
+export const FINANCE_INSTANCES = ['cluster-a', 'cluster-b']
+// A suspended agent on the second instance has the same name as one on the first.
+export const FINANCE_DUPLICATE = 'invoice-auditor@cluster-b'
+export const FINANCE_DISPLAY_AGENTS = [...AGENTS, FINANCE_DUPLICATE]
+export const financeInstance = (agent) => (agent === FINANCE_DUPLICATE || AGENTS.indexOf(agent) >= 10 ? 'cluster-b' : 'cluster-a')
+export const financeAgentName = (agent) => agent.split('@')[0]
+
 // The first five hold a slot when the loop opens; the rest queue in this order.
 const OPENING = 5
 // Their job ends with the turn: the snapshot expires and the actor reads Idle,
@@ -88,7 +95,7 @@ function script() {
   const emit = (kind, agent, more = {}) => out.push({ kind, agent, ...more })
   const work = (agent, [kind, target, caption, more = {}], turnId) => emit(kind, agent, {
     target, turn: turnId, ...more,
-    caption: `${agent} ${caption}`,
+    caption: `${financeAgentName(agent)} ${caption}`,
   })
   const wake = (count) => {
     const batch = queue.splice(0, count).map((agent) => ({ agent, turn: `turn-${turn++}` }))
@@ -268,7 +275,7 @@ export function financeSnapshot(scale, steps, index) {
   const named = AGENTS.map((name) => {
     const slot = slots.indexOf(name)
     const { state, since, snapshotAt } = life[name]
-    return { name, story: true, serviceAccount: name, spiffe: name === 'expense-approver' ? '' : `spiffe://fin-prod/agent/${name}`, namespace: NS, pool: NODE_KEY, state, since, snapshotAt, slot: slot >= 0 ? slot + 1 : null, progress: 100, sandboxes: slot >= 0 ? 1 : 0, running: slot >= 0 ? 1 : 0, lastSeen: current.ts }
+    return { name, story: true, instance: financeInstance(name), issuer: 'https://' + financeInstance(name) + '.idp.example.com', serviceAccount: name, spiffe: name === 'expense-approver' ? '' : `spiffe://fin-prod/agent/${name}`, namespace: NS, pool: NODE_KEY, state, since, snapshotAt, slot: slot >= 0 ? slot + 1 : null, progress: 100, sandboxes: slot >= 0 ? 1 : 0, running: slot >= 0 ? 1 : 0, lastSeen: current.ts }
   })
   // Larger scales add background nodes; the story stays on the ten-slot node.
   const perNode = SCALES[capacity]

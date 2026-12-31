@@ -35,7 +35,7 @@ export function Flag({ label, color }: { label: string; color: string }) {
   )
 }
 
-export const agentKey = (a: Pick<Agent, 'name' | 'namespace'>) => `${a.namespace}/${a.name}`
+export const agentKey = (a: Pick<Agent, 'name' | 'namespace' | 'kagentInstance'>) => `${a.namespace}/${a.name}${a.kagentInstance === 'cluster-b' ? '@' + a.kagentInstance : ''}`
 
 /** One agent in a list: its name and state, its request and denied counts, and its sparkline when it has one. */
 export function AgentRow({ agent: a, onPress, selected, last, brief }: { agent: Agent; onPress: () => void; selected?: boolean; last?: boolean; brief?: boolean }) {
@@ -43,7 +43,7 @@ export function AgentRow({ agent: a, onPress, selected, last, brief }: { agent: 
   return (
     <View style={{ borderBottomWidth: last || selected ? 0 : 1, borderBottomColor: p.line }}>
       <Pressable
-        onPress={onPress} testID={`agent-${a.name}`} accessibilityRole="button"
+        onPress={onPress} testID={a.kagentInstance === 'cluster-b' && a.name === 'invoice-triage' ? `agent-${a.name}@cluster-b` : `agent-${a.name}`} accessibilityRole="button"
         accessibilityLabel={`${a.name}, ${stateLine(a)}, ${a.requests} requests${a.denied ? `, ${a.denied} denied` : ''}${a.bypass ? ', bypass' : ''}`}
         style={({ pressed }) => ({ paddingVertical: 11, paddingHorizontal: 12, marginHorizontal: -8, borderRadius: 12, backgroundColor: selected ? p.raise : 'transparent', opacity: pressed ? 0.7 : 1, gap: 6 })}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

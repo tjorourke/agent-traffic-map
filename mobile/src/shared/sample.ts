@@ -5,6 +5,7 @@
 // by scripts/sync-samples.mjs) the iOS widgets.
 import raw from './samples.json'
 import { seedAgent, seedPools, type AgentSeed } from './fleet'
+import { sampleInstance } from './instances'
 import type { AgentEvent, AgentState, Alert, Fleet, Health, Snapshot } from './model'
 
 export const STATES: Health[] = ['healthy', 'warning', 'incident']
@@ -14,7 +15,7 @@ type Raw = Omit<Snapshot, 'generatedAt' | 'mode' | 'cursor' | 'alerts'> & { aler
 export function sample(state: Health, now = Date.now()): Snapshot {
   const s = raw[state] as unknown as Raw
   const alerts = s.alerts.map((a, i) => ({ ...a, seq: s.alerts.length - i, at: new Date(now - (a.minutesAgo ?? 0) * 60000).toISOString() }))
-  return { ...s, mode: 'sample', generatedAt: new Date(now).toISOString(), alerts, cursor: alerts.length, fleet: sampleFleet(state, alerts, now) }
+  return { ...s, mode: 'sample', counts: { ...s.counts, agents: s.counts.agents + 1 }, generatedAt: new Date(now).toISOString(), alerts, cursor: alerts.length, fleet: sampleFleet(state, alerts, now) }
 }
 
 /** The five finance story agents: [name, namespace, requests an hour when busy, minutes in its state]. */
@@ -60,6 +61,7 @@ export function sampleFleet(state: Health, alerts: Alert[], now = Date.now()): F
     const events = mine.map((a): AgentEvent => ({ at: a.at, kind: a.kind === 'bypass' ? 'bypass' : 'denied', title: a.title, detail: a.policy ?? a.target ?? '' }))
     return {
       name,
+      kagentInstance: sampleInstance(name),
       namespace,
       state: s,
       pool: namespace + '/general',
@@ -70,6 +72,8 @@ export function sampleFleet(state: Health, alerts: Alert[], now = Date.now()): F
       events,
     }
   })
+  // A second kagent instance runs an agent with the same name in the same namespace.
+  seeds.push({ name: 'invoice-triage', kagentInstance: 'cluster-b', namespace: 'payments', state: 'suspended', pool: 'payments/general', sinceMinutes: 7, requests: 6, events: [] })
   const agents = seeds.map((x) => seedAgent(x, now))
   const pools = seedPools([
     { id: 'payments/general', runtimeClass: 'gvisor', workers: [2, 1] },
