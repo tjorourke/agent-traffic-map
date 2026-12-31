@@ -20,6 +20,29 @@ The token is kept in the Keychain (iOS) or the Keystore-backed secure store (And
 
 With no server entered, or with Settings > Data shown set to a sample state, the app and widgets show **sample data** and nothing is fetched. That is the demo mode for App Review. `agenttraffic:///?state=healthy|warning|incident` picks a sample state and `?state=server` goes back to the server.
 
+## Finance demo
+
+**Play finance demo** is on the Status screen whenever the figures are not a server's (nothing connected, or a sample state chosen), and always in Settings. It plays a two and a half minute story on the phone with made-up data and asks no server. The agents, namespaces and gateway are the web app's Finance story.
+
+| At (1x) | Step | State |
+| --- | --- | --- |
+| 0:00 | Steady traffic through the gateway | green |
+| 0:14 | refund-assistant reaches 80% of its token budget | amber |
+| 0:28 | It hits 100% and is throttled with 429s | amber |
+| 0:42 | Prompt injection on ticket-router blocked by prompt guard | amber |
+| 0:56 | fraud-screener tries to send card data out; PII and secret guard blocks it | amber |
+| 1:10 | credit-analyst calls a model provider directly, round the gateway | red |
+| 1:26 | invoice-triage tries an unapproved host; egress blocked | red |
+| 1:40 | A call with the wrong agent identity gets 403 | red |
+| 1:56 | Bypass fixed | amber |
+| 2:10 | Budget reset, everything closed | green |
+
+A bar with a solid **DEMO** badge stays at the bottom of every screen while it is on, with Play/Pause, Restart, 1x/2x and Stop. Stop brings back what was shown before; nothing about the connection or the chosen sample state is changed. The server is not polled while the demo is on.
+
+Each step raises a local notification whose title starts "Demo ·", if notifications are allowed (Play asks). The notifications and the iOS widget's states are handed to the system for the whole rest of the story when Play is pressed, so they keep time with the app in the background: leave the app to watch a widget go amber, then red, then green. On Android the widgets are redrawn by the app at each step, so they follow only while the app's process is running. If the app is closed mid-story, the iOS widget goes back to real data ten minutes after the last step.
+
+The story is `src/shared/demo.ts` (plain TypeScript, shared by both platforms and tested in `test/demo.test.ts`).
+
 ## What refreshes when
 
 | Where | How | How often |
@@ -57,15 +80,16 @@ Build against the phone itself, not `generic/platform=iOS`, or the profile will 
 
 | Path | What it is |
 | --- | --- |
-| `src/shared/` | Status model, the client for `/api/status`, the rules for what to notify, palette and sample data. Plain TypeScript with no React Native imports, so the web UI can share it. |
+| `src/shared/` | Status model, the client for `/api/status`, the rules for what to notify, palette, sample data and the finance demo's story (`demo.ts`). Plain TypeScript with no React Native imports, so the web UI can share it. |
 | `src/sync.ts`, `src/background.ts`, `src/notify.ts`, `src/storage.ts` | One refresh (fetch, notify, hand to widgets), the periodic task, local notifications, and what is kept on the phone. |
+| `src/story.ts` | The finance demo's side effects: schedules its notifications and gives the widgets its timeline. |
 | `src/app/` | Screens (Expo Router): status, alerts, alert detail, settings, scan, connect. `+native-intent.tsx` turns a connect link into the Connect screen's route. `notify` and `pin` are helper routes for screenshots. |
-| `src/ui/` | Glass cards, the state ring, rolling numbers, the traffic strip, the backdrop, alert rows, the tab bar. |
+| `src/ui/` | Glass cards, the state ring, rolling numbers, the traffic strip, the backdrop, alert rows, the tab bar, the demo bar. |
 | `src/widgets/android/` | Android widgets, small and medium, in TypeScript with `react-native-android-widget`. |
 | `targets/widget/` | iOS widgets in SwiftUI and WidgetKit, added as a native target by `@bacons/apple-targets`: small, medium, Lock Screen rectangular and circular. |
-| `test/` | Tests for the client, the connect link, the state mapping and the notification rules (`npm test`). |
-| `test-ui/` | Screen tests with React Native Testing Library (`npm run test:ui`): the Settings fields can be tapped and typed in, and keep their focus when the window changes width. |
-| `e2e/` | Maestro flows that tap through Settings and open a connect link in a simulator. |
+| `test/` | Tests for the client, the connect link, the state mapping, the notification rules and the finance demo's timeline (`npm test`). |
+| `test-ui/` | Screen tests with React Native Testing Library (`npm run test:ui`): the Settings fields can be tapped and typed in, and keep their focus when the window changes width; the demo's Play button and controls. |
+| `e2e/` | Maestro flows that tap through Settings, open a connect link, and play the finance demo in a simulator. |
 | `scripts/` | Icon, screenshot and render scripts. |
 
 `ios/` and `android/` are generated by `npx expo prebuild` and are not committed.
@@ -76,7 +100,7 @@ Build against the phone itself, not `generic/platform=iOS`, or the profile will 
 - Numbers roll to their new value. Cards rise in one after another. Alert rows open in place and swipe left for actions. The tab bar's pill slides to the open tab.
 - The traffic strip shows the last minute: more calls, more dots, and a red flare at the gateway when calls were refused. With no calls in the last minute nothing moves.
 - Haptics mark a change of state, a finished refresh and a tab change.
-- With Reduce Motion on, movement becomes a short fade, and nothing pulses or flows.
+- With Reduce Motion on, movement becomes a short fade, and nothing pulses or flows. The finance demo still plays: its states, numbers and alerts change in place, and its progress line is drawn, not animated.
 
 Only two things animate without end: the healthy glow, and the traffic strip while there is traffic.
 
@@ -118,6 +142,7 @@ scripts/shots-ios.sh <out dir> <udid> <size tag>   # app in the simulator, throu
 scripts/render-ios-widgets.sh <out dir>            # iOS widgets for every sample state, rendered off-device
 .build/render-widgets live <server> <token> <out dir> <tag>   # iOS widgets from a running server, using the widget's own fetch code
 npm run sync-samples                               # after editing src/shared/samples.json
+npx tsx scripts/demo-timeline.ts > /tmp/demo.json && .build/render-widgets demo /tmp/demo.json <out dir>   # iOS widgets at each step of the finance demo
 ```
 
 The iOS widgets are rendered with `ImageRenderer` on macOS from the same Swift files the widget target compiles, because nothing can place a widget on the simulator's Home or Lock Screen unattended.

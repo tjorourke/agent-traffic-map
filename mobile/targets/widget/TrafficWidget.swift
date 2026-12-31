@@ -17,10 +17,20 @@ struct TrafficProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (TrafficEntry) -> Void) {
         // The gallery wants an answer at once, so it gets what is already known.
-        completion(TrafficEntry(date: Date(), snapshot: TrafficGroup.stored() ?? .bundledSample()))
+        let now = Date()
+        let demo = TrafficGroup.demo(now: now)?.upcoming(from: now).first?.snapshot
+        completion(TrafficEntry(date: now, snapshot: demo ?? TrafficGroup.stored() ?? .bundledSample()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TrafficEntry>) -> Void) {
+        // The app's finance demo: its remaining steps become the timeline, so the widget
+        // changes state on time with the app in the background and no server asked.
+        let now = Date()
+        if let demo = TrafficGroup.demo(now: now) {
+            let entries = demo.upcoming(from: now).map { TrafficEntry(date: $0.at, snapshot: $0.snapshot) }
+            completion(Timeline(entries: entries, policy: .after(demo.until)))
+            return
+        }
         Task {
             // The widget asks the server itself, so it stays current when the app has not been opened.
             // The app also reloads it whenever it has a newer snapshot.

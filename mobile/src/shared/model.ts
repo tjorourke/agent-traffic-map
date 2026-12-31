@@ -3,8 +3,8 @@
 
 export type Health = 'healthy' | 'warning' | 'incident'
 export type AlertKind = 'denied' | 'bypass' | 'budget' | 'gateway' | 'agent'
-/** Where the figures come from. `sample` is the app's own demo data: no server was asked. */
-export type Mode = 'live' | 'simulated' | 'replay' | 'sample'
+/** Where the figures come from. `sample` is the app's own sample data and `demo` its scripted story: no server was asked. */
+export type Mode = 'live' | 'simulated' | 'replay' | 'sample' | 'demo'
 
 export interface Counts {
   denied: number
@@ -70,6 +70,7 @@ export const MODE_LABEL: Record<Mode, string> = {
   simulated: 'Simulated',
   replay: 'Replay',
   sample: 'Sample data',
+  demo: 'Demo',
 }
 
 const KIND: Record<AlertKind, string> = {

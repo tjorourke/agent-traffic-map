@@ -6,13 +6,17 @@
 //   render live <server url> <token> <out dir> <tag>
 //       asks a running server with the widget's own fetch and decode code
 //       (TrafficFetcher), then draws what the widget would draw: widgets-live-<tag>.png
+//   render demo <timeline.json> <out dir>
+//       reads the finance demo's timeline with the widget's own decoder (DemoTimeline)
+//       and draws each state the widget will show: widgets-demo-<n>-<state>.png
 import AppKit
 import SwiftUI
 
 let args = CommandLine.arguments
 let live = args.count > 1 && args[1] == "live"
-let samples = live ? [:] : TrafficSnapshot.samples(try! Data(contentsOf: URL(fileURLWithPath: args[1])))
-let out = URL(fileURLWithPath: live ? args[4] : args[2])
+let demo = args.count > 1 && args[1] == "demo"
+let samples = live || demo ? [:] : TrafficSnapshot.samples(try! Data(contentsOf: URL(fileURLWithPath: args[1])))
+let out = URL(fileURLWithPath: live ? args[4] : demo ? args[3] : args[2])
 let now = Date()
 
 // iPhone 17 Pro class (393 to 402pt wide): Apple's published widget sizes.
@@ -151,8 +155,33 @@ struct Banner: View {
     }
 }
 
+@MainActor func runDemo() {
+    // Read as the widget would at the moment the story starts.
+    let data = try! Data(contentsOf: URL(fileURLWithPath: args[2]))
+    guard let first = (try? TrafficSnapshot.decoder().decode(DemoTimeline.self, from: data))?.entries.map(\.at).min(),
+          let timeline = DemoTimeline.decode(data, now: first) else {
+        print("not a demo timeline")
+        exit(1)
+    }
+    let entries = timeline.upcoming(from: first)
+    print("decoded \(entries.count) entries, shown until \(timeline.until)")
+    for (i, e) in entries.enumerated() {
+        let s = e.snapshot
+        print("  +\(Int(e.at.timeIntervalSince(first)))s \(s.health.rawValue): \(s.brief)")
+        let home = VStack(spacing: 22) {
+            HStack(spacing: 22) {
+                HomeTile(size: small, health: s.health, content: TrafficSmallView(snapshot: s))
+                Spacer()
+            }
+            HomeTile(size: medium, health: s.health, content: TrafficMediumView(snapshot: s, now: e.at))
+        }
+        .padding(27).frame(width: 393).background(Wallpaper(scheme: .light)).environment(\.colorScheme, .light)
+        save(home, "widgets-demo-\(i)-\(s.health.rawValue)")
+    }
+}
+
 @main struct Render {
     @MainActor static func main() async {
-        if live { await runLive() } else { run() }
+        if live { await runLive() } else if demo { runDemo() } else { run() }
     }
 }

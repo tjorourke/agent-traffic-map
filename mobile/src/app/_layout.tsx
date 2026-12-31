@@ -12,6 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { Health } from '../shared/model'
 import { STATES } from '../shared/sample'
 import { StoreProvider, useStore } from '../state'
+import { DemoBar } from '../ui/DemoBar'
 import { TabBar } from '../ui/TabBar'
 import { useTheme } from '../ui/theme'
 
@@ -56,6 +57,7 @@ export default function Root() {
           <StatusBar style={p.dark ? 'light' : 'dark'} />
           <View style={{ flex: 1, backgroundColor: p.canvas }}>
             <Slot />
+            <DemoBar />
             <TabBar />
           </View>
         </StoreProvider>

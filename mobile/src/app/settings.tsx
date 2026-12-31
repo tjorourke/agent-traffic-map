@@ -17,7 +17,7 @@ import { font, useTheme, useWide } from '../ui/theme'
 export default function Settings() {
   const p = useTheme()
   const wide = useWide()
-  const { demo, setDemo, snapshot, sampleData, serverUrl, token, connect, refreshing, error } = useStore()
+  const { demo, setDemo, snapshot, sampleData, serverUrl, token, connect, refreshing, error, story, playStory, stopStory } = useStore()
   const [url, setUrl] = useState(serverUrl)
   const [tok, setTok] = useState(token)
   const [sent, setSent] = useState('')
@@ -104,9 +104,19 @@ export default function Settings() {
       <Segmented<Demo> value={demo} onChange={setDemo} options={[{ value: 'off', label: 'Server' }, { value: 'healthy', label: 'Healthy' }, { value: 'warning', label: 'Warning' }, { value: 'incident', label: 'Incident' }]} />
       <Text style={hint}>
         {sampleData
-          ? demo === 'off' ? 'No server is connected yet, so the app and its widgets are showing sample data.' : 'Sample data: every figure and alert in the app and its widgets is made up, and the server is not asked.'
+          ? story ? 'The finance demo is playing: every figure and alert is made up.' : demo === 'off' ? 'No server is connected yet, so the app and its widgets are showing sample data.' : 'Sample data: every figure and alert in the app and its widgets is made up, and the server is not asked.'
           : 'The app and its widgets are showing what the server reports.'}
       </Text>
+      <View style={{ height: 1, backgroundColor: p.line, marginVertical: 4 }} />
+      <Label>Finance demo</Label>
+      <Text style={hint}>
+        {story
+          ? 'The demo is playing. Its controls are at the bottom of every screen. Stopping it brings back what was shown before.'
+          : 'A two and a half minute story played on this phone with made-up data: a token budget runs out, attacks are blocked, an agent goes round the gateway, then it all recovers. It raises example alerts and changes the widgets as it goes. No server is asked.'}
+      </Text>
+      {story
+        ? <Button label="Stop the demo" testID="settings-stop-demo" onPress={stopStory} />
+        : <Button primary label="Play finance demo" testID="settings-play-demo" onPress={() => { playStory(); router.replace('/') }} />}
     </Glass>
   )
 

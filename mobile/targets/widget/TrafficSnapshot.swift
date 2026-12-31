@@ -146,6 +146,7 @@ enum TrafficGroup {
     static let snapshotKey = "snapshot"
     static let serverKey = "serverUrl"
     static let tokenKey = "token"
+    static let demoKey = "demoTimeline"
 
     static var name: String {
         var id = Bundle.main.bundleIdentifier ?? ""
@@ -169,11 +170,43 @@ enum TrafficGroup {
         defaults?.set(json, forKey: snapshotKey)
     }
 
+    /// The finance demo, while the app is playing it: the rest of the story, so the widget keeps time on its own.
+    static func demo(now: Date = Date()) -> DemoTimeline? {
+        guard let json = defaults?.string(forKey: demoKey), let data = json.data(using: .utf8) else { return nil }
+        return DemoTimeline.decode(data, now: now)
+    }
+
     /// Where to ask, or nil in sample mode or before the app has been connected.
     static func connection() -> (server: String, token: String)? {
         guard let server = defaults?.string(forKey: serverKey), !server.isEmpty,
               let token = defaults?.string(forKey: tokenKey), !token.isEmpty else { return nil }
         return (server, token)
+    }
+}
+
+/// What the app leaves while its finance demo plays (mobile/src/shared/demo.ts, demoPlan):
+/// each state the story still has to show and when, and when to stop showing it.
+struct DemoTimeline: Codable {
+    struct Entry: Codable {
+        var at: Date
+        var snapshot: TrafficSnapshot
+    }
+
+    var entries: [Entry]
+    var until: Date
+
+    /// Nil once `until` has passed, so a demo the app never stopped cannot stay on the widget.
+    static func decode(_ data: Data, now: Date) -> DemoTimeline? {
+        guard let t = try? TrafficSnapshot.decoder().decode(DemoTimeline.self, from: data),
+              !t.entries.isEmpty, t.until > now else { return nil }
+        return t
+    }
+
+    /// The state showing at `now`, dated `now`, then each one still to come.
+    func upcoming(from now: Date) -> [Entry] {
+        let sorted = entries.sorted { $0.at < $1.at }
+        let current = sorted.last { $0.at <= now } ?? sorted[0]
+        return [Entry(at: now, snapshot: current.snapshot)] + sorted.filter { $0.at > now }
     }
 }
 

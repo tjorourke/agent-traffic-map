@@ -49,3 +49,56 @@ export async function publishConnection(s: Settings, sample: boolean) {
     // As above.
   }
 }
+
+/** What the widget shows for the rest of the finance demo: see demoPlan. */
+export interface DemoTimeline {
+  entries: { at: string; snapshot: Snapshot }[]
+  until: string
+}
+
+/**
+ * The finance demo on the widgets. iOS is given the whole rest of the story as
+ * a timeline, under its own key, so the widget changes state on time with the
+ * app in the background and the real snapshot is left alone. Android's widgets
+ * are drawn by the app, so they are redrawn with the current step.
+ */
+export async function publishDemoToWidgets(t: DemoTimeline) {
+  try {
+    if (Platform.OS === 'android') {
+      const { refreshAndroidWidgets } = await import('./android/refresh')
+      if (t.entries[0]) await refreshAndroidWidgets(t.entries[0].snapshot)
+    } else if (Platform.OS === 'ios') {
+      const g = await group()
+      g.store.set('demoTimeline', JSON.stringify(t))
+      g.reload()
+    }
+  } catch {
+    // As above.
+  }
+}
+
+/** The demo moved on a step while the app is open. iOS already has the timeline and only needs a nudge. */
+export async function publishDemoStep(snapshot: Snapshot) {
+  try {
+    if (Platform.OS === 'android') {
+      const { refreshAndroidWidgets } = await import('./android/refresh')
+      await refreshAndroidWidgets(snapshot)
+    } else if (Platform.OS === 'ios') {
+      (await group()).reload()
+    }
+  } catch {
+    // As above.
+  }
+}
+
+/** The demo is over: the iOS widget goes back to the real snapshot. */
+export async function clearDemoFromWidgets() {
+  if (Platform.OS !== 'ios') return
+  try {
+    const g = await group()
+    g.store.remove('demoTimeline')
+    g.reload()
+  } catch {
+    // As above.
+  }
+}

@@ -141,6 +141,16 @@ export function Pill({ label, health, quiet, dot }: { label: string; health?: He
   )
 }
 
+/** The mark that says the figures are the scripted demo, not a server's. Solid, so it is never missed. */
+export function DemoBadge() {
+  const p = useTheme()
+  return (
+    <View accessible accessibilityLabel="Demo: made-up data" testID="demo-badge" style={{ alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7, backgroundColor: p.accent }}>
+      <Text allowFontScaling={false} style={{ fontFamily: font.bold, fontSize: 12.5, letterSpacing: 1.1, color: p.dark ? '#1a1030' : '#ffffff' }}>DEMO</Text>
+    </View>
+  )
+}
+
 export function Label({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
   const p = useTheme()
   return <Text style={[{ fontFamily: font.bold, fontSize: 12, letterSpacing: 0.7, color: p.muted, textTransform: 'uppercase' }, style]}>{children}</Text>

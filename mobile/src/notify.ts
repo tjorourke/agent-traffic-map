@@ -3,6 +3,7 @@
 // finds something new.
 import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
+import { demoNotices, type DemoNotice } from './shared/demo'
 import type { Alert } from './shared/model'
 
 export const ALERT_CHANNEL = 'traffic-alerts'
@@ -19,13 +20,17 @@ export async function allowNotifications(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted
 }
 
-export async function raiseAlert(a: Alert, delaySeconds = 0): Promise<boolean> {
+async function channel() {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(ALERT_CHANNEL, {
       name: 'Traffic alerts',
       importance: Notifications.AndroidImportance.HIGH,
     })
   }
+}
+
+export async function raiseAlert(a: Alert, delaySeconds = 0): Promise<boolean> {
+  await channel()
   if (!(await Notifications.getPermissionsAsync()).granted) return false
   const where = [a.namespace, a.gateway].filter(Boolean).join(' · ')
   await Notifications.scheduleNotificationAsync({
@@ -43,4 +48,33 @@ export async function raiseAlert(a: Alert, delaySeconds = 0): Promise<boolean> {
       : Platform.OS === 'android' ? { channelId: ALERT_CHANNEL } : null,
   })
   return true
+}
+
+/**
+ * One step of the finance demo, handed to the system to raise in `inSeconds`.
+ * The system raises it, not a timer in the app, so the story's alerts keep
+ * arriving while the app is in the background and someone is looking at a widget.
+ */
+export async function scheduleDemoNotice(n: DemoNotice, inSeconds: number): Promise<boolean> {
+  await channel()
+  if (!(await Notifications.getPermissionsAsync()).granted) return false
+  await Notifications.scheduleNotificationAsync({
+    identifier: n.id,
+    content: {
+      title: n.title,
+      ...(Platform.OS === 'ios' ? { subtitle: n.subtitle } : {}),
+      body: n.body,
+      data: { url: n.alertId ? `agenttraffic:///alert/${encodeURIComponent(n.alertId)}` : 'agenttraffic:///' },
+    },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: Math.max(1, Math.round(inSeconds)), channelId: ALERT_CHANNEL },
+  })
+  return true
+}
+
+/** Takes back the demo's notifications that have not been raised yet and, when the demo is stopped, the ones that have. */
+export async function cancelDemoNotices(alsoShown: boolean) {
+  for (const n of demoNotices()) {
+    await Notifications.cancelScheduledNotificationAsync(n.id).catch(() => {})
+    if (alsoShown) await Notifications.dismissNotificationAsync(n.id).catch(() => {})
+  }
 }

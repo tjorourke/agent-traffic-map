@@ -5,7 +5,7 @@ import { ago, HEALTH_LABEL, metrics, MODE_LABEL, webLink } from '../shared/model
 import { tone } from '../shared/palette'
 import { useStore } from '../state'
 import { AlertRow } from '../ui/AlertRow'
-import { Button, Glass, Label, Pill, Rise, Screen } from '../ui/kit'
+import { Button, DemoBadge, Glass, Label, Pill, Rise, Screen } from '../ui/kit'
 import { RollingNumber } from '../ui/RollingNumber'
 import { StateBand, StateRing } from '../ui/StateRing'
 import { TrafficLane } from '../ui/TrafficLane'
@@ -36,7 +36,7 @@ export default function Status() {
   const p = useTheme()
   const wide = useWide()
   const now = useNow()
-  const { snapshot: s, sampleData, error, updatedAt, beat, serverUrl } = useStore()
+  const { snapshot: s, sampleData, error, updatedAt, beat, serverUrl, story, playStory } = useStore()
   if (!s) return <Screen title="Agent Traffic"><Waiting /></Screen>
 
   const t = tone(p, s.health)
@@ -63,6 +63,19 @@ export default function Status() {
         {error} Showing the figures from {ago(new Date(updatedAt).toISOString(), now)}.
       </Text>
     </Glass>
+  ) : null
+
+  // Offered whenever the figures are not a server's: nothing connected, or a sample state chosen.
+  const demo = sampleData && !story ? (
+    <Rise i={1}>
+      <Glass style={{ gap: 10, borderColor: p.accent }}>
+        <Label>Finance demo</Label>
+        <Text style={{ fontFamily: font.medium, fontSize: 14.5, lineHeight: 20, color: p.ink2 }}>
+          A two and a half minute story with made-up data: a token budget runs out, attacks are blocked, an agent goes round the gateway, then it all recovers. No server needed.
+        </Text>
+        <Button primary label="Play finance demo" testID="play-demo" onPress={playStory} />
+      </Glass>
+    </Rise>
   ) : null
 
   const grid = (
@@ -116,17 +129,17 @@ export default function Status() {
     </Rise>
   )
 
-  const mode = <Pill label={MODE_LABEL[s.mode]} dot={s.mode === 'live' ? tone(p, 'healthy').band : undefined} />
+  const mode = s.mode === 'demo' ? <DemoBadge /> : <Pill label={MODE_LABEL[s.mode]} dot={s.mode === 'live' ? tone(p, 'healthy').band : undefined} />
   return (
     <Screen title="Agent Traffic" health={s.health} right={mode}
-      sub={`Last ${s.windowMinutes} min · updated ${ago(new Date(updatedAt).toISOString(), now)}`}>
+      sub={story ? 'Made-up data · no server is being asked' : `Last ${s.windowMinutes} min · updated ${ago(new Date(updatedAt).toISOString(), now)}`}>
       {wide ? (
         <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
-          <View style={{ flex: 1, gap: 12 }}><Rise>{hero}</Rise>{stale}{grid}{lane}{foot}</View>
+          <View style={{ flex: 1, gap: 12 }}><Rise>{hero}</Rise>{demo}{stale}{grid}{lane}{foot}</View>
           <View style={{ flex: 1 }}>{latest}</View>
         </View>
       ) : (
-        <View style={{ gap: 12 }}><Rise>{hero}</Rise>{stale}{grid}{lane}{latest}{foot}</View>
+        <View style={{ gap: 12 }}><Rise>{hero}</Rise>{demo}{stale}{grid}{lane}{latest}{foot}</View>
       )}
     </Screen>
   )
