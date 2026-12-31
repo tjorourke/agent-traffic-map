@@ -70,6 +70,7 @@ spec:
           volumeMounts:
             - {name: data, mountPath: /data}
             - {name: clickhouse-auth, mountPath: /etc/clickhouse-auth, readOnly: true}
+            - {name: additional-clusters, mountPath: /etc/agent-flow-ui-clusters, readOnly: true}
       volumes:
         # Recordings and config snapshots, kept across rollouts.
         - name: data
@@ -84,6 +85,12 @@ spec:
             items:
               - {key: CLICKHOUSE_USER, path: username}
               - {key: CLICKHOUSE_PASSWORD, path: password}
+        # Read-only credentials for additional kagent clusters (connect-clusters.sh).
+        - name: additional-clusters
+          secret:
+            secretName: agent-flow-ui-clusters
+            optional: true
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service

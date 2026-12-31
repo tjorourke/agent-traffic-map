@@ -233,7 +233,7 @@ type V5Identity struct {
 	GatewayUID string     `json:"gatewayUid,omitempty"` // agent_uid, as kagent resolved it
 	Session    string     `json:"session,omitempty"`    // agent_session: the kagent session id
 	Actor      string     `json:"actor,omitempty"`      // the token subject: actor/<atespace>/<sandbox>
-	Issuer        string     `json:"issuer,omitempty"`
+	Issuer     string     `json:"issuer,omitempty"`
 	SpiffeID   string     `json:"spiffeId,omitempty"`   // from k8s-credential-provider, when a record carries it
 	SpiffeSeen *time.Time `json:"spiffeSeen,omitempty"` // when that record was written
 	// SpiffeDerived is set when no record carries this actor's SPIFFE ID in full: it is then the
@@ -270,6 +270,9 @@ const (
 // Agent metadata.uid values, and finally falls back to a sole workload issuer
 // observed for local agents.
 func inferLocalIssuer(in v5Input) string {
+	if in.clusters.LocalIssuer != "" {
+		return in.clusters.LocalIssuer
+	}
 	if v := strings.TrimRight(os.Getenv("LOCAL_ISSUER"), "/"); v != "" {
 		return v
 	}

@@ -30,12 +30,12 @@ type FleetAgent struct {
 	Pool   string `json:"pool,omitempty"`
 	Worker string `json:"worker,omitempty"`
 	// SinceMinutes is how long ago the last resume or suspend was recorded, -1 when none was.
-	SinceMinutes int          `json:"sinceMinutes"`
-	Requests     int          `json:"requests"`
-	Denied       int          `json:"denied"`
-	Bypass       int          `json:"bypass"`
-	Series       []int        `json:"series"` // requests over the window, oldest first
-	Events       []FleetEvent `json:"events"` // newest first
+	SinceMinutes  int          `json:"sinceMinutes"`
+	Requests      int          `json:"requests"`
+	Denied        int          `json:"denied"`
+	Bypass        int          `json:"bypass"`
+	Series        []int        `json:"series"` // requests over the window, oldest first
+	Events        []FleetEvent `json:"events"` // newest first
 	Credential    string       `json:"credential,omitempty"`
 	ToolsUsed     *bool        `json:"toolsUsed,omitempty"`
 	EgressAllowed bool         `json:"egressAllowed,omitempty"`
@@ -184,5 +184,5 @@ func (s *Server) fleet(ctx context.Context, window time.Duration) StatusFleet {
 		}
 	}
 	return fleetOf(buildV5(v5Input{now: time.Now().UTC(), window: window, agents: agents, pools: pools, events: events, policies: idx,
-		lister: b.Lister, external: external, workerOf: workerOf}))
+		lister: b.Lister, external: external, workerOf: workerOf, clusters: b.Clusters.snapshot()}))
 }
