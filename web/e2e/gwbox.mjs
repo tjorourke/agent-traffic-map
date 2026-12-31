@@ -94,14 +94,14 @@ const checkRoutes = async (page, label) => {
       for (const t of texts) if (hit(b, t.b)) failures.add('dot crosses text: ' + t.name);
     }
     const inside = (a, b, tol = 1) => a.l >= b.l - tol && a.r <= b.r + tol && a.t >= b.t - tol && a.b <= b.b + tol;
-    const cards = [...svg.querySelectorAll('.gwbox, .kagentbox, [data-open^="agent:"], [data-open]')].filter((e, i, a) => a.indexOf(e) === i && e.matches('.gwbox,.kagentbox,[data-open^="agent:"],[data-open^="llm:"],[data-open^="mcp:"],[data-open^="a2a:"],[data-open^="kpi:"]') && e.querySelector(':scope > rect') && visible(e));
+    const cards = [...svg.querySelectorAll('.gwbox, .kagentbox, .outsidebox, [data-open^="agent:"], [data-open]')].filter((e, i, a) => a.indexOf(e) === i && e.matches('.gwbox,.kagentbox,.outsidebox,[data-open^="agent:"],[data-open^="llm:"],[data-open^="mcp:"],[data-open^="a2a:"],[data-open^="kpi:"]') && e.querySelector(':scope > rect') && visible(e));
     for (const c of cards) {
       const cb = rect(c.querySelector(':scope > rect'));
       for (const t of texts.filter(t => c.contains(t.e))) {
         if (!inside(t.b, cb)) failures.add('text outside its box: ' + t.name);
       }
       if (c.matches('[data-open^="agent:"]')) {
-        const parent = [...svg.querySelectorAll('.kagentbox > rect')].find(r => { const b = rect(r); return hit(cb, b); });
+        const parent = [...svg.querySelectorAll('.kagentbox > rect, .outsidebox > rect')].find(r => { const b = rect(r); return hit(cb, b); });
         if (parent && !inside(cb, rect(parent))) failures.add('agent card outside instance box: ' + label(c));
         if (parent) {
           const box = parent.parentElement;
@@ -125,7 +125,7 @@ const checkRoutes = async (page, label) => {
         if (hit(b, cb) && !(c.matches('.gwbox') && inside(b, cb, -2))) failures.add('denial marker overlaps box border or card: ' + label(c));
       }
     }
-    for (const t of svg.querySelectorAll('.kagentbox > text')) if (visible(t) && label(t).includes('…')) failures.add('truncated instance label: ' + label(t));
+    for (const t of svg.querySelectorAll('.kagentbox > text, .outsidebox > text')) if (visible(t) && label(t).includes('…')) failures.add('truncated instance label: ' + label(t));
     return { failures: [...failures], routes: paths.length, dots: dots.length, instances: svg.querySelectorAll('.kagentbox').length, mode };
   });
   ok(route.failures.length === 0, label + ': no route, dot or label overlaps', route.failures.slice(0, 30).join(' | ') + ' [' + route.failures.length + ' total]');
