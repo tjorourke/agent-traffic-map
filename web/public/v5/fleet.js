@@ -402,7 +402,7 @@ function tzApply(sc, svg, z, cx, cy) {
   // The point under the fingers (or the middle) stays where it is.
   const px = cx == null ? sc.clientWidth / 2 : cx - r.left, py = cy == null ? Math.min(sc.clientHeight, innerHeight) / 2 : cy - r.top;
   const ux = (sc.scrollLeft + px) / old, uy = (sc.scrollTop + py) / old;
-  svg.style.width = Math.round(1194 * z) + 'px'; svg.style.height = Math.round(vb.height * z) + 'px';
+  svg.style.width = Math.round(1194 * z) + 'px'; svg.style.height = Math.round(vb.height * 1194 / (vb.width || 1194) * z) + 'px';
   sc.scrollLeft = ux * z - px; sc.scrollTop = uy * z - py;
   TZ.z = z <= fit * 1.02 ? 0 : z; TZ.x = sc.scrollLeft; TZ.y = sc.scrollTop;
   const pct = document.getElementById('tzpct'); if (pct) pct.textContent = TZ.z ? Math.round(z / fit * 100) + '%' : 'Fit';
@@ -411,7 +411,11 @@ function tzApply(sc, svg, z, cx, cy) {
 function tzMount() {
   const topo = page.querySelector('.topo'), sc = topo?.querySelector('.toposcroll'), svg = document.getElementById('topo');
   if (!topo || !sc || !svg) return;
-  if (!root.classList.contains('narrow')) { svg.style.width = svg.style.height = ''; return; }
+  if (!root.classList.contains('narrow')) {
+    if (svg.classList.contains('xp')) { svg.style.width = '100%'; svg.style.height = 'auto'; }
+    else svg.style.width = svg.style.height = '';
+    return;
+  }
   // One strip: Flow / Exploded, Agents / Namespaces, then the legend.
   if (!topo.querySelector('.topostrip')) {
     const strip = document.createElement('div'); strip.className = 'topostrip';
