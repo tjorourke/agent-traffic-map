@@ -275,3 +275,18 @@ button.wt-caret{cursor:pointer} button.wt-caret:hover{background:var(--track);co
 .fix-since{margin-top:8px;font-size:12.5px;color:var(--muted)}
 @media (max-width:640px){.fix-box{width:100vw;height:100vh;border-radius:0}.fix-two{grid-template-columns:1fr}.fix-row{grid-template-columns:1fr}}
 .fix-name label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;flex:1;min-width:260px} .fix-name input{font:13px "JetBrains Mono Variable",ui-monospace,Menlo,monospace;padding:7px 10px;border-radius:9px;border:1px solid var(--hair);background:var(--solid);color:var(--ink)}
+
+/* Keep the Topology controls above the drawing, including when the drawing scrolls. */
+:root:not(.narrow) .topo:not(.exploded){display:flex;flex-direction:column}
+:root:not(.narrow) .topo:not(.exploded)>.topoctl{position:static;flex:none;width:auto;margin:4px 16px 2px;gap:3px 12px}
+:root:not(.narrow) .topo:not(.exploded)>.topoctl .toponote{flex:0 1 auto;max-width:100%}
+:root:not(.narrow) .topo:not(.exploded)>.row,
+:root:not(.narrow) .topo:not(.exploded)>.replaybar{flex:none}
+:root:not(.narrow) .topo:not(.exploded)>.toposcroll{flex:1 1 0;height:auto;min-height:0}
+:root:not(.narrow) .topo:not(.exploded):not(.long)>.toposcroll>svg{width:100%;height:100%}
+
+/* Filter buttons wrap into rows instead of squeezing their labels together. */
+.agents>.agpills{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:4px;flex:none;margin-top:8px;max-height:40%;overflow-y:auto;scrollbar-width:thin}
+.agents>.agpills button{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:4px;text-align:left;padding:4px 6px;line-height:1.2;overflow-wrap:anywhere}
+.agents>.agpills button b{flex:none;font-size:11px}
+.agents>.row,.agents>.agtools{flex:none}
