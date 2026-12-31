@@ -35,6 +35,18 @@ The default id, `app.agenttraffic.mobile`, is only good for a simulator or an em
 APP_BUNDLE_ID=com.yourname.agenttraffic APPLE_TEAM_ID=ABCDE12345 npx expo prebuild --clean
 ```
 
+To build and install on a connected iPhone (Developer Mode on), which is what was run for the first install:
+
+```sh
+cd ios
+xcodebuild -workspace AgentTraffic.xcworkspace -scheme AgentTraffic -configuration Release \
+  -destination 'id=<device udid>' -derivedDataPath build/dd \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+xcrun devicectl device install app --device <device udid> build/dd/Build/Products/Release-iphoneos/AgentTraffic.app
+```
+
+Build against the phone itself, not `generic/platform=iOS`, or the profile will not include it. A personal team signs the App Group, so the widget needs nothing special. It cannot sign Push Notifications, so `app.config.ts` removes the `aps-environment` entitlement that expo-notifications adds; local notifications do not need it.
+
 `app.config.ts` reads both. The iOS App Group is always `group.<id>`; the widget works that out from its own identifier, so nothing else needs editing. `APPLE_TEAM_ID` is the team id shown in Xcode > Settings > Accounts (a free personal team works).
 
 ## Layout

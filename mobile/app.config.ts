@@ -1,4 +1,15 @@
 import type { ExpoConfig } from 'expo/config'
+import { withEntitlementsPlist, type ConfigPlugin } from 'expo/config-plugins'
+
+// expo-notifications always asks for the Push Notifications capability, which a
+// free personal team cannot sign. The app only raises local notifications, which
+// need no entitlement, so the request is dropped. It wraps the whole config
+// (rather than sitting in `plugins`) so that it runs after expo-notifications.
+const withoutPush: ConfigPlugin = (config) =>
+  withEntitlementsPlist(config, (c) => {
+    delete c.modResults['aps-environment']
+    return c
+  })
 
 // The identifier the app is installed and signed under. Apple and Google both
 // want one that belongs to you, so set APP_BUNDLE_ID before `expo prebuild`:
@@ -91,4 +102,4 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: false },
 }
 
-export default config
+export default withoutPush(config)
