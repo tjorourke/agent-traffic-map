@@ -212,7 +212,8 @@ type v5Input struct {
 	tokens   TokenReport
 	posture  Posture
 	workerOf map[string]string // sandbox -> worker pod
-	agent    string            // when set, only this agent's calls and events are counted
+	clusters clusterSnapshot
+	agent    string // when set, only this agent's calls and events are counted
 }
 
 var toolRule = regexp.MustCompile(`mcp\.tool\.name\s+in\s+\[([^\]]*)\]`)
@@ -367,6 +368,7 @@ func percent(s Slots) *int {
 }
 
 func buildV5(in v5Input) V5 {
+	in = withClusters(in)
 	from := in.now.Add(-in.window)
 	out := V5{
 		GeneratedAt: in.now, Cluster: clusterName, Agents: []V5Agent{}, Pools: []V5Pool{}, Servers: []V5Server{}, Llms: []V5Llm{},
@@ -504,8 +506,8 @@ func buildV5(in v5Input) V5 {
 			x.Tokens = &t
 		}
 		x.Identity = ids[a.Name]
-		iss := ""
-		if x.Identity != nil {
+		iss := in.clusters.LocalIssuer
+		if iss == "" && x.Identity != nil {
 			iss = x.Identity.Issuer
 		}
 		if iss == "" {
@@ -520,6 +522,7 @@ func buildV5(in v5Input) V5 {
 		}
 		agents[a.Name] = x
 	}
+	addRemoteInventory(in, agents)
 	sessions := map[string]string{} // sandbox -> agent
 	for _, p := range in.pools {
 		for _, s := range append(slices.Clone(p.Using), p.Recent...) {
@@ -590,7 +593,27 @@ func buildV5(in v5Input) V5 {
 		if la := agents[e.Actor]; la != nil {
 			localID = la.Identity
 		}
-		if (isRemoteInstanceEvent(e, localIssuer, localUIDs, localID) || (agents[e.Actor] == nil && e.AgentID != "" && e.Issuer != "")) && e.Issuer != "" {
+		inventoryAgent := agents[e.Actor] != nil && agents[e.Actor].ID == e.Actor && e.Actor != e.Agent && agents[e.Actor].Name == e.Agent && in.clusters.Remote != nil
+		if inventoryAgent {
+			ra := agents[e.Actor]
+			if ra.Identity != nil && e.FlowType == FlowLLM && strings.HasPrefix(e.Hop, "agent>gateway") && e.AgentID != "" {
+				id := ra.Identity
+				if e.AgentSource == agentIDPlugin {
+					id.Resolved++
+				}
+				if id.Seen == nil || !e.Ts.Before(*id.Seen) {
+					ts := e.Ts
+					id.Seen = &ts
+					id.GatewayUID, id.Session = e.AgentUID, e.AgentSession
+					if e.Session != "" && e.Atespace != "" {
+						id.Actor = "actor/" + e.Atespace + "/" + e.Session
+					}
+					if e.AgentSource == agentIDPlugin {
+						id.Source, id.SourceText = agentIDPlugin, sourceAgentID
+					}
+				}
+			}
+		} else if (isRemoteInstanceEvent(e, localIssuer, localUIDs, localID) || (agents[e.Actor] == nil && e.AgentID != "" && e.Issuer != "")) && e.Issuer != "" {
 			ns, name, ok := strings.Cut(e.AgentID, "/")
 			if !ok || name == "" {
 				ns, name = orDefault(e.Atespace, "default"), e.Actor
@@ -647,7 +670,7 @@ func buildV5(in v5Input) V5 {
 					a.ResumeMs = e.LatencyMs
 				}
 				if !skip {
-					out.Events = append(out.Events, V5Event{Ts: e.Ts, Agent: e.Actor, Title: e.Detail, Detail: "Agent Substrate", Kind: 3, Ms: e.LatencyMs, TraceID: e.TraceID, SpanID: eventSpanID(e.ID), Session: e.Session})
+					out.Events = append(out.Events, V5Event{Ts: e.Ts, Agent: actorKey, Title: e.Detail, Detail: "Agent Substrate", Kind: 3, Ms: e.LatencyMs, TraceID: e.TraceID, SpanID: eventSpanID(e.ID), Session: e.Session})
 				}
 				continue
 			}
@@ -670,7 +693,7 @@ func buildV5(in v5Input) V5 {
 			addServer(e.Target)
 			r = V5Route{To: e.Target, Kind: "mcp", Item: orDefault(e.Tool, "(no tool)"), Via: []string{gwFor(e.Gateway, e.Target)}}
 		case e.FlowType == FlowMCP && runtime:
-			id := serverOfTool(e.Actor, e.Tool)
+			id := serverOfTool(actorKey, e.Tool)
 			if id == "" {
 				unplaced++
 				continue
@@ -682,7 +705,7 @@ func buildV5(in v5Input) V5 {
 		case e.FlowType == FlowLLM && gate:
 			r = V5Route{To: e.Target, Kind: "llm", Item: orDefault(e.Model, "model not recorded"), Via: []string{gwFor(e.Gateway, e.Target)}}
 		case e.FlowType == FlowLLM && runtime:
-			if agents[e.Actor] == nil || defaultLLM == "" || !slices.Contains(agents[e.Actor].Gateway, "model") {
+			if agents[actorKey] == nil || defaultLLM == "" || !slices.Contains(agents[actorKey].Gateway, "model") {
 				continue
 			}
 			r = V5Route{To: defaultLLM, Kind: "llm", Item: orDefault(e.Model, "model not recorded"), Via: []string{gwFor("", defaultLLM)}}
@@ -1070,7 +1093,7 @@ func (s *Server) v5(w http.ResponseWriter, r *http.Request) {
 	}
 	tokens := s.tokenTotals(r.Context(), name)
 	in := v5Input{now: now, window: window, agents: agents, pools: pools, events: events, policies: idx, lister: b.Lister,
-		external: external, tokens: tokens, posture: b.posture(), workerOf: workerOf}
+		external: external, tokens: tokens, posture: b.posture(), workerOf: workerOf, clusters: b.Clusters.snapshot()}
 	out := buildV5(in)
 	// One agent: the same events, held to the calls that agent made. Who made a
 	// call is decided where the event is built (sandbox subject, or the agent's own

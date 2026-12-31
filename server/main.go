@@ -60,6 +60,7 @@ func main() {
 		log.Printf("external gateways: %s", err)
 	}
 	go every(ctx, 30*time.Second, func() { builder.external(ctx) })
+	startClusterCollector(ctx, builder)
 	go runClickHouse(ctx, ch, store)
 	if loki != "" {
 		go runLoki(ctx, loki, store, 7*24*time.Hour)
