@@ -18,7 +18,7 @@ export function sync(c: Connection): Promise<Snapshot> {
 }
 
 async function once(c: Connection): Promise<Snapshot> {
-  const snapshot = await fetchStatus(c, { alerts: 30 })
+  const snapshot = await fetchStatus(c, { alerts: 30, fleet: true })
   const server = baseUrl(c.serverUrl)
   const fresh = alertsToNotify(await loadSeen(), snapshot, server)
   // Remembered before anything is raised: if the app dies half way, an alert is missed rather than repeated.

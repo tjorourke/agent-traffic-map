@@ -12,7 +12,8 @@ import { font, useTheme } from './theme'
 const TABS = [
   { href: '/', label: 'Status' },
   { href: '/alerts', label: 'Alerts' },
-  { href: '/settings', label: 'Settings' },
+  { href: '/agents', label: 'Agents' },
+  { href: '/workers', label: 'Workers' },
 ] as const
 
 function Badge({ count, color, ink }: { count: number; color: string; ink: string }) {
@@ -23,8 +24,8 @@ function Badge({ count, color, ink }: { count: number; color: string; ink: strin
   }, [count, calm, scale])
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
   return (
-    <Animated.View style={[{ minWidth: 22, paddingHorizontal: 6, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: color }, style]}>
-      <Text style={{ fontFamily: font.bold, fontSize: 12.5, color: ink }}>{count}</Text>
+    <Animated.View style={[{ minWidth: 20, paddingHorizontal: 5, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color }, style]}>
+      <Text style={{ fontFamily: font.bold, fontSize: 12, color: ink }}>{count > 99 ? '99+' : count}</Text>
     </Animated.View>
   )
 }
@@ -35,7 +36,8 @@ export function TabBar() {
   const path = usePathname()
   const { snapshot } = useStore()
   const open = snapshot?.alerts.filter((a) => !a.resolved).length ?? 0
-  const active = path.startsWith('/alert') ? '/alerts' : path.startsWith('/connect') || path.startsWith('/scan') ? '/settings' : path
+  // Settings and what it opens belong to the cog in the header, so no tab is lit there.
+  const active = path.startsWith('/alert') ? '/alerts' : path.startsWith('/agent') ? '/agents' : path
   const [slots, setSlots] = useState<Record<string, { x: number; w: number }>>({})
   const x = useSharedValue(0)
   const w = useSharedValue(0)
@@ -44,7 +46,10 @@ export function TabBar() {
 
   // The pill behind the labels slides to the tab that is open.
   useEffect(() => {
-    if (!slot) return
+    if (!slot) {
+      placed.value = withTiming(0, { duration: 160 })
+      return
+    }
     if (placed.value === 0) {
       x.value = slot.x
       w.value = slot.w
@@ -62,7 +67,7 @@ export function TabBar() {
     <View style={{ borderTopWidth: 1, borderTopColor: p.glassLine, backgroundColor: glass ? 'transparent' : p.card }}>
       {glass ? <BlurView intensity={50} tint={p.dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} /> : null}
       {glass ? <View style={[StyleSheet.absoluteFill, { backgroundColor: p.glass }]} /> : null}
-      <View style={{ flexDirection: 'row', paddingBottom: Math.max(insets.bottom, 8), paddingTop: 8, paddingHorizontal: 12, gap: 8, justifyContent: 'center' }}>
+      <View style={{ flexDirection: 'row', paddingBottom: Math.max(insets.bottom, 8), paddingTop: 8, paddingLeft: Math.max(insets.left, 10), paddingRight: Math.max(insets.right, 10), justifyContent: 'center' }}>
         <Animated.View style={[{ position: 'absolute', top: 8, left: 0, height: 44, borderRadius: 12, backgroundColor: p.raise, borderWidth: 1, borderColor: p.glassLine }, pill]} />
         {TABS.map((t) => {
           const on = active === t.href
@@ -70,8 +75,8 @@ export function TabBar() {
             <Pressable key={t.href} testID={`tab-${t.label.toLowerCase()}`} accessibilityRole="tab" accessibilityState={{ selected: on }}
               onLayout={(e) => { const { x: lx, width } = e.nativeEvent.layout; setSlots((s) => (s[t.href]?.x === lx && s[t.href]?.w === width ? s : { ...s, [t.href]: { x: lx, w: width } })) }}
               onPress={() => { if (!on) tick(); router.replace(t.href) }}
-              style={{ flex: 1, maxWidth: 220, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 }}>
-              <Text style={{ fontFamily: on ? font.bold : font.medium, fontSize: 15.5, color: on ? p.accent : p.muted }}>{t.label}</Text>
+              style={{ flex: 1, maxWidth: 220, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 }}>
+              <Text numberOfLines={1} allowFontScaling={false} style={{ fontFamily: on ? font.bold : font.medium, fontSize: 14.5, color: on ? p.accent : p.muted }}>{t.label}</Text>
               {t.href === '/alerts' && open > 0 && snapshot ? <Badge count={open} color={tone(p, snapshot.health).band} ink={p.dark ? '#141517' : '#fff'} /> : null}
             </Pressable>
           )

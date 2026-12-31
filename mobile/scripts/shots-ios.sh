@@ -21,6 +21,8 @@ for t in light dark; do
       open "alert/${s:0:1}1?state=$s"; shot "app-$tag-alert-detail-$s-$t"
     fi
   done
+  open "agents?state=incident";  shot "app-$tag-agents-$t"
+  open "workers?state=incident"; shot "app-$tag-workers-$t"
   open "settings?state=warning"; shot "app-$tag-settings-$t"
 done
 $SIMCTL ui "$dev" appearance light

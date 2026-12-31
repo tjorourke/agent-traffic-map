@@ -1,9 +1,7 @@
 import { Linking, Text, View } from 'react-native'
-import Animated from 'react-native-reanimated'
 import { ago, webLink, type Alert } from '../shared/model'
 import { useStore } from '../state'
-import { Button, Glass, Label, Pill } from './kit'
-import { slide, useCalm } from './motion'
+import { Button, Glass, Label, Pill, Rise } from './kit'
 import { font, useTheme } from './theme'
 
 function Field({ name, value, last }: { name: string; value?: string; last?: boolean }) {
@@ -19,13 +17,12 @@ function Field({ name, value, last }: { name: string; value?: string; last?: boo
 
 export function AlertDetail({ alert }: { alert: Alert }) {
   const p = useTheme()
-  const calm = useCalm()
   const { serverUrl, sampleData } = useStore()
   const when = new Date(alert.at)
   const canOpen = !!serverUrl && !sampleData
   const fields = [['Agent', alert.agent], ['Namespace', alert.namespace], ['Gateway', alert.gateway], ['Target', alert.target], ['Policy', alert.policy]].filter(([, v]) => v) as [string, string][]
   return (
-    <Animated.View entering={slide(calm)} style={{ gap: 12 }}>
+    <Rise style={{ gap: 12 }}>
       <Glass>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <Pill label={alert.resolved ? 'Resolved' : alert.severity === 'incident' ? 'Incident' : 'Warning'} health={alert.severity} quiet={alert.resolved} />
@@ -44,10 +41,10 @@ export function AlertDetail({ alert }: { alert: Alert }) {
       ) : null}
       <Button primary label="Open in web app" disabled={!canOpen} onPress={() => Linking.openURL(webLink(serverUrl, alert))} />
       {!canOpen ? (
-        <Text style={{ fontFamily: font.medium, fontSize: 13.5, color: p.muted, textAlign: 'center' }}>
+        <Text testID="alert-note" style={{ fontFamily: font.medium, fontSize: 13.5, color: p.muted, textAlign: 'center' }}>
           {sampleData ? 'This is a sample alert. Connect to a server in Settings to open real ones in the web app.' : 'Add a server URL in Settings to open alerts in the web app.'}
         </Text>
       ) : null}
-    </Animated.View>
+    </Rise>
   )
 }

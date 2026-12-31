@@ -51,6 +51,19 @@ appId: ${APP_ID}
 - assertVisible:
     id: "demo-badge"
 - takeScreenshot: demo-5-alerts
+# The story fills the new tabs too: its five agents, and the pool they run in.
+- tapOn:
+    id: "tab-agents"
+- assertVisible:
+    id: "agent-credit-analyst"
+- assertVisible:
+    id: "demo-badge"
+- takeScreenshot: demo-5-agents
+- tapOn:
+    id: "tab-workers"
+- assertVisible:
+    id: "pool-dial"
+- takeScreenshot: demo-5-workers
 - tapOn:
     id: "tab-status"
 - extendedWaitUntil:

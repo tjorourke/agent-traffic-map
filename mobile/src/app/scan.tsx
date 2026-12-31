@@ -21,7 +21,7 @@ export default function Scan() {
     if (done.current) return
     const link = parseConnectLink(data)
     if (!link) {
-      setNote('That is not an Agent Traffic code. In the web app, sign in, open the account menu and choose Connect a phone.')
+      setNote('That is not a kagent Traffic code. In the web app, sign in, open the account menu and choose Connect a phone.')
       return
     }
     done.current = true

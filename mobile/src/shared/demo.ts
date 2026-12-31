@@ -2,7 +2,8 @@
 // data and no server. The agents, namespaces, gateway and destinations are the
 // web app's Finance story (web/public/v5/data.js). Pure, so the timeline and
 // the state it maps to are tested without a phone, and Android and iOS share it.
-import type { Alert, AlertKind, Counts, Health, Snapshot, Traffic } from './model'
+import { seedAgent, seedPools } from './fleet'
+import type { AgentEvent, AgentState, Alert, AlertKind, Counts, Fleet, Health, Snapshot, Traffic } from './model'
 
 export const DEMO_GATEWAY = 'agentgateway'
 
@@ -146,6 +147,59 @@ export const DEMO_STEPS: DemoStep[] = [
   },
 ]
 
+export const DEMO_POOL = 'agent-substrate/finance'
+
+/** Where each agent starts: its state, how long it has been in it, and its requests in the hour before the story. */
+const FLEET_START: Record<DemoAgent, { state: AgentState; minutes: number | null; requests: number }> = {
+  'invoice-triage': { state: 'running', minutes: 42, requests: 412 },
+  'refund-assistant': { state: 'running', minutes: 18, requests: 388 },
+  'credit-analyst': { state: 'suspended', minutes: 95, requests: 201 },
+  'fraud-screener': { state: 'suspended', minutes: 31, requests: 164 },
+  'ticket-router': { state: 'idle', minutes: null, requests: 119 },
+}
+
+/** What the story does to the agents: the pool fills as the trouble builds, and empties as it clears. */
+const FLEET_CHANGES: Record<string, Partial<Record<DemoAgent, AgentState>>> = {
+  'budget-80': { 'credit-analyst': 'running' },
+  injection: { 'ticket-router': 'running' },
+  'card-data': { 'fraud-screener': 'running' },
+  'bypass-fixed': { 'credit-analyst': 'starting' },
+  recovered: { 'credit-analyst': 'running', 'fraud-screener': 'suspended', 'ticket-router': 'suspended' },
+}
+
+/** The agents and the worker pool at step `index`. Five slots: full from the card-data step until the bypass is fixed. */
+export function demoFleet(index: number, now = Date.now()): Fleet {
+  const i = Math.min(Math.max(Math.trunc(index), 0), DEMO_STEPS.length - 1)
+  const step = DEMO_STEPS[i]
+  const list = standing(i)
+  const agents = (Object.keys(DEMO_AGENTS) as DemoAgent[]).map((name) => {
+    let state = FLEET_START[name].state
+    let changed = -1
+    for (let k = 0; k <= i; k++) {
+      const next = FLEET_CHANGES[DEMO_STEPS[k].id]?.[name]
+      if (next && next !== state) { state = next; changed = k }
+    }
+    const start = FLEET_START[name].minutes
+    const sinceMinutes = changed >= 0 ? Math.floor((step.at - DEMO_STEPS[changed].at) / 60) : start === null ? null : start + Math.floor(step.at / 60)
+    const mine = list.filter((o) => o.alert.agent === name)
+    const open = mine.filter((o) => !o.resolved)
+    const events = mine.map((o): AgentEvent => ({
+      at: new Date(now - (step.at - DEMO_STEPS[o.step].at) * 1000).toISOString(),
+      kind: o.alert.kind === 'bypass' ? 'bypass' : o.alert.adds ? 'denied' : 'allowed',
+      title: o.alert.title, detail: o.alert.policy,
+    })).reverse()
+    const share = state === 'running' ? Math.round(step.at * 0.16) : 0
+    return seedAgent({
+      name, namespace: DEMO_AGENTS[name], state, pool: DEMO_POOL, sinceMinutes,
+      requests: FLEET_START[name].requests + share,
+      denied: open.reduce((n, o) => n + (o.alert.adds?.denied ?? 0), 0),
+      bypass: open.reduce((n, o) => n + (o.alert.adds?.bypass ?? 0), 0),
+      events,
+    }, now)
+  })
+  return { agents, pools: seedPools([{ id: DEMO_POOL, runtimeClass: 'gvisor', workers: [3, 2] }], agents) }
+}
+
 /** How long the story runs at 1x, in seconds. The last step is held for a while before it ends. */
 export const DEMO_SECONDS = 150
 
@@ -236,6 +290,7 @@ export function demoSnapshot(index: number, now = Date.now()): Snapshot {
     counts, traffic: step.traffic, alerts,
     // Goes up with every step, so the state ring runs its pulses again for each one.
     cursor: i,
+    fleet: demoFleet(i, now),
   }
 }
 

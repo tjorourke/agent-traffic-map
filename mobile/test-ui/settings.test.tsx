@@ -13,20 +13,8 @@ const mockStore = {
 }
 let mockClipboard = ''
 
-// The animation library needs its native half, which a test does not have. Its
-// views are stood in for by the plain ones, so the tree is the one the app draws.
-jest.mock('react-native-reanimated', () => {
-  const { View, ScrollView } = require('react-native')
-  const same = (v: unknown) => v
-  return {
-    __esModule: true,
-    default: { View, ScrollView },
-    cancelAnimation: () => {}, Easing: { out: same, in: same, inOut: same, quad: 0, cubic: 0 },
-    useAnimatedScrollHandler: () => undefined, useAnimatedStyle: () => ({}), useSharedValue: (value: unknown) => ({ value }),
-    withDelay: (_: number, v: unknown) => v, withRepeat: same, withSequence: same, withTiming: same,
-  }
-})
-jest.mock('../src/ui/motion', () => ({ FADE: {}, SPRING: {}, rise: () => undefined, slide: () => undefined, tap: () => {}, tick: () => {}, useCalm: () => false }))
+jest.mock('react-native-reanimated', () => require('./support/reanimated'))
+jest.mock('../src/ui/motion', () => ({ FADE: {}, SPRING: {}, tap: () => {}, tick: () => {}, useCalm: () => false }))
 jest.mock('../src/ui/Backdrop', () => ({ Backdrop: () => null }))
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }))
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }))

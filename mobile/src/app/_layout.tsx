@@ -13,6 +13,7 @@ import type { Health } from '../shared/model'
 import { STATES } from '../shared/sample'
 import { StoreProvider, useStore } from '../state'
 import { DemoBar } from '../ui/DemoBar'
+import { Header } from '../ui/Header'
 import { TabBar } from '../ui/TabBar'
 import { useTheme } from '../ui/theme'
 
@@ -56,6 +57,7 @@ export default function Root() {
           <OpenFromNotification />
           <StatusBar style={p.dark ? 'light' : 'dark'} />
           <View style={{ flex: 1, backgroundColor: p.canvas }}>
+            <Header />
             <Slot />
             <DemoBar />
             <TabBar />

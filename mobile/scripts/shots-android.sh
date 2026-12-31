@@ -42,6 +42,8 @@ app_shots() { # $1 = size tag
         open "alert/$id?state=$s"; shot "app-$1-alert-detail-$s-$t"
       fi
     done
+    open "agents?state=incident";  shot "app-$1-agents-$t"
+    open "workers?state=incident"; shot "app-$1-workers-$t"
     open "settings?state=warning"; shot "app-$1-settings-$t"
   done
 }

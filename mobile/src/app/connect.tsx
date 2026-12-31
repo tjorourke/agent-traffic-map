@@ -41,7 +41,7 @@ export default function Connect() {
               <Text selectable accessibilityLabel={`Server ${link.host}`} testID="connect-host" style={{ fontFamily: font.monoBold, fontSize: 20, color: p.ink }}>{link.host}</Text>
               <Text selectable style={{ fontFamily: font.mono, fontSize: 13.5, color: p.muted }}>{link.serverUrl}</Text>
               <Text style={body}>
-                The app will read its status from this address and send it the token from the code or link. Only continue if it came from your own Agent Traffic web app.
+                The app will read its status from this address and send it the token from the code or link. Only continue if it came from your own Agent Traffic Map web app.
               </Text>
               {sendsTokenInClear(link.serverUrl) ? (
                 <Text style={[body, { color: tone(p, 'warning').ink }]}>This address is plain http, so the token would cross the network unencrypted.</Text>

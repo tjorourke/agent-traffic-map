@@ -18,20 +18,8 @@ const reset = (over: Record<string, unknown> = {}) => {
 }
 const story = (step: number, over: Record<string, unknown> = {}) => ({ step, steps: 10, paused: false, done: false, speed: 1, clock: toggleClock(startClock(1, 0), 0), ...over })
 
-jest.mock('react-native-reanimated', () => {
-  const { View, ScrollView, Text } = require('react-native')
-  const same = (v: unknown) => v
-  const entering: any = { duration: () => entering, reduceMotion: () => entering }
-  return {
-    __esModule: true,
-    default: { View, ScrollView, Text },
-    FadeIn: entering, ReduceMotion: { Never: 0 },
-    cancelAnimation: () => {}, Easing: { out: same, in: same, inOut: same, quad: 0, cubic: 0 },
-    useAnimatedScrollHandler: () => undefined, useAnimatedStyle: () => ({}), useSharedValue: (value: unknown) => ({ value }),
-    withDelay: (_: number, v: unknown) => v, withRepeat: same, withSequence: same, withTiming: same,
-  }
-})
-jest.mock('../src/ui/motion', () => ({ FADE: {}, SPRING: {}, rise: () => undefined, slide: () => undefined, tap: () => {}, tick: () => {}, useCalm: () => false }))
+jest.mock('react-native-reanimated', () => require('./support/reanimated'))
+jest.mock('../src/ui/motion', () => ({ FADE: {}, SPRING: {}, tap: () => {}, tick: () => {}, useCalm: () => false }))
 jest.mock('../src/ui/Backdrop', () => ({ Backdrop: () => null }))
 jest.mock('../src/ui/StateRing', () => ({ StateRing: () => null, StateBand: () => null }))
 jest.mock('../src/ui/TrafficLane', () => ({ TrafficLane: () => null }))

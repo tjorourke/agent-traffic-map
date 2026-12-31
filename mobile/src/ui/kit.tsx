@@ -1,16 +1,15 @@
-import { useCallback, type ReactNode } from 'react'
-import { Platform, Pressable, RefreshControl, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import { Platform, Pressable, RefreshControl, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Animated, {
-  cancelAnimation, Easing, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
-import { useEffect } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Health } from '../shared/model'
 import { tone } from '../shared/palette'
 import { useStore } from '../state'
 import { Backdrop } from './Backdrop'
-import { FADE, rise, tap, useCalm } from './motion'
+import { FADE, tap, useCalm } from './motion'
 import { font, useTheme, useWide } from './theme'
 
 const PULL = 76
@@ -54,11 +53,50 @@ function PullMark({ pull, busy, top }: { pull: SharedValue<number>; busy: boolea
   )
 }
 
-/** A screen: the backdrop, a title, and its content. Pull down to refresh. */
-export function Screen({ title, sub, right, health, children }: { title: string; sub?: string; right?: ReactNode; health?: Health; children: ReactNode }) {
+/** The side margin of every screen: wider from tablet width. */
+export const useGutter = () => (useWide() ? 28 : 16)
+
+/**
+ * How far the system's own furniture reaches in from each side, beyond the
+ * gutter. A folded iPhone Duo keeps a strip about 84pt wide down the right of
+ * its cover screen for the clock and Wi-Fi, and a phone on its side has a
+ * sensor housing. Text and controls stay out of it; card backgrounds, the
+ * header and the bars carry on underneath, so it does not read as a gap.
+ */
+export function useStrip(): { left: number; right: number } {
+  const insets = useSafeAreaInsets()
+  const gutter = useGutter()
+  return { left: Math.max(0, insets.left - gutter), right: Math.max(0, insets.right - gutter) }
+}
+
+const BleedContext = createContext({ left: true, right: true })
+
+/** Says which sides of what is inside reach the screen's edge. A left-hand column does not reach the right. */
+export function Bleed({ left = true, right = true, children }: { left?: boolean; right?: boolean; children: ReactNode }) {
+  const outer = useContext(BleedContext)
+  const value = useMemo(() => ({ left: outer.left && left, right: outer.right && right }), [outer, left, right])
+  return <BleedContext.Provider value={value}>{children}</BleedContext.Provider>
+}
+
+/** Two columns side by side on a wide screen. Only the outer edge of each can reach under the system's strip. */
+export function Columns({ left, right }: { left: ReactNode; right: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
+      <View style={{ flex: 1 }}><Bleed right={false}>{left}</Bleed></View>
+      <View style={{ flex: 1 }}><Bleed left={false}>{right}</Bleed></View>
+    </View>
+  )
+}
+
+/** A screen: the backdrop, a page title, and its content. The whole of it scrolls as one. Pull down to refresh. */
+export function Screen({ title, sub, right, back, health, children }: {
+  title: string; sub?: string; right?: ReactNode; health?: Health; children: ReactNode
+  /** A drilled-into screen: where its back button goes. */
+  back?: { label: string; onPress: () => void }
+}) {
   const p = useTheme()
   const insets = useSafeAreaInsets()
-  const wide = useWide()
+  const gutter = useGutter()
   const { refresh, refreshing } = useStore()
   const pull = useSharedValue(0)
   const onScroll = useAnimatedScrollHandler((e) => {
@@ -68,8 +106,9 @@ export function Screen({ title, sub, right, health, children }: { title: string;
   return (
     <View style={{ flex: 1, backgroundColor: p.canvas }}>
       <Backdrop health={health} />
-      <PullMark pull={pull} busy={refreshing} top={insets.top + 4} />
+      <PullMark pull={pull} busy={refreshing} top={4} />
       <Animated.ScrollView
+        testID="screen-scroll"
         onScroll={onScroll} scrollEventThrottle={16} alwaysBounceVertical
         keyboardShouldPersistTaps="handled"
         // The keyboard must never hide the field being typed in: the list makes room for it and scrolls the field into view.
@@ -77,14 +116,23 @@ export function Screen({ title, sub, right, health, children }: { title: string;
         // The system spinner is made invisible: the dots above stand in for it.
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="transparent" colors={['transparent']} progressBackgroundColor="transparent" style={{ backgroundColor: 'transparent' }} />}
         contentContainerStyle={{
-          paddingTop: insets.top + 14 + (Platform.OS === 'android' && refreshing ? 18 : 0), paddingBottom: 24,
-          // A phone on its side, or one with a sensor at the edge, keeps its content clear of it.
-          paddingLeft: Math.max(insets.left, wide ? 28 : 16), paddingRight: Math.max(insets.right, wide ? 28 : 16),
-          width: '100%', maxWidth: 980, alignSelf: 'center',
+          paddingTop: 14 + (Platform.OS === 'android' && refreshing ? 18 : 0),
+          // The last line clears the bar below with room to spare, however the content ends.
+          paddingBottom: 36,
+          // Text and controls keep clear of a sensor or a system strip at either side. Cards reach under it: see Glass.
+          paddingLeft: Math.max(insets.left, gutter), paddingRight: Math.max(insets.right, gutter),
+          width: '100%', maxWidth: 980 + Math.max(insets.left, gutter) + Math.max(insets.right, gutter) - 2 * gutter, alignSelf: 'center',
         }}>
+        {back ? (
+          <Pressable onPress={back.onPress} accessibilityRole="button" accessibilityLabel={`Back to ${back.label}`} testID="back" hitSlop={8}
+            style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingLeft: 10, paddingRight: 14, marginBottom: 8, borderRadius: 12, backgroundColor: p.raise, borderWidth: 1, borderColor: p.line, opacity: pressed ? 0.7 : 1 })}>
+            <Text style={{ fontFamily: font.semi, fontSize: 19, lineHeight: 22, color: p.accent }}>‹</Text>
+            <Text style={{ fontFamily: font.semi, fontSize: 15.5, color: p.accent }}>{back.label}</Text>
+          </Pressable>
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 14, gap: 10 }}>
           <View style={{ flexShrink: 1 }}>
-            <Text style={{ fontFamily: font.bold, fontSize: 28, letterSpacing: -0.6, color: p.ink }}>{title}</Text>
+            <Text accessibilityRole="header" style={{ fontFamily: font.bold, fontSize: 28, letterSpacing: -0.6, color: p.ink }}>{title}</Text>
             {sub ? <Text style={{ fontFamily: font.medium, fontSize: 14, color: p.muted, marginTop: 2 }}>{sub}</Text> : null}
           </View>
           {right}
@@ -95,24 +143,60 @@ export function Screen({ title, sub, right, health, children }: { title: string;
   )
 }
 
-/** Wraps a card so it rises into place, `i` places after the first. */
+/**
+ * Wraps a card so it rises into place, `i` places after the first. It is an
+ * ordinary animated style, not a layout animation: the card is laid out in the
+ * scroll view like any other from the first frame, so it can never be left
+ * behind when the list scrolls.
+ */
 export function Rise({ i = 0, style, children }: { i?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   const calm = useCalm()
-  return <Animated.View entering={rise(i, calm)} style={style}>{children}</Animated.View>
+  const t = useSharedValue(0)
+  useEffect(() => {
+    t.value = withDelay(40 + i * 65, withTiming(1, { duration: 340, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never }))
+  }, [i, t])
+  const moved = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateY: calm ? 0 : (1 - t.value) * 16 }] }))
+  return <Animated.View style={[style, moved]}>{children}</Animated.View>
 }
 
-/** A glass card: translucent fill, a bright hairline, a soft shadow. */
-export function Glass({ children, style, onPress, band }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; band?: ReactNode }) {
+/** Fades its content in whenever `on` changes: for a line of text that has just been replaced. */
+export function Appear({ on, style, children }: { on?: string | number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const t = useSharedValue(0)
+  useEffect(() => {
+    t.value = 0
+    t.value = withTiming(1, { duration: 320, reduceMotion: ReduceMotion.Never })
+  }, [on, t])
+  const shown = useAnimatedStyle(() => ({ opacity: t.value }))
+  return <Animated.View style={[style, shown]}>{children}</Animated.View>
+}
+
+const pad = (f: ViewStyle, side: 'Left' | 'Right'): number => {
+  const v = f[`padding${side}`] ?? f.paddingHorizontal ?? f.padding
+  return typeof v === 'number' ? v : 0
+}
+
+/**
+ * A glass card: translucent fill, a bright hairline, a soft shadow. Where the
+ * system keeps a strip at the side of the screen, the card's background reaches
+ * under it and its content stays clear of it.
+ */
+export function Glass({ children, style, onPress, band, testID, label }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; band?: ReactNode; testID?: string; label?: string }) {
   const p = useTheme()
+  const strip = useStrip()
+  const bleed = useContext(BleedContext)
   const base: ViewStyle = {
     backgroundColor: p.glass, borderRadius: 18, borderWidth: 1, borderColor: p.glassLine,
     padding: 16, overflow: 'hidden',
     shadowColor: p.dark ? '#000' : '#141823', shadowOpacity: p.dark ? 0.35 : 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 5 },
   }
+  const flat = StyleSheet.flatten([base, style]) as ViewStyle
+  const left = bleed.left ? strip.left : 0
+  const right = bleed.right ? strip.right : 0
+  const reach: ViewStyle | null = left || right ? { marginLeft: -left, marginRight: -right, paddingLeft: pad(flat, 'Left') + left, paddingRight: pad(flat, 'Right') + right } : null
   const inner = <>{band}{children}</>
-  if (!onPress) return <View style={[base, style]}>{inner}</View>
+  if (!onPress) return <View testID={testID} style={[base, style, reach]}>{inner}</View>
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [base, style, pressed && { opacity: 0.8 }]}>
+    <Pressable onPress={onPress} testID={testID} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [base, style, reach, pressed && { opacity: 0.8 }]}>
       {inner}
     </Pressable>
   )

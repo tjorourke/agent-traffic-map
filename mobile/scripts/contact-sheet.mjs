@@ -11,7 +11,7 @@ const three = (f) => ['healthy', 'warning', 'incident'].map(f)
 
 const sheets = {
   ios: {
-    title: 'Agent Traffic · iPhone mockups',
+    title: 'kagent Traffic · iPhone mockups',
     note: 'App screens: iOS 26.2 simulator (iPhone 17 Pro, and iPad mini at 744pt for the unfolded size). Widgets and the banner: the real SwiftUI views rendered off-device with ImageRenderer.',
     rows: [
       ['Home Screen widgets, small and medium · light', 300, three((s) => `widgets-home-${s}-light`)],
@@ -25,7 +25,7 @@ const sheets = {
     ],
   },
   android: {
-    title: 'Agent Traffic · Android mockups',
+    title: 'kagent Traffic · Android mockups',
     note: 'Everything here is captured from the Android 16 emulator (Pixel 9), release build. The widgets are the real ones, pinned to the Home Screen.',
     rows: [
       ['Home Screen widgets, small and medium · light', 620, three((s) => `widgets-home-${s}-light`)],

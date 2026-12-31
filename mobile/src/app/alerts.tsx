@@ -5,7 +5,7 @@ import { webLink, type Alert } from '../shared/model'
 import { useStore } from '../state'
 import { AlertDetail } from '../ui/AlertDetail'
 import { AlertRow } from '../ui/AlertRow'
-import { Glass, Label, Rise, Screen, StateMark } from '../ui/kit'
+import { Columns, Glass, Label, Rise, Screen, StateMark } from '../ui/kit'
 import { tick } from '../ui/motion'
 import { font, useTheme, useWide } from '../ui/theme'
 
@@ -55,12 +55,7 @@ export default function Alerts() {
 
   return (
     <Screen title="Alerts" health={s.health} sub={open.length ? `${open.length} open in the last ${s.windowMinutes} min` : 'Nothing open'}>
-      {wide ? (
-        <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
-          <View style={{ flex: 1 }}>{list}</View>
-          <View style={{ flex: 1 }}>{current ? <AlertDetail key={current.id} alert={current} /> : null}</View>
-        </View>
-      ) : list}
+      {wide ? <Columns left={list} right={current ? <AlertDetail key={current.id} alert={current} /> : null} /> : list}
     </Screen>
   )
 }

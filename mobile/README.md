@@ -1,6 +1,23 @@
-# Agent Traffic, phone app and widgets
+# kagent Traffic Flow, phone app and widgets
 
-One React Native (Expo, TypeScript) codebase for iPhone and Android, plus Home Screen widgets on each. It reads `GET /api/status` from an Agent Traffic Map server and shows the overall state, the counts behind it, live traffic and the latest alerts. It raises a local notification when a background refresh finds a new incident or warning.
+One React Native (Expo, TypeScript) codebase for iPhone and Android, plus Home Screen widgets on each. The app is called **kagent Traffic Flow**, and **kagent Traffic** under its icon and in its header. It reads `GET /api/status` from an Agent Traffic Map server and shows the overall state, the counts behind it, live traffic, the latest alerts, every agent and the worker pool. It raises a local notification when a background refresh finds a new incident or warning.
+
+The bundle identifier, the `agenttraffic://` scheme, the App Group and the Expo slug keep the app's first name (Agent Traffic), so a copy that is already installed is updated in place and keeps its saved connection.
+
+## Screens
+
+The header on every screen has the icon, the name and a cog that opens Settings (press it again to go back). The tab bar has four tabs:
+
+| Tab | What it shows |
+| --- | --- |
+| **Status** | The overall state and its reason, the four counts, traffic in the last minute, a one-line worker pool summary (tap it for Workers) and the latest alerts. |
+| **Alerts** | Open alerts, then earlier ones. Tap a row to open it in place, swipe left for its actions. |
+| **Agents** | Every agent, grouped by namespace as in the web app's Agents panel: search by agent or namespace, filter by Running, Suspended, Idle, Denied or Bypass, and see each agent's state, request and denied counts and a sparkline when it has calls. Tap one for its detail, where it runs and its recent events. |
+| **Workers** | A dial of slots in use out of the total, with the number free; each pool and its workers; and every agent with its state and how long it has been in it. Current values only: no source keeps slot history. |
+
+Agents and Workers come from the same answer as the status, asked for with `?fleet=1` (see the server's [guide](../docs/guide.md#status)). A server from before that was added answers without them, and the two tabs say so.
+
+On a screen where the system keeps a strip at one side (a folded iPhone Duo's cover screen has one about 84pt wide down the right, for the clock and Wi-Fi), text and controls stay out of the strip, while the header, the bars and each card's background carry on under it.
 
 ## Connect it to a server
 
@@ -37,6 +54,8 @@ With no server entered, or with Settings > Data shown set to a sample state, the
 | 1:56 | Bypass fixed | amber |
 | 2:10 | Budget reset, everything closed | green |
 
+The story fills Agents and Workers too. The five agents run in one pool of five slots: two are running at the start, the pool is full from the card-data step until the bypass is fixed, and three are running at the end. Each agent's denied and bypass counts, and its recent events, follow the alerts that name it.
+
 A bar with a solid **DEMO** badge stays at the bottom of every screen while it is on, with Play/Pause, Restart, 1x/2x and Stop. Stop brings back what was shown before; nothing about the connection or the chosen sample state is changed. The server is not polled while the demo is on.
 
 Each step raises a local notification whose title starts "Demo ·", if notifications are allowed (Play asks). The notifications and the iOS widget's states are handed to the system for the whole rest of the story when Play is pressed, so they keep time with the app in the background: leave the app to watch a widget go amber, then red, then green. On Android the widgets are redrawn by the app at each step, so they follow only while the app's process is running. If the app is closed mid-story, the iOS widget goes back to real data ten minutes after the last step.
@@ -66,11 +85,13 @@ To build and install on a connected iPhone (Developer Mode on), which is what wa
 
 ```sh
 cd ios
-xcodebuild -workspace AgentTraffic.xcworkspace -scheme AgentTraffic -configuration Release \
+xcodebuild -workspace kagentTrafficFlow.xcworkspace -scheme kagentTrafficFlow -configuration Release \
   -destination 'id=<device udid>' -derivedDataPath build/dd \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
-xcrun devicectl device install app --device <device udid> build/dd/Build/Products/Release-iphoneos/AgentTraffic.app
+xcrun devicectl device install app --device <device udid> build/dd/Build/Products/Release-iphoneos/kagentTrafficFlow.app
 ```
+
+The workspace, the scheme and the `.app` take their name from the app's name in `app.config.ts`.
 
 Build against the phone itself, not `generic/platform=iOS`, or the profile will not include it. A personal team signs the App Group, so the widget needs nothing special. It cannot sign Push Notifications, so `app.config.ts` removes the `aps-environment` entitlement that expo-notifications adds; local notifications do not need it.
 
@@ -80,24 +101,25 @@ Build against the phone itself, not `generic/platform=iOS`, or the profile will 
 
 | Path | What it is |
 | --- | --- |
-| `src/shared/` | Status model, the client for `/api/status`, the rules for what to notify, palette, sample data and the finance demo's story (`demo.ts`). Plain TypeScript with no React Native imports, so the web UI can share it. |
+| `src/shared/` | Status model, the client for `/api/status`, the rules for what to notify, palette, sample data, the made-up agents and pools (`fleet.ts`) and the finance demo's story (`demo.ts`). Plain TypeScript with no React Native imports, so the web UI can share it. |
 | `src/sync.ts`, `src/background.ts`, `src/notify.ts`, `src/storage.ts` | One refresh (fetch, notify, hand to widgets), the periodic task, local notifications, and what is kept on the phone. |
 | `src/story.ts` | The finance demo's side effects: schedules its notifications and gives the widgets its timeline. |
-| `src/app/` | Screens (Expo Router): status, alerts, alert detail, settings, scan, connect. `+native-intent.tsx` turns a connect link into the Connect screen's route. `notify` and `pin` are helper routes for screenshots. |
-| `src/ui/` | Glass cards, the state ring, rolling numbers, the traffic strip, the backdrop, alert rows, the tab bar, the demo bar. |
+| `src/app/` | Screens (Expo Router): status, alerts, alert detail, agents, agent detail, workers, settings, scan, connect. `+native-intent.tsx` turns a connect link into the Connect screen's route. `notify` and `pin` are helper routes for screenshots. |
+| `src/ui/` | The header, glass cards, the state ring, rolling numbers, the traffic strip, the pool dial, sparklines, the backdrop, alert and agent rows, the tab bar, the demo bar. |
 | `src/widgets/android/` | Android widgets, small and medium, in TypeScript with `react-native-android-widget`. |
 | `targets/widget/` | iOS widgets in SwiftUI and WidgetKit, added as a native target by `@bacons/apple-targets`: small, medium, Lock Screen rectangular and circular. |
-| `test/` | Tests for the client, the connect link, the state mapping, the notification rules and the finance demo's timeline (`npm test`). |
-| `test-ui/` | Screen tests with React Native Testing Library (`npm run test:ui`): the Settings fields can be tapped and typed in, and keep their focus when the window changes width; the demo's Play button and controls. |
-| `e2e/` | Maestro flows that tap through Settings, open a connect link, and play the finance demo in a simulator. |
+| `test/` | Tests for the client, the connect link, the state mapping, the notification rules, the agents and pools, and the finance demo's timeline (`npm test`). |
+| `test-ui/` | Screen tests with React Native Testing Library (`npm run test:ui`): the Settings fields can be tapped and typed in, and keep their focus when the window changes width; the demo's Play button and controls; the header, the tabs, Agents and Workers, and the side strip (`fleet.test.tsx`). |
+| `e2e/` | Maestro flows that go through every tab and the cog (`tabs.yaml`), tap through Settings, open a connect link, and play the finance demo in a simulator. |
 | `scripts/` | Icon, screenshot and render scripts. |
+| `assets/icon/source.svg` | The one drawing every icon is made from. |
 
 `ios/` and `android/` are generated by `npx expo prebuild` and are not committed.
 
 ## Motion
 
 - The state ring breathes slowly when healthy. A warning pulses amber five times and an incident pulses red, harder, nine times, whenever the state changes, a new alert arrives or you pull to refresh; then it rests. The colour morphs between states.
-- Numbers roll to their new value. Cards rise in one after another. Alert rows open in place and swipe left for actions. The tab bar's pill slides to the open tab.
+- Numbers roll to their new value. Cards rise in one after another (an animated style, not a layout animation, so a card is always part of the scrolling page). The pool dial lights up tick by tick. Alert rows open in place and swipe left for actions. The tab bar's pill slides to the open tab.
 - The traffic strip shows the last minute: more calls, more dots, and a red flare at the gateway when calls were refused. With no calls in the last minute nothing moves.
 - Haptics mark a change of state, a finished refresh and a tab change.
 - With Reduce Motion on, movement becomes a short fade, and nothing pulses or flows. The finance demo still plays: its states, numbers and alerts change in place, and its progress line is drawn, not animated.
@@ -109,7 +131,7 @@ Only two things animate without end: the healthy glow, and the traffic strip whi
 ```sh
 npm install
 npm test             # client, connect link, state mapping and notification rules
-npm run test:ui      # the Settings screen, with React Native Testing Library
+npm run test:ui      # the screens, with React Native Testing Library
 npm run typecheck
 
 # A server with invented data and no cluster (from the repo root):
@@ -136,7 +158,7 @@ To run the background refresh now on Android instead of waiting: `adb shell dump
 ## Scripts
 
 ```sh
-swift scripts/make-icon.swift                      # redraw the app icon set
+node scripts/make-icon.mjs                         # redraw the whole icon set from assets/icon/source.svg (needs Chrome)
 scripts/shots-android.sh <out dir>                 # app, widgets and notification in the emulator (sample data)
 scripts/shots-ios.sh <out dir> <udid> <size tag>   # app in the simulator, through Expo Go (sample data)
 scripts/render-ios-widgets.sh <out dir>            # iOS widgets for every sample state, rendered off-device

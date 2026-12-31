@@ -6,7 +6,7 @@ appId: ${APP_ID}
 - launchApp:
     clearState: true
 - tapOn:
-    id: "tab-settings"
+    id: "open-settings"
 - assertVisible:
     id: "server-url"
 - tapOn:

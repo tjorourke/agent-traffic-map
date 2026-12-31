@@ -9,7 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 import { baseUrl } from '../shared/client'
-import type { Snapshot } from '../shared/model'
+import { forWidget, type Snapshot } from '../shared/model'
 import type { Settings } from '../storage'
 
 export const WIDGET_SNAPSHOT_KEY = 'widget-snapshot'
@@ -21,7 +21,8 @@ async function group() {
   return { store: new ExtensionStorage(IOS_APP_GROUP), reload: () => ExtensionStorage.reloadWidget() }
 }
 
-export async function publishToWidgets(snapshot: Snapshot) {
+export async function publishToWidgets(full: Snapshot) {
+  const snapshot = forWidget(full)
   try {
     if (Platform.OS === 'android') {
       await AsyncStorage.setItem(WIDGET_SNAPSHOT_KEY, JSON.stringify(snapshot))
@@ -62,7 +63,8 @@ export interface DemoTimeline {
  * app in the background and the real snapshot is left alone. Android's widgets
  * are drawn by the app, so they are redrawn with the current step.
  */
-export async function publishDemoToWidgets(t: DemoTimeline) {
+export async function publishDemoToWidgets(plan: DemoTimeline) {
+  const t: DemoTimeline = { ...plan, entries: plan.entries.map((e) => ({ ...e, snapshot: forWidget(e.snapshot) })) }
   try {
     if (Platform.OS === 'android') {
       const { refreshAndroidWidgets } = await import('./android/refresh')
