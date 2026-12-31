@@ -793,3 +793,12 @@ a.authchip{padding-left:11px;font-weight:600}
 .topoinstance-agents{margin-top:3px;color:var(--muted)}
 .narrow .topoinstances{margin:8px 12px 0;gap:6px}
 .narrow .topoinstance{flex:1 1 140px;padding:6px 8px;font-size:11px}
+
+.xpinstance{pointer-events:none}
+.xpinstance .xpchip,.xpinstance .xpfoldhit{pointer-events:auto;cursor:pointer;stroke:none;fill:transparent}
+.xpinstance[role=button]{cursor:pointer}
+#topo.xpfocus .xpfloor{cursor:zoom-out}
+#topo.xpfull .xpfloor{cursor:pointer}
+.topo.exploded .toposcroll.xpzoomed:not(.zoomed),.topo.exploded .toposcroll.xpzoomed{overflow:auto!important;max-height:78vh!important}
+#xpbar [data-xpback][hidden]{display:none}
+#topo.xpfocus{touch-action:pan-x pan-y}

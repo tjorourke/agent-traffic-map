@@ -2,9 +2,9 @@
    Nothing is drawn twice. Every box, line, label and cross of the flat Topology has a second place on
    a floor (agents on top, agentgateway in the middle, destinations below), and the toggle moves each
    one between its two places. Drag the background to rotate and tilt, drag a floor to raise or lower it. */
-const XP = { on: Q.get('view') === 'exploded', t: 0, yaw: -10, tilt: 56, lift: [230, 0, -230], raf: 0, items: null, dragged: false };
-const XP_HOME = { yaw: -10, tilt: 56, lift: [230, 0, -230] };
-const XP_W = 1020, XP_CX = 597, XP_CY = 302, XP_LAYOUT_COS = Math.cos(56 * Math.PI / 180);
+const XP = { on: Q.get('view') === 'exploded', t: 0, yaw: -4, tilt: 30, lift: [230, 0, -230], raf: 0, items: null, dragged: false, focus: null, folds: new Map(), foldAgents: null };
+const XP_HOME = { yaw: -4, tilt: 30, lift: [230, 0, -230] };
+const XP_W = 1020, XP_CX = 597, XP_CY = 302, XP_LAYOUT_COS = Math.cos(30 * Math.PI / 180);
 const XP_FLOORS = ['Agents', 'agentgateway', 'Destinations'];
 const topoToggle = () => `<div class="seg mini topoview" role="group" aria-label="Topology view">${[['flow', 'Flow', 'The flat map: agents, agentgateway, destinations'], ['exploded', 'Exploded', 'The same map as three floors. Esc comes back']].map(([k, n, tip]) => `<button type="button" data-topoview="${k}" class="${(k === 'exploded') === XP.on ? 'on' : ''}" aria-pressed="${(k === 'exploded') === XP.on}" title="${tip}">${k === 'exploded' ? ic('layers') : ic('link')}${n}</button>`).join('')}</div>`;
 
@@ -56,6 +56,28 @@ function xpInclude(B, u, v, w = 0, h = 0, home = false) {
   B.v0 = Math.min(B.v0, v - ev); B.v1 = Math.max(B.v1, v + ev);
 }
 const xpLift = (S, i) => XP.lift[i] + (S?.extra?.[i] || 0);
+
+/* Clusters on the Agents floor fold into a count chip. With many agents they start folded. */
+const XP_FOLD_FROM = 12;
+const xpGroupKey = g => g.outside ? 'outside' : (g.el.dataset.instance || g.label);
+function xpFolded(S, g) {
+  if (!g || !S.groups.includes(g)) return false;
+  if (XP.foldAgents !== S.agents.length) { XP.folds.clear(); XP.foldAgents = S.agents.length; }
+  const k = xpGroupKey(g);
+  return XP.folds.has(k) ? XP.folds.get(k) : S.agents.length >= XP_FOLD_FROM;
+}
+const xpHidden = o => XP.t > 0 && !!o.group && xpFolded(o.S, o.group);
+function xpToggleFold(key) {
+  const S = XP.items; if (!S) return;
+  const g = S.groups.find(x => xpGroupKey(x) === key); if (!g) return;
+  XP.folds.set(key, !xpFolded(S, g));
+  xpLayout(S);
+  xpApply(1);
+}
+function xpFocus(i) {
+  XP.focus = i == null || XP.focus === i ? null : i;
+  if (XP.t) xpApply(XP.t);
+}
 
 /* Read the flat drawing once: what each element is and where it sits. */
 function xpScan() {
@@ -260,6 +282,57 @@ function xpGroupedAgents(S) {
   return true;
 }
 
+/* Folded clusters become chips. The groups are packed again, keeping each open cluster's own layout. */
+function xpFoldLayout(S) {
+  if (!S.groups.length) return;
+  let any = false;
+  for (const g of S.groups) {
+    g.folded = xpFolded(S, g);
+    if (!g.folded) continue;
+    any = true;
+    const n = g.nodes.length;
+    const count = g.outside ? String(n) : n + (n === 1 ? ' agent' : ' agents');
+    g.chipLabel = g.label + ' \u00b7 ' + count;
+    const clashW = g.clash ? xpMeasure(g.clash, 11.5, 600) + 14 : 0;
+    g.chipW = xpMeasure(g.chipLabel, 13, 600) + clashW + 30;
+    g.chipH = 38;
+  }
+  if (!any) return;
+  const items = S.groups.map(g => g.folded
+    ? { g, w: g.chipW, h: g.chipH }
+    : { g, w: g.u1 - g.u0, h: g.v1 - g.v0 });
+  const avail = XP_W - 44, rows = [];
+  let row = [], rw = 0;
+  for (const it of items) {
+    const add = (row.length ? 16 : 0) + it.w;
+    if (row.length && rw + add > avail) { rows.push({ row, w: rw }); row = []; rw = 0; }
+    rw += (row.length ? 16 : 0) + it.w;
+    row.push(it);
+  }
+  if (row.length) rows.push({ row, w: rw });
+  const rowH = r => Math.max(...r.row.map(i => i.h));
+  const totalH = rows.reduce((n, r) => n + rowH(r), 0) + (rows.length - 1) * 16;
+  let v = -totalH / 2;
+  for (const r of rows) {
+    const rh = rowH(r);
+    let u = -r.w / 2;
+    for (const it of r.row) {
+      const g = it.g, top = v + (rh - it.h) / 2;
+      if (g.folded) {
+        g.u0 = u; g.u1 = u + it.w; g.v0 = top; g.v1 = top + it.h;
+        g.chipU = (g.u0 + g.u1) / 2; g.chipV = (g.v0 + g.v1) / 2;
+      } else {
+        const du = u - g.u0, dv = top - g.v0;
+        g.u0 += du; g.u1 += du; g.v0 += dv; g.v1 += dv;
+        g.headerU += du; g.headerV += dv;
+        for (const o of g.nodes) { o.u += du; o.v += dv; }
+      }
+      u += it.w + 16;
+    }
+    v += rh + 16;
+  }
+}
+
 /* Where everything stands on its floor. Cards keep upright and are set out in rows. */
 function xpLayout(S) {
   const rows = (list, floor) => {
@@ -278,6 +351,7 @@ function xpLayout(S) {
     });
   };
   if (!xpGroupedAgents(S)) { S.groups = []; rows(S.agents, 0); }
+  xpFoldLayout(S);
   rows(S.dests, 2);
   const n = Math.max(1, S.gws.length), gap = 26, W = Math.min(680, (XP_W - 200 - gap * (n - 1)) / n);
   S.gws.forEach((b, i) => {
@@ -360,7 +434,7 @@ const xpKind = y => y < 34 ? 'egress' : 'bypass';
 function xpLine(S, q, el) {
   const P = q.pts, cmds = q.cmds.join(''), s = P[0], out = [];
   const down = (a, b) => { const c = Math.max(18, Math.abs(b[1] - a[1]) * .5); return [[a[0], a[1] + c], [b[0], b[1] - c], b]; };
-  const fromAgent = () => { const o = (el?.dataset.a && S.agents.find(a => a.g.dataset.open === 'agent:' + el.dataset.a)) || xpHit(S.agents, s[1], 6); if (!o) return s; const [x, y] = xpNodeAt(o); return [x + Math.max(-o.w * o.k * .4, Math.min(o.w * o.k * .4, (s[1] - o.cy) * 2.2)), y + o.h * o.k / 2]; };
+  const fromAgent = () => { const o = (el?.dataset.a && S.agents.find(a => a.g.dataset.open === 'agent:' + el.dataset.a)) || xpHit(S.agents, s[1], 6); if (!o) return s; if (o.group?.folded) { const [cx, cy] = xpProject(o.group.chipU, o.group.chipV, xpLift(S, 0)); return [cx, cy + o.group.chipH / 2]; } const [x, y] = xpNodeAt(o); return [x + Math.max(-o.w * o.k * .4, Math.min(o.w * o.k * .4, (s[1] - o.cy) * 2.2)), y + o.h * o.k / 2]; };
   const toDest = e => { const o = xpHit(S.dests, e[1], 22); if (!o) return e; const [x, y] = xpNodeAt(o); return [x + Math.max(-o.w * o.k * .35, Math.min(o.w * o.k * .35, (e[1] - o.cy) * 1.2)), y - o.h * o.k / 2]; };
   const over = P.some((p, i) => i && p[1] <= 50 && p[0] > 300 && p[0] < 900);
   if (over && (cmds === 'MCLC' || cmds === 'MCL')) {
@@ -391,6 +465,7 @@ function xpMarkAt(S, at) {
 
 function xpGroupBounds(g) {
   const B = { u0: g.u0, u1: g.u1, v0: g.v0, v1: g.v1 };
+  if (g.folded) return B;
   for (const o of g.nodes) xpInclude(B, o.u, o.v, o.w * o.k + 8, o.h * o.k + 8);
   xpInclude(B, g.headerU, g.headerV, g.header.w + 12, g.header.h + 6);
   return B;
@@ -403,7 +478,7 @@ function xpGeometry(S) {
     const a = XP.yaw * Math.PI / 180, c = Math.cos(XP.tilt * Math.PI / 180);
     xpInclude(B, x * Math.cos(a) + y / c * Math.sin(a), -x * Math.sin(a) + y / c * Math.cos(a));
   };
-  for (const o of [...S.agents, ...S.dests]) xpInclude(bounds[o.floor], o.u, o.v, o.w * o.k, o.h * o.k);
+  for (const o of [...S.agents, ...S.dests]) if (!xpHidden(o)) xpInclude(bounds[o.floor], o.u, o.v, o.w * o.k, o.h * o.k);
   for (const g of S.groups) {
     const b = xpGroupBounds(g);
     xpInclude(bounds[0], b.u0, b.v0); xpInclude(bounds[0], b.u1, b.v1);
@@ -483,6 +558,28 @@ function xpGroupRender(S, e, t) {
     }
     const h = xpLift(S, 0), b = xpGroupBounds(g);
     const flat = xpRect(g.el);
+    const key = esc(xpGroupKey(g));
+    g.overlay.setAttribute('data-xpfold', xpGroupKey(g));
+    g.overlay.setAttribute('role', 'button');
+    g.overlay.setAttribute('tabindex', '0');
+    g.overlay.setAttribute('aria-expanded', String(!g.folded));
+    g.overlay.setAttribute('aria-label', (g.folded ? 'Show the agents in ' : 'Fold ') + g.label);
+    if (g.folded) {
+      const to = [[b.u0, b.v0], [b.u1, b.v0], [b.u1, b.v1], [b.u0, b.v1]].map(([u, v]) => xpProject(u, v, h));
+      const from = [[flat.x, flat.y], [flat.x + flat.w, flat.y], [flat.x + flat.w, flat.y + flat.h], [flat.x, flat.y + flat.h]];
+      const pts = to.map((p, j) => xpLerp(from[j], p, e));
+      const [cx, cy] = xpProject(g.chipU, g.chipV, h);
+      const lw = xpMeasure(g.chipLabel, 13, 600), cw = g.clash ? xpMeasure(g.clash, 11.5, 600) : 0;
+      const total = lw + (cw ? cw + 14 : 0), left = cx - total / 2;
+      const tint = i % 2 ? 'var(--blue)' : 'var(--accent)';
+      const fill = g.outside ? 'var(--glass2)' : 'color-mix(in srgb,' + tint + ' 14%,var(--solid))';
+      const stroke = g.outside ? 'var(--muted)' : 'color-mix(in srgb,' + tint + ' 65%,transparent)';
+      g.overlay.setAttribute('style', 'opacity:' + Math.min(1, e * 1.5).toFixed(2));
+      g.overlay.innerHTML = '<polygon class="xpchip" points="' + pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ') + '" style="fill:' + fill + ';stroke:' + stroke + ';stroke-width:1.4;stroke-linejoin:round' + (g.outside ? ';stroke-dasharray:5 4' : '') + '"/>' +
+        '<text x="' + left.toFixed(1) + '" y="' + (cy + 4.5).toFixed(1) + '" font-size="13" font-weight="600" style="fill:var(--ink)">' + esc(g.chipLabel) + '</text>' +
+        (g.clash ? '<text class="xpclash" x="' + (left + lw + 14).toFixed(1) + '" y="' + (cy + 4.5).toFixed(1) + '" font-size="11.5" font-weight="600" style="fill:var(--amber)">' + esc(g.clash) + '</text>' : '');
+      return;
+    }
     const from = [[flat.x, flat.y], [flat.x + flat.w, flat.y], [flat.x + flat.w, flat.y + flat.h], [flat.x, flat.y + flat.h]];
     const to = [[b.u0, b.v0], [b.u1, b.v0], [b.u1, b.v1], [b.u0, b.v1]].map(([u, v]) => xpProject(u, v, h));
     const pts = to.map((p, j) => xpLerp(from[j], p, e));
@@ -502,8 +599,41 @@ function xpGroupRender(S, e, t) {
     const fill = g.outside ? 'var(--glass2)' : 'color-mix(in srgb,' + tint + ' 11%,var(--solid))';
     const stroke = g.outside ? 'var(--muted)' : 'color-mix(in srgb,' + tint + ' 65%,transparent)';
     g.overlay.setAttribute('style', 'opacity:' + Math.min(1, e * 1.5).toFixed(2));
-    g.overlay.innerHTML = '<polygon points="' + pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ') + '" style="fill:' + fill + ';stroke:' + stroke + ';stroke-width:1.4;stroke-linejoin:round' + (g.outside ? ';stroke-dasharray:5 4' : '') + '"/>' + text;
+    g.overlay.innerHTML = '<polygon points="' + pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ') + '" style="fill:' + fill + ';stroke:' + stroke + ';stroke-width:1.4;stroke-linejoin:round' + (g.outside ? ';stroke-dasharray:5 4' : '') + '"/>' +
+      '<rect class="xpfoldhit" x="' + (left - 8).toFixed(1) + '" y="' + (hy - g.header.h / 2 - 6).toFixed(1) + '" width="' + (g.header.w + 16).toFixed(1) + '" height="' + (g.header.h + 12).toFixed(1) + '" fill="transparent"/>' + text;
   });
+}
+
+const xpAgentOf = (S, id) => S.agents.find(a => a.g.dataset.open === 'agent:' + id);
+function xpLineAgent(S, l) {
+  const P = l.flat.pts;
+  if (l.el.dataset.a) { const o = xpAgentOf(S, l.el.dataset.a); if (o) return o; }
+  return P[0][0] < 300 ? xpHit(S.agents, P[0][1], 6) : null;
+}
+/* Hide what belongs to the floors that are not zoomed, and the cards of folded clusters. */
+function xpFocusHide(S, t) {
+  const f = t && XP.focus != null ? XP.focus : null;
+  const set = (el, hide) => { if (el) el.style.display = hide ? 'none' : ''; };
+  for (const o of S.agents) set(o.g, (t && o.group?.folded) || (f != null && f !== 0));
+  for (const o of S.dests) set(o.g, f != null && f !== 2);
+  for (const b of S.gws) set(b.g, f != null && f !== 1);
+  for (const g of S.groups) if (g.overlay) set(g.overlay, f != null && f !== 0);
+  for (const fl of S.floors?.querySelectorAll('.xpfloor') || []) set(fl, f != null && +fl.dataset.floor !== f);
+  for (const l of S.lines) {
+    if (l.el.classList.contains('wide')) continue;
+    const a = xpLineAgent(S, l);
+    set(l.el, f != null);
+  }
+  for (const m of S.marks) set(m.el, f != null);
+  for (const p of S.pills) {
+    const a = p.open ? xpAgentOf(S, p.el.dataset.agentOpen) : null;
+    set(p.el, f != null || !!(t && a?.group?.folded));
+  }
+  for (const c of S.creds) {
+    const a = c.el.dataset.a ? xpAgentOf(S, c.el.dataset.a) : (c.at[0] < 300 ? xpHit(S.agents, c.at[1], 6) : null);
+    set(c.el, f != null || !!(t && a?.group?.folded));
+  }
+  for (const tip of S.tips) set(tip.el, f != null && f !== 1);
 }
 
 /* Size the drawing to the exploded contents, retaining the width used by the zoom controls. */
@@ -531,7 +661,7 @@ function xpViewport(S, e, t) {
     point(c[0] + f.label[0], c[1] + f.label[1] - 12);
     point(c[0] + f.label[0] + labelW, c[1] + f.label[1] + 4);
   });
-  for (const o of [...S.agents, ...S.dests]) box(...xpNodeAt(o), o.w * o.k, o.h * o.k);
+  for (const o of [...S.agents, ...S.dests]) if (!xpHidden(o)) box(...xpNodeAt(o), o.w * o.k, o.h * o.k);
   for (const b of S.gws) { const B = xpBox(b); box(B.cx, B.cy, b.W, b.H); }
   for (const [p, q] of S.pillPositions) box(q[0], q[1], p.w, 19);
   for (const p of S.pills.filter(p => p.open && p.el.isConnected)) box(...xpPillAt(S, p), p.w, 24);
@@ -545,15 +675,49 @@ function xpViewport(S, e, t) {
   const left = Math.min(0, minX - 12), right = Math.max(1194, maxX + 12);
   const top = minY - 14, bottom = maxY + 14;
   const target = [left, top, right - left, bottom - top];
-  const v = original.map((n, i) => n + (target[i] - n) * e);
+  let v = original.map((n, i) => n + (target[i] - n) * e);
+  const focus = t >= 1 && XP.focus != null ? S.geometry[XP.focus] : null;
+  if (focus) {
+    const c = xpProject(0, 0, xpLift(S, XP.focus));
+    const xs = focus.pts.map(p => c[0] + p[0]), ys = focus.pts.map(p => c[1] + p[1]);
+    const labelW = xpMeasure(XP_FLOORS[XP.focus].toUpperCase(), 10.5, 700) + 12;
+    const x0 = Math.min(...xs, c[0] + focus.label[0]) - 12, x1 = Math.max(...xs, c[0] + focus.label[0] + labelW) + 12;
+    const y0 = Math.min(...ys) - 12, y1 = Math.max(...ys, c[1] + focus.bottom) + 12;
+    v = [x0, y0, x1 - x0, y1 - y0];
+  }
   svg.setAttribute('viewBox', v.map(n => n.toFixed(1)).join(' '));
+  svg.classList.toggle('xpfocus', !!focus);
   const narrow = typeof root !== 'undefined' && root.classList.contains('narrow');
+  const sc = svg.closest('.toposcroll');
   if (narrow) {
-    const sc = svg.closest('.toposcroll');
-    const z = (typeof TZ !== 'undefined' && TZ.z) ? TZ.z : (sc && typeof tzFit === 'function' ? tzFit(sc) : (parseFloat(svg.style.width) || 1194) / 1194);
+    let z = (typeof TZ !== 'undefined' && TZ.z) ? TZ.z : (sc && typeof tzFit === 'function' ? tzFit(sc) : (parseFloat(svg.style.width) || 1194) / 1194);
+    if (focus && sc) {
+      // The zoomed floor fills the panel: as wide as the panel, or taller if that keeps its cards readable.
+      const fit = typeof tzFit === 'function' ? tzFit(sc) : z;
+      // Fit the floor to the panel width, then enlarge it until its cards or chips are readable.
+      // A floor that becomes wider than the panel can be scrolled sideways.
+      const cards = XP.focus === 0 ? S.agents.filter(o => !o.group?.folded) : XP.focus === 2 ? S.dests : [];
+      const unit = cards.length ? Math.min(...cards.map(o => o.h * o.k)) : 38;
+      const scale = fit * 1194 / v[2];
+      const want = Math.min(Math.max(scale, 30 / unit), scale * 2.6);
+      z = want * v[2] / 1194;
+    }
     svg.style.width = Math.round(1194 * z) + 'px';
     svg.style.height = Math.round(v[3] * 1194 / v[2] * z) + 'px';
+    sc?.classList.toggle('xpzoomed', !!focus);
+  } else if (focus && sc) {
+    // On a wide screen the floor is drawn as large as the panel allows, keeping its proportions.
+    const panelW = sc.clientWidth || 1000, panelH = Math.max(360, innerHeight - 190);
+    const k = Math.min(panelW / v[2], panelH / v[3]) * 0.98;
+    svg.style.width = Math.round(v[2] * k) + 'px';
+    svg.style.height = Math.round(v[3] * k) + 'px';
+    svg.style.margin = '0 auto';
+    svg.setAttribute('width', v[2].toFixed(1));
+    svg.setAttribute('height', v[3].toFixed(1));
+    sc.classList.toggle('xpzoomed', true);
   } else {
+    svg.style.margin = '';
+    sc?.classList.remove('xpzoomed');
     svg.style.width = '100%';
     svg.style.height = 'auto';
     svg.setAttribute('width', v[2].toFixed(1));
@@ -572,6 +736,7 @@ function xpApply(t) {
     xpGeometry(S);
   }
   for (const o of [...S.agents, ...S.dests]) {
+    o.g.style.display = xpHidden(o) ? 'none' : '';
     const [x, y] = xpLerp([o.cx, o.cy], xpNodeAt(o), e), k = 1 + (o.k - 1) * e;
     if (!t) o.g.removeAttribute('transform'); else o.g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + k.toFixed(3) + ') translate(' + (-o.cx) + ',' + (-o.cy) + ')');
   }
@@ -679,7 +844,9 @@ function xpApply(t) {
   if (S.note) S.note.style.opacity = String(1 - e);
   xpFloors(S, e, t);
   xpGroupRender(S, e, t);
+  xpFocusHide(S, t);
   xpViewport(S, e, t);
+  xpPaintBar();
   if (!t) S.extra = [0, 0, 0];
   if (typeof lodSample === 'function' && lodOn()) lodSample();
   // With motion off nothing else moves the travelling dots on to the lines' new shapes.
@@ -702,6 +869,18 @@ function xpFloors(S, e, t) {
   }).join('');
 }
 
+function xpPaintBar() {
+  const bar = document.getElementById('xpbar'); if (!bar) return;
+  let b = bar.querySelector('[data-xpback]');
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button'; b.className = 'pill'; b.setAttribute('data-xpback', '');
+    b.textContent = 'All layers';
+    b.title = 'Show all three layers';
+    bar.prepend(b);
+  }
+  b.hidden = !(XP.on && XP.focus != null);
+}
 function xpPaintToggle() {
   document.querySelectorAll('[data-topoview]').forEach(b => { const on = (b.dataset.topoview === 'exploded') === XP.on; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   const bar = document.getElementById('xpbar'); if (bar) bar.hidden = !XP.on;
@@ -721,7 +900,7 @@ function setExploded(on, instant) {
   on = !!on;
   if (!XP.items || !XP.items.svg.isConnected) XP.items = xpScan();
   if (on === XP.on && XP.t === (on ? 1 : 0)) return;
-  XP.on = on; xpPaintToggle();
+  XP.on = on; if (!on) XP.focus = null; xpPaintToggle();
   if (on) document.querySelector('.toposcroll')?.scrollTo(0, 0);
   if (typeof writeEmbedURL === 'function') writeEmbedURL();
   cancelAnimationFrame(XP.raf);
@@ -731,7 +910,7 @@ function setExploded(on, instant) {
   const step = now => { const u = Math.min(1, (now - t0) / ms); XP.t = from + (to - from) * u; xpApply(XP.t); if (u < 1) XP.raf = requestAnimationFrame(step); };
   XP.raf = requestAnimationFrame(step);
 }
-function xpReset() { XP.yaw = XP_HOME.yaw; XP.tilt = XP_HOME.tilt; XP.lift = [...XP_HOME.lift]; if (XP.t) xpApply(XP.t); }
+function xpReset() { XP.yaw = XP_HOME.yaw; XP.tilt = XP_HOME.tilt; XP.lift = [...XP_HOME.lift]; XP.focus = null; if (XP.t) xpApply(XP.t); }
 
 /* Dragging: the background turns and tilts the view, a floor goes up or down. */
 (function () {
@@ -742,7 +921,8 @@ function xpReset() { XP.yaw = XP_HOME.yaw; XP.tilt = XP_HOME.tilt; XP.lift = [..
     const svg = e.target.closest?.('#topo'); if (!svg) return;
     const floor = e.target.closest('.xpfloor'), bg = e.target.classList?.contains('xpbg') || e.target === svg;
     if (!floor && !bg) return;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, floor: floor ? +floor.dataset.floor : -1, yaw: XP.yaw, tilt: XP.tilt, lift: [...XP.lift], k: scale(svg), moved: false, svg };
+    const fi = floor ? +floor.dataset.floor : (bg && XP.focus != null ? XP.focus : -1);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, floor: fi, yaw: XP.yaw, tilt: XP.tilt, lift: [...XP.lift], k: scale(svg), moved: false, svg };
     svg.setPointerCapture?.(e.pointerId);
     svg.classList.add('xpdrag');
     e.preventDefault();
@@ -752,7 +932,7 @@ function xpReset() { XP.yaw = XP_HOME.yaw; XP.tilt = XP_HOME.tilt; XP.lift = [..
     const dx = (e.clientX - drag.x) * drag.k[0], dy = (e.clientY - drag.y) * drag.k[1];
     if (!drag.moved && Math.hypot(dx, dy) < 3) return;
     drag.moved = true;
-    if (drag.floor < 0) { XP.yaw = Math.max(-38, Math.min(38, drag.yaw + dx * .12)); XP.tilt = Math.max(30, Math.min(68, drag.tilt - dy * .14)); }
+    if (drag.floor < 0) { XP.yaw = Math.max(-38, Math.min(38, drag.yaw + dx * .12)); XP.tilt = Math.max(16, Math.min(60, drag.tilt - dy * .14)); }
     else {
       // A floor keeps its place in the stack: it stops a little short of its neighbours.
       const i = drag.floor, h = drag.lift[i] - dy / Math.sin(XP.tilt * Math.PI / 180), gap = 120;
@@ -763,15 +943,32 @@ function xpReset() { XP.yaw = XP_HOME.yaw; XP.tilt = XP_HOME.tilt; XP.lift = [..
   const end = e => {
     if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.id)) return;
     drag.svg.classList.remove('xpdrag');
+    const tap = !drag.moved && drag.floor >= 0 && e.type === 'pointerup';
+    const floor = drag.floor;
     XP.dragged = drag.moved; drag = null;
     setTimeout(() => { XP.dragged = false; }, 0);
+    // A tap on a floor zooms into it, and a tap on the zoomed floor shows all three again.
+    if (tap && XP.on && XP.t >= 1) { XP.floorTap = true; xpFocus(floor); setTimeout(() => { XP.floorTap = false; }, 400); }
   };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   // A drag is not a click on empty space, so it must not clear the selection.
-  document.addEventListener('click', e => { if (XP.dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+  // The click that follows a tap on a floor only zooms; it must not also open what lies under the finger.
+  document.addEventListener('click', e => { if (XP.dragged || XP.floorTap) { XP.floorTap = false; e.stopPropagation(); e.preventDefault(); } }, true);
   document.addEventListener('click', e => {
     const b = e.target.closest?.('[data-topoview]'); if (b) { e.stopPropagation(); return setExploded(b.dataset.topoview === 'exploded'); }
     if (e.target.closest?.('[data-xpreset]')) { e.stopPropagation(); xpReset(); }
+    if (e.target.closest?.('[data-xpback]')) { e.stopPropagation(); XP.focus = null; if (XP.t) xpApply(XP.t); return; }
+    const fold = e.target.closest?.('[data-xpfold]');
+    if (fold && XP.on && XP.t >= 1 && (fold.querySelector('.xpchip') || e.target.closest('.xpfoldhit') || e.target.tagName === 'text' || e.target.tagName === 'tspan')) {
+      e.stopPropagation(); e.preventDefault();
+      xpToggleFold(fold.closest('[data-xpfold]').getAttribute('data-xpfold'));
+    }
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (!XP.on || XP.t < 1 || (e.key !== 'Enter' && e.key !== ' ')) return;
+    const fold = e.target.closest?.('[data-xpfold]'); if (!fold) return;
+    e.preventDefault(); e.stopPropagation();
+    xpToggleFold(fold.getAttribute('data-xpfold'));
   }, true);
   document.addEventListener('keydown', e => {
     if (!XP.on || e.key !== 'Escape' || e.defaultPrevented) return;
