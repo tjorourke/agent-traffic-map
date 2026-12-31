@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b082fb"/><stop offset=".45" stop-color="#7b33ea"/><stop offset="1" stop-color="#20b7f3"/></linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="white"/><circle cx="352" cy="592" r="30" fill="black"/></mask></defs><rect width="1024" height="1024" fill="url(#bg)"/><rect width="1024" height="1024" fill="url(#sheen)"/>
+<g mask="url(#cut)" fill="none" stroke="#fff" stroke-linecap="round">
+<path d="M352,226 V798" stroke-width="104"/>
+<path d="M352,592 C500,592 610,520 676,404" stroke-width="64"/>
+<path d="M352,592 C500,592 612,672 684,790" stroke-width="64"/>
+</g>
+<circle cx="690" cy="382" r="66" fill="#4fe0a6" stroke="#fff" stroke-width="18"/>
+<circle cx="698" cy="806" r="66" fill="#ffb53d" stroke="#fff" stroke-width="18"/></svg>

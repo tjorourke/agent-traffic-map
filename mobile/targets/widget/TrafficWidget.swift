@@ -42,7 +42,7 @@ struct TrafficProvider: TimelineProvider {
 
 /// The refresh button on the detail widget. WidgetKit reloads the timeline when it returns.
 struct RefreshTrafficIntent: AppIntent {
-    static var title: LocalizedStringResource = "Refresh Agent Traffic"
+    static var title: LocalizedStringResource = "Refresh kagent Traffic"
     static var description = IntentDescription("Asks the server for the current status.")
 
     func perform() async throws -> some IntentResult {
@@ -89,7 +89,7 @@ struct TrafficWidget: Widget {
         StaticConfiguration(kind: "TrafficWidget", provider: TrafficProvider()) { entry in
             TrafficWidgetView(entry: entry).widgetURL(URL(string: "agenttraffic://"))
         }
-        .configurationDisplayName("Agent Traffic")
+        .configurationDisplayName("kagent Traffic")
         .description("Overall state, what was denied or bypassed, and the last alert.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
     }

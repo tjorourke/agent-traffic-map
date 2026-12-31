@@ -2,7 +2,7 @@
 module.exports = (config) => ({
   type: 'widget',
   name: 'TrafficWidget',
-  displayName: 'Agent Traffic',
+  displayName: 'kagent Traffic',
   deploymentTarget: '17.0',
   frameworks: ['SwiftUI', 'WidgetKit'],
   colors: {
