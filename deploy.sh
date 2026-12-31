@@ -17,6 +17,15 @@ fi
 if [[ -z $("${k[@]}" -n agent-flow-ui get configmap external-gateways --ignore-not-found -o name) ]]; then
   "${k[@]}" create -f k8s/external-gateways.yaml
 fi
+# The bearer token for GET /api/status: made once and kept across deploys. It goes
+# to kubectl on stdin, so it is never printed and never in a command line.
+if [[ -z $("${k[@]}" -n agent-flow-ui get secret agent-flow-ui-status-token --ignore-not-found -o name) ]]; then
+  python3 -c 'import json, secrets
+print(json.dumps({"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
+                  "metadata": {"name": "agent-flow-ui-status-token", "namespace": "agent-flow-ui"},
+                  "stringData": {"token": secrets.token_hex(32)}}))' | "${k[@]}" create -f - >/dev/null
+  echo "Created Secret agent-flow-ui/agent-flow-ui-status-token (see README: Status for a phone)."
+fi
 # Optional write grants are deliberately explicit.
 WRITE_NAMESPACES=${WRITE_NAMESPACES:-}
 for ns in ${WRITE_NAMESPACES//,/ }; do

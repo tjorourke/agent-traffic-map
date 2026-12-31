@@ -63,7 +63,14 @@ KUBE_CONTEXT=my-context go run ./server
 # http://localhost:8080
 ```
 
-The server exits at start-up if it has no Kubernetes configuration. Useful settings:
+With no cluster and no model, on invented data (for building the phone apps against
+`/api/status`, see [Status for a phone](#status-for-a-phone)):
+
+```sh
+MOCK=1 LISTEN=127.0.0.1:18080 DATA_DIR="$(mktemp -d)" go run ./server
+```
+
+The server exits at start-up if it has no Kubernetes configuration, unless `MOCK=1`. Useful settings:
 
 | Variable | Purpose | Default |
 |---|---|---|
@@ -74,6 +81,8 @@ The server exits at start-up if it has no Kubernetes configuration. Useful setti
 | `DATA_DIR` | recordings, snapshots and change history | the system temp directory |
 | `LOKI_URL`, `TEMPO_URL`, `PROM_URL`, `DASHBOARD_URL` | override Service discovery | discovered |
 | `CLICKHOUSE_URL`, `CLICKHOUSE_DATABASE`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | trace history; use a read-only login | not configured |
+| `STATUS_TOKEN` | bearer token for `GET /api/status` | made once, kept in `DATA_DIR/status-token` |
+| `MOCK` | `1` serves invented traffic and reads no cluster | off |
 | `AUTH_ISSUER`, `AUTH_CLIENT_ID`, `AUTH_REDIRECT_URL`, `AUTH_CLIENT_SECRET`, `AUTH_SESSION_KEY`, `AUTH_ADMIN_ROLE` | OIDC sign-in (Keycloak conventions) | sign-in hidden, app read-only |
 
 The full list, including the demo settings, is in the [guide](docs/guide.md).
@@ -111,6 +120,56 @@ Optional connections each take a private env file that stays outside the reposit
 
 Read access is open to anyone who can reach the Service. Put it behind your own access control
 before sharing it.
+
+## Status for a phone
+
+`GET /api/status` is one small answer for a phone app or a home-screen widget: whether the traffic
+is `healthy`, a `warning` or an `incident`, the reason in a sentence and in a line short enough for
+a widget, the counts behind it, and the newest alerts.
+
+* A call that went around the gateway, or a gateway that is down, is an **incident**.
+* A denied call, or a spent budget or rate limit, is a **warning**.
+* Otherwise it is **healthy**: "All traffic is going through the gateway".
+
+It is the one read that asks for a token, sent as `Authorization: Bearer <token>`. `deploy.sh`
+creates the Secret `agent-flow-ui-status-token` once and never prints it. Read it with:
+
+```sh
+kubectl -n agent-flow-ui get secret agent-flow-ui-status-token -o jsonpath='{.data.token}' | base64 -d
+```
+
+Run outside a cluster, the token is `STATUS_TOKEN`, or one the server makes at its first start and
+keeps in `DATA_DIR/status-token` (mode 0600). The log names the file and never the token.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/api/status'
+curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/api/status?window=15&alerts=5&since=12'
+```
+
+`window` is in minutes (5 to 1440, default 60). `alerts` is how many of the newest alerts to return
+(default 20, at most 100) and `since` returns only those with a higher `seq`; `cursor` is the value
+to send as `since` next time. An alert is written once, when its condition first appears, and is
+marked `resolved` when the condition is gone. The fields are listed in the [guide](docs/guide.md#status).
+
+### Mock mode
+
+`MOCK=1` starts the server with no Kubernetes client and no telemetry source. It invents four agents
+in the namespaces `finance` and `support` and two gateways, and writes the access records they would
+have logged. Those go through the same parsers, roll-up and alert outbox as real ones, and `mode` in
+the answer is `simulated`. The scenario is switched while it runs:
+
+```sh
+MOCK=1 LISTEN=127.0.0.1:18080 DATA_DIR=/tmp/traffic-map-mock go run ./server
+TOKEN=$(cat /tmp/traffic-map-mock/status-token)
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:18080/api/status
+curl -X POST -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:18080/api/status/mock?scenario=incident'
+```
+
+`scenario` is `healthy`, `warning` (a denied tool call and a spent budget) or `incident` (those, a
+model call that went around the gateway, and a gateway that is down). `POST /api/status/mock` exists
+only when `MOCK=1`; the manifests never set it.
+
+The phone app and its widgets that read this endpoint are in [`mobile/`](mobile/README.md).
 
 ## Tests
 

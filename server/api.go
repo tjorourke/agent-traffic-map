@@ -29,6 +29,8 @@ type Server struct {
 	auth   *authState
 	eg     egressAdmin
 	fix    fixAdmin
+	status *statusState
+	mock   *mockState // set by MOCK=1 only
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -134,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	s.factoryRoutes(mux)
 	s.egressRoutes(mux)
 	s.fixRoutes(mux)
+	s.statusRoutes(mux)
 	mux.Handle("GET /", static(s.Static))
 	return secure(mux, s.auth.origin())
 }

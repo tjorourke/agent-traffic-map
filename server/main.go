@@ -27,6 +27,18 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	dir := env("DATA_DIR", os.TempDir())
+	static, err := fs.Sub(dist, "dist")
+	if err != nil {
+		log.Fatal(err)
+	}
+	// No cluster and invented traffic, for building the phone apps (see mock.go).
+	if os.Getenv("MOCK") == "1" {
+		log.Printf("MOCK=1: serving invented data, no cluster is read")
+		serve(ctx, mockServer(ctx, dir, static))
+		return
+	}
+
 	store, dash, prom := NewStore(), &Dash{}, &Prom{}
 	k, err := newKube(ctx, store)
 	if err != nil {
@@ -62,17 +74,19 @@ func main() {
 		go runDashboard(ctx, u, store, dash)
 	}
 
-	dir := env("DATA_DIR", os.TempDir())
-	static, err := fs.Sub(dist, "dist")
-	if err != nil {
-		log.Fatal(err)
-	}
 	kagentUI := kagentUIBase(os.Getenv("KAGENT_UI_URL"))
 	if kagentUI == "" && os.Getenv("KAGENT_UI_URL") != "" {
 		log.Printf("KAGENT_UI_URL is not an http or https URL without credentials: the kagent links are hidden")
 	}
 	app := &Server{KagentUIURL: kagentUI, Builder: builder, Recorder: &Recorder{dir: dir, builder: builder}, TempoURL: tempo, Static: static, History: &History{CH: ch, LokiURL: loki}}
+	app.status = newStatusState(dir)
 	go app.runSnapshots(ctx, dir)
+	// The sources need a moment, or the first look reads as everything resolved.
+	go app.runStatus(ctx, 30*time.Second)
+	serve(ctx, app)
+}
+
+func serve(ctx context.Context, app *Server) {
 	srv := &http.Server{
 		Addr:              env("LISTEN", ":8080"),
 		Handler:           app.Handler(),
