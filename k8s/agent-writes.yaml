@@ -1,0 +1,28 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: agent-flow-ui-egress
+  namespace: TARGET_NAMESPACE
+rules:
+  - apiGroups: ["api.kagent.dev"]
+    resources: ["egresspolicies"]
+    verbs: ["create", "update", "patch"]
+  # "Fix it" on the website (server/fixit.go): a change to an Agent's own spec,
+  # after a server-side dry run, for a signed-in admin. No create and no delete.
+  - apiGroups: ["api.kagent.dev"]
+    resources: ["agents"]
+    verbs: ["update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agent-flow-ui-egress
+  namespace: TARGET_NAMESPACE
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: agent-flow-ui-egress
+subjects:
+  - kind: ServiceAccount
+    name: agent-flow-ui
+    namespace: agent-flow-ui

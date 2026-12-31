@@ -1,0 +1,263 @@
+/* Solo brand, the one design, set on the root as data-skin='b'. First its values for
+   the shared tokens, then the rules that use them.
+   --sec-* is a panel's colour as text; --band-* is the fill of its header. */
+
+
+/* ---- B, Solo brand: the default. One design, light and dark. The accents, the
+   identity colours and the meanings are shared; only surfaces and text swap.
+   The hex values marked * are Solo.io's own, read from its stylesheet. Purple is
+   an accent here, never a surface: the gateway's header, what is selected, the
+   view switcher and small marks. ---- */
+[data-skin='b'] {
+  --solo-purple: #7b33ea;       /* * --new-purple */
+  --solo-lilac: #b082fb;        /* * --new-light-purple */
+  --solo-ink: #12012a;          /* * --new-dark-purple */
+  --solo-slate: #27243d;        /* * --new-dark-gray */
+  --solo-blue: #20b7f3;         /* * --blue */
+  --solo-deep-blue: #006891;    /* * --blue-hover */
+  --hero-line: var(--solo-purple);
+}
+[data-skin='b'][data-theme='light'] {
+  --canvas: #f7f8fa; --card: #ffffff; --raise: #f0f2f5; --head: #f7f8fa; --zone: #ffffff;
+  --line: #dde1e7; --line-strong: #aab2be;
+  --ink: #14151c; --ink-2: #2f3440; --muted: #525a68; --wire: #99a2b0;
+  --accent: var(--solo-purple);
+  --core: #ffffff; --core-line: #dde1e7; --core-ink: #14151c; --core-soft: #525a68;
+  --allow: #0f7434; --block: #c81e1e; --warnc: #9a4000;
+  --st-running: #0f7434; --st-starting: #9a4000; --st-snapshotting: #9a4000; --st-resuming: #9a4000; --st-suspended: #525a68; --st-idle: #525a68;
+  --mcp: var(--solo-deep-blue); --a2a: #8023c3; --llm: #a3155c; --substrate: #55607a; --slot-free: #dde1e7; --slot-warm: #a9b3c6;
+  --sec-agents: var(--solo-slate); --sec-gateway: var(--solo-purple); --sec-dest: #005f84; --sec-egress: #2f3440;
+  --band-agents: #ffffff; --band-gateway: var(--solo-purple); --band-dest: color-mix(in srgb, var(--solo-blue) 11%, #fff); --band-egress: #ffffff;
+  --body-gateway: #ffffff; --body-dest: #ffffff; --body-egress: #ffffff;
+  --bar-agents: var(--solo-slate); --bar-dest: var(--solo-blue);
+  --wash-info: color-mix(in srgb, var(--solo-blue) 11%, #fff); --wash-ok: #e3f5e8; --wash-block: #fdeaea; --wash-amber: #fdf0d5;
+  --shadow: 0 1px 2px rgb(20 24 35 / .07), 0 5px 16px rgb(20 24 35 / .07);
+}
+/* Dark sits on charcoal, not navy. */
+[data-skin='b'][data-theme='dark'] {
+  --canvas: #141517; --card: #222428; --raise: #2e3136; --head: #1c1e21; --zone: #222428;
+  --line: #3b3f46; --line-strong: #666d78;
+  --ink: #f4f5f6; --ink-2: #d9dce0; --muted: #aeb3bc; --wire: #6f7681;
+  --accent: #c4a1fd;
+  --core: #222428; --core-line: #3b3f46; --core-ink: #f4f5f6; --core-soft: #aeb3bc;
+  --allow: #6ccf70; --block: #ff8a82; --warnc: #ffb357;
+  --st-running: #6ccf70; --st-starting: #ffb357; --st-snapshotting: #ffb357; --st-resuming: #ffb357; --st-suspended: #aeb3bc; --st-idle: #aeb3bc;
+  --band-green: #56b85b; --band-amber: #f2a33a; --band-red: #ee5f5b;
+  --mcp: var(--solo-blue); --a2a: #c9a2ff; --llm: #ff8fc4; --cred: #f3a5cf; --substrate: #a8b1c4; --slot-free: #454a53; --slot-warm: #7a859c;
+  --sec-agents: #dcdde6; --sec-gateway: #c4a1fd; --sec-dest: #7fd4f8; --sec-egress: #d9dce0;
+  --band-agents: #222428; --band-gateway: var(--solo-purple); --band-dest: #1d333e; --band-egress: #222428;
+  --body-gateway: #1f2125; --body-dest: #222428; --body-egress: #222428;
+  --bar-agents: #8b87a8; --bar-dest: var(--solo-blue);
+  --wash-info: #1e313b; --wash-ok: #25362a; --wash-block: #412b2d; --wash-amber: #40331f;
+  --shadow: 0 1px 2px rgb(0 0 0 / .45), 0 6px 18px rgb(0 0 0 / .28);
+}
+
+/* ==== shared structure ==== */
+:root[data-skin] { --k: 1.0715; }
+[data-skin] h1 { font-size: calc(20px * var(--k)); }
+[data-skin] :is(.state-badge, .legend, .stat small, .bypass-chip, .kind, .bypass-sources, .stage.tight button.bypass-tag, .stage.compact .card-body small.keynote) { font-size: calc(13.1px * var(--k)); }
+[data-skin] .wire-label { font-size: var(--f1); color: var(--ink-2); }
+[data-skin] .id-dot { width: 10px; height: 10px; }
+[data-skin] .cap-who .id-dot { width: 12px; height: 12px; }
+[data-skin] .seg button.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, var(--card)); }
+[data-skin] .seg { background: var(--card); }
+[data-skin] :is(button, select, .finder-search) { border-color: var(--line); }
+
+/* ---- the numbers ---- */
+[data-skin] .kpis { padding-block: 10px; }
+[data-skin] .stat { padding: 7px 18px 7px 11px; min-height: 60px; border-color: color-mix(in srgb, var(--tone) 38%, var(--card)); background: var(--wash); box-shadow: none; }
+[data-skin] :is(.stat, .caption) { --wash: var(--wash-info); }
+[data-skin] :is(.stat.ok, .caption.ok, .st-allow) { --wash: var(--wash-ok); }
+[data-skin] :is(.stat.block, .caption.blocked, .st-block) { --wash: var(--wash-block); }
+[data-skin] :is(.stat.amber, .stat.bypass, .caption.error, .st-ext) { --wash: var(--wash-amber); }
+[data-skin] .stat.quiet { --wash: var(--card); }
+[data-skin] button.stat.on { background: var(--wash); box-shadow: inset 0 0 0 1.5px var(--tone); }
+[data-skin] .stat .stat-icon { width: 32px; height: 32px; color: var(--card); background: var(--tone); }
+[data-skin] .stat .stat-icon svg { width: 16px; height: 16px; }
+[data-skin] .stat strong { font-size: calc(25px * var(--k)); font-weight: 780; }
+[data-skin] .stat .stat-text > span { color: var(--ink-2); font-weight: 600; }
+[data-skin] .stat .stat-text small { color: var(--ink-2); }
+[data-skin] .stat.quiet { --tone: var(--muted); }
+[data-skin] .kpis .window { color: var(--ink-2); }
+[data-skin] .dial { min-height: 60px; box-shadow: none; }
+
+/* ---- the caption ---- */
+[data-skin] .caption { background: color-mix(in srgb, var(--wash) 72%, var(--card)); }
+[data-skin] .cap-why { line-height: 1.5; }
+[data-skin] .cap-why code { padding-block: 0; }
+[data-skin] .cap-verdict { color: var(--card); background: var(--tone); border-color: transparent; }
+[data-skin] .caption.idle { height: 50px; background: var(--card); }
+[data-skin] .caption.idle .cap-who { font-size: 18px; }
+[data-skin] .cap-mark, [data-skin] .cap-mark svg { width: 16px; height: 16px; }
+[data-skin] .caption.idle .cap-mark { width: 10px; height: 10px; background: var(--line-strong); }
+
+/* ---- panels: a coloured header band each, a solid border, a soft shadow ---- */
+[data-skin] .zone { --band: var(--band-agents); --body: var(--card); }
+[data-skin] .zone-gateway { --band: var(--band-gateway); --body: var(--body-gateway); }
+[data-skin] .zone-dest { --band: var(--band-dest); --body: var(--body-dest); }
+[data-skin] .zone-egress { --band: var(--band-egress); --body: var(--body-egress); }
+[data-skin] .liveflow.wide .zone { padding: 0; background: var(--body); box-shadow: 0 0 0 1px color-mix(in srgb, var(--sec) 42%, var(--card)), var(--shadow); }
+[data-skin] .liveflow.wide .zone-title { align-items: center; height: 44px; padding: 0 14px; border-radius: 14px 14px 0 0; color: var(--sec); background: var(--band); border-bottom: 1px solid color-mix(in srgb, var(--sec) 32%, var(--card)); }
+[data-skin] .zone-title code { color: var(--ink-2); }
+[data-skin] .liveflow.wide .zone-gateway { box-shadow: 0 0 0 1.5px var(--hero-line), var(--shadow); }
+[data-skin] .liveflow.wide .zone-gateway .zone-title { height: 49px; color: var(--sec); }
+[data-skin] .liveflow.wide .zone-gateway .zone-title svg { width: 16px; height: 16px; margin: 0; }
+[data-skin] .liveflow.wide .zone-gateway .zone-title span { color: var(--ink-2); font-weight: 650; }
+[data-skin] .liveflow.wide .zone-egress .zone-title { height: 37px; }
+[data-skin] .liveflow.wide .stage.short .zone-egress .zone-title { height: 30px; }
+[data-skin] .liveflow.wide .stage.short .zone-gateway .zone-title { height: 46px; }
+/* ---- the Agents column: its header band holds the search too ---- */
+[data-skin] .liveflow.wide .zone-substrate .substrate { gap: 0; }
+[data-skin] .liveflow.wide .zone-substrate .zone-title { flex: none; border-bottom: 0; }
+[data-skin] .liveflow.wide .zone-substrate .agent-tools { padding: 0 12px 11px; background: var(--band); border-bottom: 1px solid color-mix(in srgb, var(--sec) 32%, var(--card)); }
+[data-skin] .liveflow.wide .zone-substrate .agent-list { margin: 0; padding: 12px 12px 10px; gap: 14px; }
+[data-skin] .liveflow.wide .zone-substrate .legend { margin: 0; padding-inline: 14px; }
+[data-skin] .group h5 { color: var(--ink); }
+[data-skin] .group .capbar { height: 7px; }
+[data-skin] .agent-chip { padding-block: 5px; }
+[data-skin] .agent-chip .name { color: var(--ink); font-weight: 600; }
+[data-skin] .agent-card { box-shadow: inset 0 0 0 1px var(--line-strong); padding: 8px 10px 9px; row-gap: 4px; }
+[data-skin] .agent-card.dim { box-shadow: inset 0 0 0 1px var(--line); }
+[data-skin] .state-badge { background: color-mix(in srgb, var(--life) 17%, var(--card)); }
+[data-skin] :is(.app .agent-card, .app .agent-chip):is(.step, .step-target) { background: color-mix(in srgb, var(--id-ink, var(--id)) 14%, var(--card)); box-shadow: inset 0 0 0 2px var(--id-ink, var(--id)); }
+[data-skin] :is(.app .agent-card, .app .agent-chip).step.refused { background: color-mix(in srgb, var(--block) 9%, var(--card)); box-shadow: inset 0 0 0 2px var(--block); }
+[data-skin] .micro { color: var(--ink-2); }
+[data-skin] .micro.shield { color: var(--line-strong); }
+[data-skin] .micro.shield.fail { color: var(--band-amber); }
+[data-skin] .micro.shield svg { width: 14px; height: 15px; }
+
+/* ---- cards: a tinted title strip in the card's own colour ---- */
+[data-skin] .station { box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 38%, var(--card)), 0 1px 3px rgb(15 23 42 / .08); }
+[data-skin] :is(.st-auth, .st-inject, .st-guard) { --tone: var(--sec-gateway); }
+[data-skin] .station:not(.st-allow, .st-block) button.card-head { padding-block: 5px; background: color-mix(in srgb, var(--tone) 12%, var(--card)); border-bottom: 1px solid color-mix(in srgb, var(--tone) 22%, var(--card)); border-radius: 10px 10px 0 0; }
+[data-skin] .station:not(.st-allow, .st-block) .card-body { padding-top: 7px; }
+[data-skin] .card-head svg { width: 16px; height: 16px; padding: 0; background: none; }
+[data-skin] .card-head b { font-size: calc(16px * var(--k)); }
+[data-skin] :is(.st-allow, .st-block) { background: var(--wash); }
+[data-skin] .station.st-ext button.card-head { background: var(--wash); }
+[data-skin='b'] .station.st-ext { --wash: var(--raise); }
+[data-skin] .liveflow.wide .stage :is(.st-allow, .st-block) { flex-direction: row; align-items: center; justify-content: flex-start; }
+[data-skin] .liveflow.wide .stage :is(.st-allow, .st-block) button.card-head { flex: 1 1 auto; padding-block: 2px; }
+[data-skin] .liveflow.wide .stage :is(.st-allow, .st-block) .card-body { flex: none; margin: 0; padding: 0 14px; }
+[data-skin] .liveflow.wide .stage :is(.st-allow, .st-block) .card-body small { font-weight: 650; }
+[data-skin] .liveflow.wide .station.refused .card-body { padding: 4px 12px; }
+[data-skin] .liveflow.wide .refusal { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+[data-skin] .liveflow.wide .refusal b { font-size: calc(17px * var(--k)); }
+[data-skin] .st-ext { --tone: var(--sec-egress); }
+[data-skin] .station.step-on { box-shadow: 0 0 0 2px var(--tone), var(--shadow); }
+[data-skin] .station.step-on.refused { --tone: var(--block); background: var(--card); box-shadow: 0 0 0 2px var(--block), var(--shadow); }
+[data-skin] .card-body small { color: var(--ink); }
+[data-skin] .card-body small.keynote { color: var(--warnc); }
+[data-skin] .dlist small.who, [data-skin] .policylist .rest { color: var(--ink-2); }
+[data-skin] .dlist small.direct { color: var(--warnc); }
+[data-skin] .policylist { row-gap: 1px; }
+[data-skin] .policylist code { color: var(--ink); background: color-mix(in srgb, var(--sec-gateway) 11%, var(--card)); }
+[data-skin] button.idchip { background: color-mix(in srgb, var(--sec-gateway) 17%, var(--card)); }
+[data-skin] .idchip svg { color: var(--sec-gateway); }
+[data-skin] .card-head .skipped { color: var(--ink-2); }
+[data-skin] .tickmark { color: var(--card); background: var(--allow); }
+[data-skin] .tickmark.stop { background: var(--block); }
+
+/* ---- paths: 2px, in the agent's colour; a red cross, then dashes, for a denial ---- */
+[data-skin] .wire .line { stroke-width: 1.5; }
+[data-skin] .rail-track { stroke: color-mix(in srgb, var(--hero-line) 55%, var(--card)); stroke-width: 1.5; }
+[data-skin] :is(.track .line, .step-path .line, .leads path) { stroke-width: 2; }
+[data-skin] :is(.track.faint .line, .leads .faint) { opacity: .72; }
+[data-skin] .track .after { stroke-dasharray: 6 5; opacity: 1; }
+[data-skin] .deny circle { r: 7.5px; fill: var(--block); stroke: var(--card); }
+[data-skin] .deny path { stroke: var(--card); stroke-width: 2; transform: scale(1.25); }
+[data-skin] .check circle { r: 8px; stroke-width: 1.5; }
+[data-skin] .check path { stroke: var(--ink-2); }
+[data-skin] .check.pass circle { fill: var(--allow); stroke: var(--card); }
+[data-skin] .check.stop circle { fill: var(--block); stroke: var(--card); }
+[data-skin] .check:is(.pass, .stop) path { stroke: var(--card); stroke-width: 2; }
+[data-skin] .trace-path :is(.line, .line.after, .now .line, .now.blocked .line) { stroke-width: 2; }
+
+/* ---- the floors take their panel's colour ---- */
+[data-skin] .floor-3 { --deck: color-mix(in srgb, var(--band-agents) 60%, var(--card)); --side: color-mix(in srgb, var(--sec-agents) 38%, var(--card)); --rim: color-mix(in srgb, var(--sec-agents) 50%, var(--card)); }
+[data-skin] .floor-2 { --deck: color-mix(in srgb, var(--hero-line) 17%, var(--card)); --side: color-mix(in srgb, var(--hero-line) 60%, var(--card)); --rim: var(--hero-line); }
+[data-skin] .floor-1 { --deck: color-mix(in srgb, var(--band-egress) 55%, var(--card)); --side: color-mix(in srgb, var(--sec-egress) 38%, var(--card)); --rim: color-mix(in srgb, var(--sec-egress) 50%, var(--card)); }
+[data-skin] .trace-path .line, [data-skin] .trace-path .line.after { vector-effect: non-scaling-stroke; }
+[data-skin] .trace-path.trails .line { opacity: .75; }
+[data-skin] .trace-path .deny circle, [data-skin] .gate-mark.stop circle { fill: var(--block); stroke: var(--card); }
+[data-skin] .trace-path .deny path, [data-skin] .gate-mark.stop path { stroke: var(--card); }
+[data-skin] .viewbar .agent-tools .finder { width: 370px; }
+
+/* ---- the dock ---- */
+[data-skin] .dock-bar { background: var(--head); }
+[data-skin] .dock-tab button { color: var(--ink-2); font-weight: 600; }
+[data-skin] .dock-tab.on button[role='tab'] { color: var(--accent); }
+[data-skin] .dock-tab.on::after { height: 3px; border-radius: 3px 3px 0 0; }
+[data-skin] .pos-right:not(.collapsed) .dock-tabs { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; }
+[data-skin] .collapsed.pos-right .dock-tabs { flex-direction: row; align-items: center; }
+[data-skin] .pos-right:not(.collapsed) .dock-tab button { padding-block: 7px; }
+[data-skin] .stream .ev[data-verdict='block'] { background: color-mix(in srgb, var(--block) 9%, var(--card)); box-shadow: inset 3px 0 0 var(--block); }
+[data-skin] .stream .ev .tag, [data-skin] .stream .ev time { color: var(--ink-2); }
+[data-skin] .stream > p { padding: 0 12px; }
+/* Along the bottom it is only as tall as what is in it. */
+@media (min-width: 1180px) {
+  [data-skin] .dockpanel.pos-bottom:not(.collapsed) { height: auto !important; max-height: min(42vh, 420px); }
+}
+@media (max-width: 1500px) {
+  [data-skin] .stat { padding: 6px 12px 6px 8px; min-height: 54px; }
+  [data-skin] .stat strong { font-size: calc(22px * var(--k)); }
+}
+@media (max-width: 900px) {
+  [data-skin] .liveflow .zone { overflow: hidden; padding: 0 0 10px; background: var(--body); border-color: color-mix(in srgb, var(--sec) 42%, var(--card)); border-top-width: 1px; }
+  [data-skin] .liveflow .zone-title { padding: 10px 12px; color: var(--sec); background: var(--band); }
+  [data-skin] .liveflow .zone .stations, [data-skin] .liveflow .zone :is(.agent-tools, .agent-list) { padding-inline: 10px; margin-inline: 0; }
+  [data-skin] .caption.idle { height: auto; }
+}
+
+/* ---- fitting smaller stages and Present ---- */
+[data-skin] .present .zone-substrate .agent-tools { display: none; }
+[data-skin] .present .liveflow.wide .zone-substrate .zone-title { border-bottom: 1px solid color-mix(in srgb, var(--sec) 32%, var(--card)); }
+[data-skin] .zone-title svg { flex: none; width: 16px; height: 16px; }
+[data-skin] .stage.compact .card-body small.keynote { letter-spacing: -.02em; }
+[data-skin] .stage.short .station:not(.st-allow, .st-block) .card-body { padding-top: 3px; }
+[data-skin] .stage.short .station:not(.st-allow, .st-block) button.card-head { padding-block: 3px; }
+[data-skin] .stage.short .dlist { padding-bottom: 4px; mask-image: linear-gradient(#000 calc(100% - 6px), transparent); }
+[data-skin] .stage.short .refusal { gap: 2px 8px; }
+[data-skin] .stage.short .refusal code { font-size: var(--f1); padding-block: 0; }
+[data-skin] .stage.short .refusal b { font-size: var(--f1); }
+@media (min-width: 1180px) and (max-width: 1500px) {
+  [data-skin] .pos-right:not(.collapsed) .dock-tab button { font-size: 14px; padding-inline: 3px; letter-spacing: -.01em; }
+}
+@media (min-width: 1180px) and (max-width: 1400px) {
+  [data-skin] .kpis { flex-wrap: nowrap; }
+  [data-skin] .kpis .stats { order: 0; flex: 1 1 auto; flex-wrap: nowrap; }
+  [data-skin] .stat { padding-inline: 12px; }
+  [data-skin] .stat .stat-icon { display: none; }
+  [data-skin] .bar-end { flex-wrap: nowrap; }
+}
+[data-skin] .liveflow.wide .stage.tight .zone-gateway .zone-title span, [data-skin] .liveflow.wide .stage.tight .st-allow .capture { display: none; }
+
+/* ==== B's own rules. Last, so every layout gets them. ==== */
+/* Panels are neutral, told apart by a thin line of colour along the top. */
+[data-skin='b'] .liveflow .zone:not(.zone-gateway)::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; border-radius: 14px 14px 0 0; background: var(--bar-dest); z-index: 8; pointer-events: none; }
+[data-skin='b'] .liveflow .zone.zone-substrate::before { background: var(--bar-agents); }
+[data-skin='b'] .liveflow .zone.zone-egress::before { background: linear-gradient(90deg, var(--allow) 50%, var(--block) 50%); }
+[data-skin='b'] .liveflow.wide .zone { box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+[data-skin='b'] .liveflow.wide .zone-gateway { box-shadow: 0 0 0 1.5px var(--solo-purple), var(--shadow); }
+[data-skin='b'] .liveflow .zone .zone-title { border-bottom-color: var(--line); }
+[data-skin='b'] .liveflow.wide .zone-substrate .agent-tools, [data-skin='b'] .present .liveflow.wide .zone-substrate .zone-title { border-bottom-color: var(--line); }
+[data-skin='b'] .liveflow .zone-gateway .zone-title, [data-skin='b'] .liveflow.wide .zone-gateway .zone-title { color: #fff; background: var(--solo-purple); border-bottom: 0; }
+[data-skin='b'] .liveflow .zone-gateway .zone-title :is(code, span), [data-skin='b'] .liveflow.wide .zone-gateway .zone-title :is(code, span) { color: #fff; }
+/* Checks, policies and chips are neutral grey with dark text. */
+[data-skin='b'] :is(.st-auth, .st-inject, .st-guard) { --tone: var(--ink-2); }
+[data-skin='b'] .station:not(.st-allow, .st-block, .step-on) { box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(15 23 42 / .08); }
+[data-skin='b'] .station:not(.st-allow, .st-block) button.card-head { background: var(--head); border-bottom-color: var(--line); }
+[data-skin='b'] .station.st-ext button.card-head { background: var(--head); }
+[data-skin='b'] :is(.st-mcp, .st-a2a, .st-llm) button.card-head svg { color: var(--sec-dest); }
+[data-skin='b'] .policylist code { color: var(--ink); background: var(--raise); }
+[data-skin='b'] button.idchip { background: var(--raise); }
+[data-skin='b'] .idchip svg { color: var(--accent); }
+[data-skin='b'] .rail-track { stroke: color-mix(in srgb, var(--solo-purple) 45%, var(--card)); }
+[data-skin='b'] .stat { border-color: var(--line); }
+[data-skin='b'] .stat.quiet { --wash: var(--card); }
+[data-skin='b'] .stat:not(.ok, .block, .amber, .bypass, .quiet) { --tone: var(--sec-dest); }
+[data-skin='b'] .seg { background: var(--card); }
+/* The floors are neutral slabs with a coloured edge. */
+[data-skin='b'] .floor-3 { --deck: var(--card); --side: var(--line); --rim: var(--bar-agents); }
+[data-skin='b'] .floor-2 { --deck: var(--card); --side: var(--line); --rim: var(--solo-purple); }
+[data-skin='b'] .floor-1 { --deck: var(--card); --side: var(--line); --rim: var(--line-strong); }

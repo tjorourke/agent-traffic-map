@@ -1,0 +1,345 @@
+# The agw-antipatterns namespace: sample agents that do things properly and
+# twins that do not, so every check on the Agent Traffic Map has live traffic to
+# find. Nothing here reaches a real model provider or holds a real key.
+# Remove everything with: ../quick.sh teardown
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agw-antipatterns
+  labels:
+    name: agw-antipatterns
+    ate.dev/api-access: "true"
+    agent-flow-ui/sample: antipatterns
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kagent-default
+  namespace: agw-antipatterns
+---
+# Lets the Agent Traffic Map change this namespace's EgressPolicies from the
+# website ("Egress allow and deny"): create, update and patch, no delete. The
+# same pair for the other agent namespaces is in k8s/rbac.yaml; this one lives
+# here because the namespace comes and goes with quick.sh.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: agent-flow-ui-egress
+  namespace: agw-antipatterns
+rules:
+  - apiGroups: ["api.kagent.dev"]
+    resources: ["egresspolicies"]
+    verbs: ["create", "update", "patch"]
+  # "Fix it" on the website (server/fixit.go): a change to an Agent's own spec,
+  # after a server-side dry run, for a signed-in admin. No create and no delete.
+  - apiGroups: ["api.kagent.dev"]
+    resources: ["agents"]
+    verbs: ["update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agent-flow-ui-egress
+  namespace: agw-antipatterns
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: agent-flow-ui-egress
+subjects:
+  - kind: ServiceAccount
+    name: agent-flow-ui
+    namespace: agent-flow-ui
+---
+# The sandbox worker pool the namespace's agents run on (Agent Substrate).
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: kagent-default
+  namespace: agw-antipatterns
+  # kagent selects a worker for an agent's sandbox by these two labels.
+  labels:
+    kagent.dev/worker-pool-name: kagent-default
+    kagent.dev/worker-pool-namespace: agw-antipatterns
+spec:
+  replicas: 1
+  sandboxClasses:
+    - name: gvisor
+      configRef:
+        name: gvisor-default
+  template:
+    serviceAccountName: kagent-default
+  workerImage: us-docker.pkg.dev/solo-public/substrate-enterprise/ateworker-gvisor:v1.0.0-ff3be686
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: substrate-kagent-default
+  namespace: agw-antipatterns
+spec:
+  podSelector:
+    matchLabels:
+      ate.dev/worker-pool: kagent-default
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ate-system
+          podSelector:
+            matchLabels:
+              app: atenet-router
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: mvp
+  namespace: agw-antipatterns
+spec:
+  env:
+    - name: OTEL_PROPAGATORS
+      value: tracecontext,baggage
+  kagent: {}
+  substrate:
+    snapshotPolicy:
+      location: gs://ate-snapshots/
+    workerPoolRef:
+      name: kagent-default
+---
+# BAD (secret not injected): a harness that puts a provider key in the agent's
+# own environment. The value is fake.
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: leaky
+  namespace: agw-antipatterns
+spec:
+  env:
+    - name: OTEL_PROPAGATORS
+      value: tracecontext,baggage
+    - name: UPSTREAM_PROVIDER_API_KEY
+      value: sk-FAKE-not-a-real-key-agw-antipatterns
+  kagent: {}
+  substrate:
+    snapshotPolicy:
+      location: gs://ate-snapshots/
+    workerPoolRef:
+      name: kagent-default
+---
+# The mock model and MCP servers. One script (the ConfigMap mock-upstreams, made
+# from mock.py by quick.sh), run in two modes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-llm
+  namespace: agw-antipatterns
+  labels: {app: mock-llm}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: mock-llm}
+  template:
+    metadata:
+      labels: {app: mock-llm}
+    spec:
+      containers:
+        - name: mock
+          image: python:3.12-slim
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-u", "/app/mock.py"]
+          env:
+            - {name: MODE, value: llm}
+            - {name: SERVER_NAME, value: mock-llm}
+            - {name: PORT, value: "8120"}
+          ports: [{containerPort: 8120}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8120}, periodSeconds: 3}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 65532, capabilities: {drop: ["ALL"]}}
+          volumeMounts: [{name: app, mountPath: /app, readOnly: true}]
+      volumes:
+        - name: app
+          configMap: {name: mock-upstreams}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-llm
+  namespace: agw-antipatterns
+spec:
+  type: NodePort
+  selector: {app: mock-llm}
+  ports: [{port: 8120, targetPort: 8120, nodePort: 31120}]
+---
+# GOOD: an MCP server that holds no secret. The gateway adds the upstream
+# credential on its route.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tools-mcp
+  namespace: agw-antipatterns
+  labels: {app: tools-mcp}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: tools-mcp}
+  template:
+    metadata:
+      labels: {app: tools-mcp, agent-flow-ui/role: mcp}
+    spec:
+      containers:
+        - name: mock
+          image: python:3.12-slim
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-u", "/app/mock.py"]
+          env:
+            - {name: MODE, value: mcp}
+            - {name: SERVER_NAME, value: tools-mcp}
+            - {name: PORT, value: "8121"}
+          ports: [{containerPort: 8121}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8121}, periodSeconds: 3}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 65532, capabilities: {drop: ["ALL"]}}
+          volumeMounts: [{name: app, mountPath: /app, readOnly: true}]
+      volumes:
+        - name: app
+          configMap: {name: mock-upstreams}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tools-mcp
+  namespace: agw-antipatterns
+spec:
+  type: NodePort
+  selector: {app: tools-mcp}
+  ports: [{port: 8121, targetPort: 8121, nodePort: 31121}]
+---
+# BAD (open route): the server behind the gateway route that has no tool rules
+# and no rate limit.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: open-mcp
+  namespace: agw-antipatterns
+  labels: {app: open-mcp}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: open-mcp}
+  template:
+    metadata:
+      labels: {app: open-mcp, agent-flow-ui/role: mcp}
+    spec:
+      containers:
+        - name: mock
+          image: python:3.12-slim
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-u", "/app/mock.py"]
+          env:
+            - {name: MODE, value: mcp}
+            - {name: SERVER_NAME, value: open-mcp}
+            - {name: PORT, value: "8122"}
+          ports: [{containerPort: 8122}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8122}, periodSeconds: 3}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 65532, capabilities: {drop: ["ALL"]}}
+          volumeMounts: [{name: app, mountPath: /app, readOnly: true}]
+      volumes:
+        - name: app
+          configMap: {name: mock-upstreams}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: open-mcp
+  namespace: agw-antipatterns
+spec:
+  type: NodePort
+  selector: {app: open-mcp}
+  ports: [{port: 8122, targetPort: 8122, nodePort: 31122}]
+---
+# BAD (secret not injected): an MCP server pod that holds the token for the
+# service behind it. The value is fake.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: leaky-mcp-upstream
+  namespace: agw-antipatterns
+type: Opaque
+stringData:
+  token: FAKE-upstream-token-not-a-real-credential
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: leaky-mcp
+  namespace: agw-antipatterns
+  labels: {app: leaky-mcp}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: leaky-mcp}
+  template:
+    metadata:
+      labels: {app: leaky-mcp, agent-flow-ui/role: mcp}
+    spec:
+      containers:
+        - name: mock
+          image: python:3.12-slim
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-u", "/app/mock.py"]
+          env:
+            - {name: MODE, value: mcp}
+            - {name: SERVER_NAME, value: leaky-mcp}
+            - {name: PORT, value: "8123"}
+            - name: UPSTREAM_API_TOKEN
+              valueFrom:
+                secretKeyRef: {name: leaky-mcp-upstream, key: token}
+          ports: [{containerPort: 8123}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8123}, periodSeconds: 3}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 65532, capabilities: {drop: ["ALL"]}}
+          volumeMounts: [{name: app, mountPath: /app, readOnly: true}]
+      volumes:
+        - name: app
+          configMap: {name: mock-upstreams}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: leaky-mcp
+  namespace: agw-antipatterns
+spec:
+  selector: {app: leaky-mcp}
+  ports: [{port: 8123, targetPort: 8123}]
+---
+# Ordinary internal HTTP traffic for the allowed egress case. The web root is empty.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: egress-probe, namespace: agw-antipatterns}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: egress-probe}
+  template:
+    metadata:
+      labels: {app: egress-probe}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: probe
+          image: python:3.12-slim
+          command: ["python3", "-m", "http.server", "8080", "--directory", "/empty"]
+          readinessProbe: {httpGet: {path: /, port: 8080}, periodSeconds: 3}
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 65532, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+          volumeMounts: [{name: empty, mountPath: /empty, readOnly: true}]
+      volumes:
+        - name: empty
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: egress-probe, namespace: agw-antipatterns}
+spec:
+  selector: {app: egress-probe}
+  ports: [{name: http, port: 80, targetPort: 8080}]

@@ -1,0 +1,22 @@
+# The agent behind Ask the Factory and the model step of Run demo. It has no tools,
+# so it can only answer in text. The SQL it writes is checked and run by the app as
+# the read-only ClickHouse user.
+# An example: set the namespace, harnessRef and modelConfig to ones that exist in
+# your cluster before applying it.
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: factory-analyst
+  namespace: kagent
+spec:
+  harnessRef:
+    name: YOUR_HARNESS
+  template:
+    inline:
+      description: Read-only analyst for the Agent Traffic Map. Writes SELECT statements over trace data and has no tools.
+      modelConfig:
+        name: YOUR_MODEL_CONFIG
+      systemPrompt: |
+        You help an operator read agent traffic traces. You have no tools and change nothing.
+        When asked for SQL, reply with exactly one ClickHouse SELECT statement in a sql code block.
+        Otherwise answer in one short sentence.

@@ -1,0 +1,211 @@
+/* The Exploded view in the main page's glass design (v5/proto.css): the same
+   backdrop, frosted panels, ink, accent, hairlines and shadows. It is the look of
+   design B; A and the design before the skins keep their flat slabs.
+
+   SVG cannot blur what is behind it, so each floor's frosted plane is an HTML
+   layer under the drawing (Planes in Stack.jsx). The cards are SVG and sit on a
+   plane that is already frosted. Their fill is close to opaque, because the pale
+   routes are drawn underneath and must not show through a card's text. */
+
+.planes { display: none; }
+
+/* ---- the surface tokens, from proto.css ---- */
+[data-skin='b'] .glassy {
+  --g-glass: rgba(255, 255, 255, .80); --g-glass2: rgba(255, 255, 255, .62); --g-solid: #fff;
+  --g-line: rgba(255, 255, 255, .96); --g-hair: rgba(45, 30, 95, .14); --g-hair2: rgba(45, 30, 95, .26);
+  --g-ink: #141029; --g-muted: #3b365a; --g-faint: #474266; --g-accent: #6f2bd9;
+  --g-plane: rgba(255, 255, 255, .64); --g-fall: rgba(38, 28, 100, .20);
+  --g-shadow: 0 10px 36px rgba(38, 28, 100, .08), 0 1px 3px rgba(38, 28, 100, .05);
+  --g-blur: blur(26px) saturate(170%);
+  --g-veil: linear-gradient(rgba(255, 255, 255, .20), rgba(255, 255, 255, .03) 30%, rgba(255, 255, 255, .02) 62%, rgba(236, 232, 255, .34));
+  background: var(--g-veil), var(--backdrop, none) center / cover no-repeat #eceef3;
+}
+[data-skin='b'][data-theme='dark'] .glassy {
+  --g-glass: rgba(22, 16, 48, .60); --g-glass2: rgba(255, 255, 255, .075); --g-solid: #1f1846;
+  --g-line: rgba(255, 255, 255, .16); --g-hair: rgba(255, 255, 255, .13); --g-hair2: rgba(255, 255, 255, .24);
+  --g-ink: #fff; --g-muted: #dcd8ee; --g-faint: #d2cdea; --g-accent: #b082fb;
+  --g-plane: rgba(22, 16, 48, .50); --g-fall: rgba(3, 1, 14, .55);
+  --g-shadow: 0 14px 40px rgba(3, 1, 14, .34);
+  --g-veil: linear-gradient(rgba(14, 9, 36, .58), rgba(12, 8, 30, .20) 45%, rgba(10, 7, 24, .24));
+  background-color: #15161f;
+}
+
+/* ---- the floors: three frosted planes ---- */
+[data-skin='b'] .glassy .planes { display: block; position: absolute; inset: 0; pointer-events: none; }
+[data-skin='b'] .glassy :is(.plane, .plane-shadow) { position: absolute; }
+[data-skin='b'] .glassy .plane { background: var(--g-plane); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
+[data-skin='b'] .glassy .plane-shadow { filter: blur(18px); }
+[data-skin='b'] .glassy .plane-shadow i { position: absolute; inset: 0; background: var(--g-fall); }
+[data-skin='b'] .glassy .plane-set { transition: opacity .3s; }
+[data-skin='b'] .glassy .plane-set.dimmed { opacity: .08; }
+
+/* The flat design's fill, shadow, edge and grid give way to the plane, its rim and its lit edge. */
+[data-skin='b'] .glassy :is(.slab-base, .slab, .edge, .grid, .floor-plate .shadow) { fill: none; stroke: none; }
+[data-skin='b'] .glassy .slab-body { fill: color-mix(in srgb, var(--g-solid) 16%, transparent); stroke: var(--g-hair); stroke-width: 1; pointer-events: none; }
+[data-skin='b'] .glassy .slab-top { fill: color-mix(in srgb, var(--g-solid) 14%, transparent); stroke: var(--g-line); stroke-width: 1.4; pointer-events: none; }
+[data-skin='b'] .glassy .floor-2 .slab-top { stroke: color-mix(in srgb, var(--g-accent) 46%, var(--g-line)); }
+:root:not([data-skin='b']) :is(.slab-body, .slab-top) { display: none; }
+
+/* ---- what the drawing reads its colours from ---- */
+[data-skin='b'] .glassy .stack {
+  --card: rgba(255, 255, 255, .90); --raise: rgba(255, 255, 255, .34); --shell: rgba(249, 247, 255, .82); --solid: var(--g-solid);
+  --line: var(--g-hair); --line-strong: var(--g-hair2); --core-line: var(--g-hair); --wire: rgba(45, 30, 95, .42);
+  --ink: var(--g-ink); --ink-2: var(--g-muted); --muted: var(--g-faint); --core-soft: var(--g-faint); --core-ink: var(--g-ink);
+  --accent: var(--g-accent);
+  --allow: #08603f; --block: #8f0c22; --warnc: #6f3400; --band-amber: #a2500a;
+  --mcp: #054a70; --llm: #b01e66; --a2a: #6f2bd9; --cred: #b01e66; --substrate: #56627a;
+  --st-starting: #6f3400; --st-running: #08603f; --st-snapshotting: #6f3400; --st-suspended: #56627a; --st-resuming: #6f3400; --st-idle: #56627a;
+  --slot-free: rgba(45, 30, 95, .12); --slot-warm: #b082fb;
+  --sec-agents: var(--g-ink); --sec-gateway: var(--g-accent); --sec-dest: var(--g-ink); --sec-egress: var(--g-ink);
+  --card-shadow: drop-shadow(0 2px 5px rgba(38, 28, 100, .10));
+}
+[data-skin='b'][data-theme='dark'] .glassy .stack {
+  --card: rgba(38, 30, 80, .90); --raise: rgba(255, 255, 255, .05); --shell: rgba(24, 18, 54, .80); --wire: rgba(255, 255, 255, .42);
+  --allow: #4fe0a6; --block: #ff98a1; --warnc: #ffb53d; --band-amber: #f5a35c;
+  --mcp: #6fd2ff; --llm: #f47ab8; --a2a: #b082fb; --cred: #f47ab8; --substrate: #aab6cc;
+  --st-starting: #ffb53d; --st-running: #4fe0a6; --st-snapshotting: #ffb53d; --st-suspended: #aab6cc; --st-resuming: #ffb53d; --st-idle: #aab6cc;
+  --slot-free: rgba(255, 255, 255, .12); --slot-warm: #8ea0ff;
+  --card-shadow: drop-shadow(0 2px 6px rgba(3, 1, 14, .30));
+}
+
+/* ---- type: Inter throughout, in the main page's weights ---- */
+[data-skin='b'] .glassy .stack text { font-family: var(--sans); }
+[data-skin='b'] .glassy .stack .tile text { font-weight: 550; letter-spacing: -.005em; }
+[data-skin='b'] .glassy .stack .sub { fill: var(--muted); font-weight: 500; }
+[data-skin='b'] .glassy .stack .row-label { fill: var(--ink-2); font-size: 14.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; }
+[data-skin='b'] .glassy .stack.narrow .row-label { font-size: 11px; }
+[data-skin='b'] .glassy .stack :is(.gateway-name, .egress-name) { font-size: 20px; font-weight: 600; letter-spacing: -.005em; text-transform: none; }
+[data-skin='b'] .glassy .stack.big :is(.gateway-name, .egress-name) { font-size: 23px; }
+[data-skin='b'] .glassy .stack .gateway-name { fill: var(--accent); }
+[data-skin='b'] .glassy .stack .egress-name { fill: var(--ink); }
+[data-skin='b'] .glassy .stack .tile text.gate-title { font-weight: 600; letter-spacing: -.01em; }
+[data-skin='b'] .glassy .stack .tile .gate-policy { font: 500 17px var(--sans); letter-spacing: 0; fill: var(--ink-2); }
+[data-skin='b'] .glassy .stack .tile .gate-reason { font-weight: 600; letter-spacing: -.005em; }
+[data-skin='b'] .glassy .stack .tile.block :is(.gate-policy, .gate-reason) { font-weight: 600; fill: var(--block); }
+[data-skin='b'] .glassy .stack .tile.chipnode text { font: 550 16px var(--sans); letter-spacing: 0; fill: var(--ink-2); }
+[data-skin='b'] .glassy .stack .tile.chipnode text.tight { font-size: 15px; letter-spacing: -.01em; }
+[data-skin='b'] .glassy .stack.big .tile .gate-policy, [data-skin='b'] .glassy .stack.big .tile.chipnode text { font-size: 18px; }
+[data-skin='b'] .glassy .stack.narrow .tile :is(.gate-policy, .gate-reason) { font-size: 12px; }
+[data-skin='b'] .glassy .stack.narrow .tile.chipnode text, [data-skin='b'] .glassy .stack.narrow .tile.chipnode text.tight { font-size: 11.5px; letter-spacing: -.01em; }
+[data-skin='b'] .glassy .stack.narrow .tile.chipnode > .face { rx: 12px; }
+[data-skin='b'] .glassy .stack .slot-name { font-weight: 550; }
+[data-skin='b'] .glassy .stack .traycard .tray-name { font-weight: 600; }
+[data-skin='b'] .glassy .stack .traycard .tray-figure { font-weight: 500; }
+[data-skin='b'] .glassy .stack .traycard .tray-pct { font-weight: 500; fill: var(--ink-2); }
+[data-skin='b'] .glassy .stack .traycard .runtime-text { font: 600 12.5px var(--sans); fill: var(--ink-2); }
+
+/* ---- the floor titles: a pill beside each plane, which is also its handle ---- */
+[data-skin='b'] .glassy .floor-badge rect { fill: var(--g-glass); stroke: var(--g-line); stroke-width: 1; rx: 14px; filter: var(--card-shadow); }
+[data-skin='b'] .glassy .floor-badge:is(:hover, :focus-visible) rect { fill: color-mix(in srgb, var(--accent) 10%, var(--g-glass)); stroke: var(--accent); }
+[data-skin='b'] .glassy .floor-badge.grouped rect { fill: color-mix(in srgb, var(--accent) 16%, var(--g-glass)); stroke: var(--accent); }
+[data-skin='b'] .glassy .stack .floor-badge .floor-name, [data-skin='b'] .glassy .stack .floor-badge:is(.floor-1, .floor-2, .floor-3) .floor-name { fill: var(--ink); font-weight: 600; letter-spacing: -.005em; }
+[data-skin='b'] .glassy .stack .floor-badge.floor-2 .floor-name { fill: var(--accent); }
+[data-skin='b'] .glassy .floor-badge .grip { stroke: var(--muted); opacity: .55; }
+[data-skin='b'] .glassy .stack .floor-badge .floor-note { fill: var(--ink-2); font-weight: 500; }
+
+/* ---- every box is the same card: glass fill, hairline, soft shadow, one radius.
+   State is a thin tint on the outline and the dot beside the name, never a fill. ---- */
+[data-skin='b'] .glassy .stack :is(.tile > .face, .traycard > .face) { fill: var(--card); stroke: var(--line-strong); stroke-width: 1; rx: 13px; stroke-dasharray: none; }
+[data-skin='b'] .glassy .stack.front:not(.moving) :is(.tile:not(.chipnode) > .face, .traycard > .face) { filter: var(--card-shadow); }
+[data-skin='b'] .glassy .stack :is(.tile .halo, .flash .ring, .claim-ring) { rx: 13px; }
+[data-skin='b'] .glassy .stack .tile.agent > .face { fill: var(--card); stroke: color-mix(in srgb, var(--life) 42%, var(--line-strong)); }
+[data-skin='b'] .glassy .stack .tile.agent.life-removed > .face { stroke-dasharray: 4 3; }
+[data-skin='b'] .glassy .stack .tile.dest > .face { fill: var(--card); stroke: color-mix(in srgb, var(--mcp) 34%, var(--line-strong)); }
+[data-skin='b'] .glassy .stack .tile.dest.llm > .face { fill: var(--card); stroke: color-mix(in srgb, var(--llm) 38%, var(--line-strong)); }
+[data-skin='b'] .glassy .stack .tile.more > .face { fill: color-mix(in srgb, var(--card) 55%, transparent); stroke: var(--line-strong); stroke-dasharray: 5 4; }
+[data-skin='b'] .glassy .stack .tile.allow > .face { fill: var(--card); stroke: color-mix(in srgb, var(--allow) 55%, var(--line-strong)); }
+[data-skin='b'] .glassy .stack .tile.egress-block > .face { stroke: color-mix(in srgb, var(--block) 45%, var(--line-strong)); }
+[data-skin='b'] .glassy .stack .flow-off > .face { stroke-dasharray: 3 3; }
+
+/* agentgateway: one inner panel holding its three checks */
+[data-skin='b'] .glassy .gateway-shell { fill: var(--shell); stroke: color-mix(in srgb, var(--accent) 44%, transparent); stroke-width: 1.2; }
+[data-skin='b'] .glassy .gate-glyph rect { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: color-mix(in srgb, var(--accent) 26%, transparent); }
+[data-skin='b'] .glassy .stack .tile.chipnode > .face { fill: var(--raise); stroke: var(--line-strong); rx: 17px; }
+[data-skin='b'] .glassy .stack .tile.gate.bypassed > .face { fill: var(--raise); stroke: var(--line); }
+[data-skin='b'] .glassy .stack .tile:is(.gate, .allow, .egress-block, .block).off-path > .face { fill: var(--raise); stroke: var(--line); }
+[data-skin='b'] .glassy .stack .tile.gate:is(.bypassed, .off-path) .gate-glyph rect, [data-skin='b'] .glassy .stack .tile.gate:is(.bypassed, .off-path) .chipnode > .face { fill: transparent; }
+
+/* what is on the path, picked or refused */
+[data-skin='b'] .glassy .stack .tile.lit > .face { stroke: var(--accent); stroke-width: 1.6; }
+[data-skin='b'] .glassy .stack .tile.dest.lit > .face { fill: color-mix(in srgb, var(--accent) 12%, var(--card)); stroke: var(--accent); }
+[data-skin='b'] .glassy .stack .tile.agent.lit:not(.refused) > .face, [data-skin='b'] .glassy .stack .slot-group.now:not(.refused) .slot-cell { fill: color-mix(in srgb, var(--id) 13%, var(--card)); stroke: var(--id-ink, var(--id)); stroke-width: 2; }
+[data-skin='b'] .glassy .stack .tile.agent.picked > .face { stroke: var(--id-ink, var(--id)); stroke-width: 2; }
+[data-skin='b'] .glassy .stack :is(.tile.picked:not(.agent), .tile:focus-visible, .traycard.picked, .traycard:focus-visible) > .face { stroke: var(--accent); stroke-width: 2; }
+[data-skin='b'] .glassy .stack .tile:is(.block, .gate.block) > .face { fill: color-mix(in srgb, var(--block) 9%, var(--card)); stroke: var(--block); stroke-width: 1.6; }
+[data-skin='b'] .glassy .stack .tile.agent.lit.refused > .face, [data-skin='b'] .glassy .stack .slot-group.now.refused .slot-cell { fill: color-mix(in srgb, var(--block) 9%, var(--card)); stroke: var(--block); stroke-width: 1.6; }
+[data-skin='b'] .glassy .stack .tile.agent.audit-fail > .face { fill: color-mix(in srgb, var(--warnc) 10%, var(--card)); stroke: var(--warnc); stroke-width: 2; }
+[data-skin='b'][data-theme='dark'] .glassy :is(.tile, .slot-group, .floor-badge) { --id-ink: color-mix(in srgb, var(--id) 62%, white); }
+
+/* marks that sit on a card's corner or on a line need a solid ground */
+[data-skin='b'] .glassy :is(.gate-mark circle, .flash .pill-mark rect, .trace-path .badge circle) { fill: var(--solid); }
+[data-skin='b'] .glassy :is(.trace-path .deny circle, .gate-mark.stop circle) { fill: var(--block); stroke: var(--solid); }
+[data-skin='b'] .glassy :is(.trace-path .deny path, .gate-mark.stop path) { stroke: var(--solid); }
+[data-skin='b'] .glassy .bypass-pill rect { fill: color-mix(in srgb, var(--warnc) 12%, var(--solid)); stroke: var(--warnc); }
+[data-skin='b'] .glassy .bypass-pill.blocked rect { fill: color-mix(in srgb, var(--block) 10%, var(--solid)); stroke: var(--block); }
+[data-skin='b'] .glassy .stack .micro-svg.shield path { fill: var(--line-strong); }
+[data-skin='b'] .glassy .stack .micro-svg.shield.fail path { fill: var(--warnc); }
+
+/* ---- workers: pool cards and the ten-slot node ---- */
+[data-skin='b'] .glassy .traycard .cell { fill: var(--slot-free); }
+[data-skin='b'] .glassy .traycard .cell.on { fill: var(--accent); }
+[data-skin='b'] .glassy .runtime-chip { fill: var(--raise); stroke: var(--line-strong); }
+[data-skin='b'] .glassy .stack .slot-cell { fill: color-mix(in srgb, var(--life) 7%, var(--card)); stroke: color-mix(in srgb, var(--life) 40%, var(--line-strong)); stroke-width: 1; rx: 11px; }
+[data-skin='b'] .glassy .stack .slot-cell.free { fill: transparent; stroke: var(--line-strong); stroke-dasharray: 4 4; }
+[data-skin='b'] .glassy .stack .slot-free { fill: var(--muted); font-weight: 500; }
+
+/* ---- the controls over the picture ---- */
+[data-skin='b'] .glassy :is(.viewbar .finder-search, .viewbar .finder > select, .stack-tools button) {
+  background: var(--g-glass); border: 1px solid var(--g-line); border-radius: 99px; box-shadow: var(--g-shadow);
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); color: var(--g-ink);
+}
+[data-skin='b'] .glassy .viewbar .finder-search { padding: 2px 6px 2px 8px; }
+[data-skin='b'] .glassy .viewbar .finder > select { padding: 6px 8px 6px 12px; }
+[data-skin='b'] .glassy .viewbar .finder-search input { color: var(--g-ink); }
+[data-skin='b'] .glassy .viewbar .finder-search input::placeholder { color: var(--g-faint); }
+[data-skin='b'] .glassy .stack-tools button { padding: 7px 16px; font-weight: 500; }
+[data-skin='b'] .glassy .stack-tools button.on { border-color: var(--g-accent); color: var(--g-accent); }
+[data-skin='b'] .glassy .floor-controls {
+  padding: 16px; color: var(--g-ink); background: var(--g-glass); border: 1px solid var(--g-line); border-radius: 18px; box-shadow: var(--g-shadow);
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
+}
+[data-skin='b'] .glassy .floor-controls button { color: var(--g-ink); background: var(--g-glass2); border: 1px solid var(--g-hair); border-radius: 99px; font-weight: 500; }
+[data-skin='b'] .glassy .floor-controls button.on { color: var(--g-accent); border-color: var(--g-accent); background: color-mix(in srgb, var(--g-accent) 12%, var(--g-glass2)); }
+[data-skin='b'] .glassy .floor-controls :is(label, span) { color: var(--g-muted); }
+[data-skin='b'] .glassy .elevation input { accent-color: var(--g-accent); }
+@media (max-width: 900px) {
+  [data-skin='b'] .glassy .floor-controls { border-radius: 18px 18px 0 0; background: color-mix(in srgb, var(--g-solid) 92%, transparent); }
+}
+
+/* ---- accessibility mode, and a system that asks for more contrast or less
+   transparency: solid surfaces, strong outlines, no picture, no blur ---- */
+html.a11y[data-skin='b'] .glassy {
+  --g-glass: #fff; --g-glass2: #fff; --g-plane: #fff; --g-line: rgba(0, 0, 0, .7); --g-hair: rgba(0, 0, 0, .55); --g-hair2: rgba(0, 0, 0, .7);
+  --g-ink: #000; --g-muted: #1d1a33; --g-faint: #1d1a33; --g-fall: transparent; --g-shadow: none; --g-blur: none; --g-veil: none;
+  background: #e9ebf1;
+}
+html.a11y[data-skin='b'][data-theme='dark'] .glassy {
+  --g-glass: #0d0920; --g-glass2: #0d0920; --g-plane: #0d0920; --g-solid: #0d0920; --g-line: rgba(255, 255, 255, .75); --g-hair: rgba(255, 255, 255, .6); --g-hair2: rgba(255, 255, 255, .75);
+  --g-ink: #fff; --g-muted: #fff; --g-faint: #fff;
+  background: #05040d;
+}
+html.a11y[data-skin='b'] .glassy .stack { --card: var(--g-glass); --raise: var(--g-glass); --shell: var(--g-glass); --card-shadow: none; }
+html.a11y[data-skin='b'] .glassy :is(.slab-body, .slab-top) { fill: none; }
+html.a11y[data-skin='b'] .glassy .slab-top { stroke-width: 2; }
+html.a11y[data-skin='b'] .glassy .stack :is(.tile > .face, .traycard > .face, .slot-cell) { stroke-width: 1.5; }
+html.a11y[data-skin='b'] .glassy .mesh .line { opacity: .32; }
+html.a11y[data-skin='b'] .glassy .stack :focus-visible { outline: 4px solid var(--g-accent); }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  [data-skin='b'] .glassy {
+    --g-glass: #fff; --g-glass2: #fff; --g-plane: #fff; --g-line: rgba(0, 0, 0, .7); --g-hair: rgba(0, 0, 0, .55); --g-hair2: rgba(0, 0, 0, .7);
+    --g-ink: #000; --g-muted: #1d1a33; --g-faint: #1d1a33; --g-fall: transparent; --g-shadow: none; --g-blur: none; --g-veil: none;
+    background: #e9ebf1;
+  }
+  [data-skin='b'][data-theme='dark'] .glassy {
+    --g-glass: #0d0920; --g-glass2: #0d0920; --g-plane: #0d0920; --g-solid: #0d0920; --g-line: rgba(255, 255, 255, .75); --g-hair: rgba(255, 255, 255, .6); --g-hair2: rgba(255, 255, 255, .75);
+    --g-ink: #fff; --g-muted: #fff; --g-faint: #fff;
+    background: #05040d;
+  }
+  [data-skin='b'] .glassy .stack { --card: var(--g-glass); --raise: var(--g-glass); --shell: var(--g-glass); --card-shadow: none; }
+  [data-skin='b'] .glassy :is(.slab-body, .slab-top) { fill: none; }
+  [data-skin='b'] .glassy .slab-top { stroke-width: 2; }
+}

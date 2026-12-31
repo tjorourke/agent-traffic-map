@@ -1,0 +1,23 @@
+# An analyst for test runs of Run demo (five steps) and Ask a question that spends
+# nothing: the mock model answers with the fixed statement in the [[mock:reply ...]]
+# line, whatever it is asked. It has no tools. mock-analyst.sh points the app at it
+# for the length of a test run and puts the app's own analyst back afterwards.
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: mock-analyst
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: Test stand-in for the app's analyst. A mock model answers with one fixed SELECT statement.
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are mock-analyst, a sample agent in the agw-antipatterns namespace. You have no tools and change nothing.
+        [[mock:reply ```sql
+        SELECT ServiceName, count() AS requests FROM otel_traces_json WHERE Timestamp > now() - INTERVAL 24 HOUR GROUP BY ServiceName ORDER BY requests DESC LIMIT 20
+        ```]]

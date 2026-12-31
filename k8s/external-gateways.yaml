@@ -1,0 +1,8 @@
+# Entries are managed in Settings or by the cluster operator.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: external-gateways
+  namespace: agent-flow-ui
+data:
+  gateways.json: '[]'

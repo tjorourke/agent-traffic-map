@@ -1,0 +1,13 @@
+# Lets a gateway outside the cluster (a standalone agentgateway in Docker, for example) send
+# OTLP to the collector that feeds kagent's ClickHouse. A NodePort on the kind node is
+# reachable from the Docker network only: kind publishes no host port for it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-flow-ui-otlp-nodeport
+  namespace: kagent
+spec:
+  type: NodePort
+  selector: {app: solo-enterprise-telemetry-collector}
+  ports:
+    - {name: otlp-grpc, port: 4317, targetPort: 4317, nodePort: 30417}

@@ -1,0 +1,29 @@
+# Dependencies and build output
+node_modules/
+server/dist/*
+!server/dist/.gitkeep
+/agent-traffic-map
+/agent-flow-ui
+*.test
+*.out
+
+# Local settings and credentials: never commit these
+.env
+.env.*
+*.env
+!*.env.example
+*.pem
+*.key
+kubeconfig*
+*.kubeconfig
+
+# Test output
+/shots/
+test-results/
+playwright-report/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

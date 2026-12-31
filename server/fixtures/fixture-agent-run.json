@@ -1,0 +1,142 @@
+{
+  "id": "fixture-agent-run",
+  "name": "Example agent journey (simulated)",
+  "kind": "fixture",
+  "createdAt": "2025-01-01T00:00:00Z",
+  "snapshot": {
+    "generatedAt": "2025-01-01T00:00:00Z",
+    "cluster": "",
+    "kpis": {},
+    "pools": [],
+    "agents": [
+      {
+        "name": "assistant",
+        "namespace": "example"
+      }
+    ],
+    "pods": [],
+    "mcpServers": [
+      {
+        "name": "mcp-search",
+        "policies": []
+      }
+    ],
+    "llmBackends": [
+      {
+        "name": "model-route",
+        "policies": []
+      }
+    ],
+    "egressPolicies": [],
+    "policies": [],
+    "sources": {},
+    "events": []
+  },
+  "events": [
+    {
+      "id": "example-0",
+      "ts": "2025-01-01T00:00:00Z",
+      "actor": "assistant",
+      "stage": "substrate",
+      "target": "pool",
+      "hop": "substrate",
+      "verdict": "info",
+      "flowType": "substrate",
+      "source": "fixture",
+      "traceId": "sample",
+      "detail": "substrate",
+      "latencyMs": 12,
+      "atespace": "example"
+    },
+    {
+      "id": "example-1",
+      "ts": "2025-01-01T00:00:01Z",
+      "actor": "assistant",
+      "stage": "services",
+      "target": "assistant",
+      "hop": "agent>gateway>services",
+      "verdict": "allow",
+      "flowType": "a2a",
+      "source": "fixture",
+      "traceId": "sample",
+      "detail": "a2a",
+      "latencyMs": 12,
+      "atespace": "example"
+    },
+    {
+      "id": "example-2",
+      "ts": "2025-01-01T00:00:02Z",
+      "actor": "assistant",
+      "stage": "identity",
+      "target": "credential provider",
+      "hop": "sandbox>credential",
+      "verdict": "info",
+      "flowType": "cred",
+      "source": "fixture",
+      "traceId": "sample",
+      "detail": "cred",
+      "latencyMs": 12,
+      "atespace": "example"
+    },
+    {
+      "id": "example-3",
+      "ts": "2025-01-01T00:00:03Z",
+      "actor": "assistant",
+      "stage": "services",
+      "target": "mcp-search",
+      "hop": "agent>gateway>services",
+      "verdict": "allow",
+      "flowType": "mcp",
+      "source": "fixture",
+      "traceId": "sample",
+      "detail": "mcp",
+      "latencyMs": 12,
+      "atespace": "example"
+    },
+    {
+      "id": "example-4",
+      "ts": "2025-01-01T00:00:04Z",
+      "actor": "assistant",
+      "stage": "services",
+      "target": "model-route",
+      "hop": "agent>gateway>services",
+      "verdict": "allow",
+      "flowType": "llm",
+      "source": "fixture",
+      "traceId": "sample",
+      "detail": "llm",
+      "latencyMs": 12,
+      "atespace": "example"
+    },
+    {
+      "id": "example-5",
+      "ts": "2025-01-01T00:00:05Z",
+      "actor": "assistant",
+      "stage": "egress",
+      "target": "api.example",
+      "hop": "sandbox>egress>external",
+      "verdict": "allow",
+      "flowType": "egress_allow",
+      "source": "fixture",
+      "traceId": "sample",
+      "detail": "egress_allow",
+      "latencyMs": 12,
+      "atespace": "example"
+    },
+    {
+      "id": "example-6",
+      "ts": "2025-01-01T00:00:06Z",
+      "actor": "assistant",
+      "stage": "egress",
+      "target": "restricted.example",
+      "hop": "sandbox>egress>blocked",
+      "verdict": "block",
+      "flowType": "egress_block",
+      "source": "fixture",
+      "traceId": "sample",
+      "detail": "egress_block",
+      "latencyMs": 12,
+      "atespace": "example"
+    }
+  ]
+}

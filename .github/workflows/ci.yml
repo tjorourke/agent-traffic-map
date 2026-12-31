@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web build and offline e2e
+    runs-on: ubuntu-24.04  # the locked Playwright has no Chromium build for newer images
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Unit tests
+        run: node --test e2e/*.test.mjs
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser suites (Simulated mode, no cluster)
+        run: npm run e2e
+        env:
+          # The runner has no GPU, so the frame-rate check in glass.mjs uses a lower bar here.
+          MIN_FPS: 8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: server/dist
+          include-hidden-files: true
+          retention-days: 1
+
+  go:
+    name: Go vet, test and build
+    runs-on: ubuntu-24.04  # the locked Playwright has no Chromium build for newer images
+    timeout-minutes: 15
+    needs: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: server/dist
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -trimpath -o /tmp/agent-traffic-map ./server

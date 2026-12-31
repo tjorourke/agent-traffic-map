@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-flow-ui
+  namespace: agent-flow-ui
+  labels: {app: agent-flow-ui}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: agent-flow-ui}
+  template:
+    metadata:
+      labels: {app: agent-flow-ui}
+      annotations: {agent-flow-ui/context: ""}
+    spec:
+      serviceAccountName: agent-flow-ui
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: agent-flow-ui:local
+          imagePullPolicy: Never
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: DATA_DIR, value: /data}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: {fieldPath: metadata.namespace}
+            # Keeps the Go heap under the memory limit below: a long history query is
+            # collected sooner instead of the container being killed. Change both together.
+            - {name: GOMEMLIMIT, value: 800MiB}
+            - name: CLUSTER_NAME
+              valueFrom:
+                fieldRef: {fieldPath: "metadata.annotations['agent-flow-ui/context']"}
+          # CLICKHOUSE_URL, _DATABASE, _USER and _PASSWORD. Optional: without the
+          # Secret the app runs and reports ClickHouse as not configured.
+          envFrom:
+            - configMapRef: {name: agent-flow-ui-settings, optional: true}
+            - secretRef: {name: agent-flow-ui-clickhouse, optional: true}
+            # DEMO_* sign-in for Run demo and Ask the Factory (connect-demo.sh).
+            # The token stays in the server.
+            - secretRef: {name: agent-flow-ui-demo, optional: true}
+            # AUTH_* for sign-in through Keycloak (connect-auth.sh). Without it the
+            # app is read-only: every write endpoint answers 503.
+            - secretRef: {name: agent-flow-ui-auth, optional: true}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: clickhouse-auth, mountPath: /etc/clickhouse-auth, readOnly: true}
+      volumes:
+        # Recordings and config snapshots, kept across rollouts.
+        - name: data
+          persistentVolumeClaim: {claimName: agent-flow-ui-data}
+        # The configured read-only login (readonly=1) as files, used when the
+        # environment does not carry it.
+        - name: clickhouse-auth
+          secret:
+            secretName: agent-flow-ui-clickhouse
+            optional: true
+            defaultMode: 0440
+            items:
+              - {key: CLICKHOUSE_USER, path: username}
+              - {key: CLICKHOUSE_PASSWORD, path: password}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-flow-ui
+  namespace: agent-flow-ui
+spec:
+  selector: {app: agent-flow-ui}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-flow-ui-data
+  namespace: agent-flow-ui
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: {storage: 256Mi}

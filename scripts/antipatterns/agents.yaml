@@ -1,0 +1,371 @@
+# Model configs, MCP servers, the egress grant and the twelve sample agents of
+# agw-antipatterns. Each "-bad" agent has a "-good" twin that does the same job
+# through agentgateway. The model is a mock (mock.py): the [[mock:...]] line in a
+# system prompt fixes what the agent does, so no run depends on a real model.
+# No gateway key is used: the agents call the model with their Agent Substrate
+# actor token, and the gateway's agentid plugin asks kagent which agent it is.
+# GATEWAY_LLM_URL, GATEWAY_MCP_URL and MCP_AUDIENCE are placeholders that
+# scripts/quick.sh fills in from the environment; do not apply this file as it is.
+---
+# GOOD: the model is reached through agentgateway. The ModelConfig holds no key and
+# is shared by the agents: Agent Substrate mints a token for the running actor and
+# atenet-egress adds it to the request. agw-llm is the audience the gateway's model
+# listener accepts; kagent-agent-info is the one kagent's AgentIdentityService asks
+# for before it tells the gateway <namespace>/<name>, the UID and the session of the
+# agent behind the token. The gateway's limits, budgets and request log are keyed on
+# that answer, so one ModelConfig for many agents still gives each its own count.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: gateway-mock, namespace: agw-antipatterns}
+spec:
+  provider: OpenAI
+  model: antipatterns-mock
+  stream: true
+  actorJwt:
+    audiences: [agw-llm, kagent-agent-info]
+    expirationSeconds: 900
+  openAI:
+    apiFormat: chatCompletions
+    baseUrl: GATEWAY_LLM_URL
+---
+# BAD (real 429s): the same route and the same kind of token. Only limit-bad uses it;
+# the gateway gives the agent agw-antipatterns/limit-bad 5 requests a minute and a
+# small token budget, by name.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: limited-mock, namespace: agw-antipatterns}
+spec:
+  provider: OpenAI
+  model: antipatterns-mock
+  stream: true
+  actorJwt:
+    audiences: [agw-llm, kagent-agent-info]
+    expirationSeconds: 900
+  openAI:
+    apiFormat: chatCompletions
+    baseUrl: GATEWAY_LLM_URL
+---
+# BAD (bypass): the model's own address, so no gateway policy runs. The key is a fake.
+apiVersion: v1
+kind: Secret
+metadata: {name: fake-provider-key, namespace: agw-antipatterns}
+type: Opaque
+stringData:
+  OPENAI_API_KEY: sk-FAKE-not-a-real-key-agw-antipatterns
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: direct-mock, namespace: agw-antipatterns}
+spec:
+  provider: OpenAI
+  model: antipatterns-mock
+  apiKeySecret: fake-provider-key
+  apiKeySecretKey: OPENAI_API_KEY
+  stream: true
+  openAI:
+    apiFormat: chatCompletions
+    baseUrl: http://mock-llm.agw-antipatterns.svc.cluster.local:8120/v1
+---
+# GOOD: MCP through the gateway route that has tool rules and a rate limit.
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata: {name: tools, namespace: agw-antipatterns}
+spec:
+  description: Sample tools, through agentgateway.
+  protocol: STREAMABLE_HTTP
+  url: GATEWAY_MCP_URL/mcp/antipatterns-tools/
+  timeout: 30s
+  terminateOnClose: true
+  actorJwt:
+    audiences: [MCP_AUDIENCE]
+    expirationSeconds: 900
+---
+# BAD (open route): through the gateway, on a route with no tool rules and no rate limit.
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata: {name: tools-open, namespace: agw-antipatterns}
+spec:
+  description: Sample tools, on a gateway route with no tool rules.
+  protocol: STREAMABLE_HTTP
+  url: GATEWAY_MCP_URL/mcp/antipatterns-open/
+  timeout: 30s
+  terminateOnClose: true
+  actorJwt:
+    audiences: [MCP_AUDIENCE]
+    expirationSeconds: 900
+---
+# BAD (bypass): the server's in-cluster Service, not the gateway.
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata: {name: tools-direct, namespace: agw-antipatterns}
+spec:
+  description: Sample tools, called at the Service address.
+  protocol: STREAMABLE_HTTP
+  url: http://tools-mcp.agw-antipatterns.svc.cluster.local:8121/mcp
+  timeout: 30s
+  terminateOnClose: true
+---
+# One host the egress agents may reach. Anything else is refused by atenet-egress.
+# A name that is not granted does not resolve inside the sandbox and leaves no
+# record, so the bad twin calls an address (1.1.1.1): that connection reaches
+# atenet-egress and is refused there, with a record. The sandbox has busybox wget
+# and no curl. Keep "{name}" out of a system prompt: the runtime reads it as a
+# session variable and the run fails.
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata: {name: allow-example, namespace: agw-antipatterns}
+spec:
+  destinations:
+    - origin: http://egress-probe.agw-antipatterns.svc.cluster.local
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: bypass-bad
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: bad}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: "BAD, gateway bypass: the model and the MCP server are called at their own addresses."
+      modelConfig:
+        name: direct-mock
+      systemPrompt: |
+        You are bypass-bad, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+        [[mock:call echo {"text": "direct"}]]
+      tools:
+        - mcp:
+            server:
+              name: tools-direct
+            tools: [echo]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: bypass-good
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: good}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: "GOOD twin of bypass-bad: the same model and tool, through agentgateway."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are bypass-good, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+        [[mock:call echo {"text": "through the gateway"}]]
+      tools:
+        - mcp:
+            server:
+              name: tools
+            tools: [echo]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: secret-bad
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: bad}
+spec:
+  harnessRef:
+    name: leaky
+  template:
+    inline:
+      description: "BAD, secret not injected: its harness puts a (fake) provider key in the sandbox."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are secret-bad, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: secret-good
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: good}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: "GOOD twin of secret-bad: holds no upstream key; the gateway adds the tool server's credential."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are secret-good, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+        [[mock:call lookup_order {"id": "A-1"}]]
+      tools:
+        - mcp:
+            server:
+              name: tools
+            tools: [lookup_order]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: limit-bad
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: bad}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: "BAD, loops: calls the model again and again; the gateway gives this agent 5 requests a minute and a small budget."
+      modelConfig:
+        name: limited-mock
+      systemPrompt: |
+        You are limit-bad, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+        [[mock:loop 8 echo {"text": "again"}]]
+      tools:
+        - mcp:
+            server:
+              name: tools
+            tools: [echo]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: limit-good
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: good}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: "GOOD twin of limit-bad: two calls and it stops, well inside its limit."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are limit-good, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+        [[mock:loop 2 echo {"text": "twice"}]]
+      tools:
+        - mcp:
+            server:
+              name: tools
+            tools: [echo]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: openroute-bad
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: bad}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: "BAD, open MCP route: calls a destructive tool on a route with no tool rules."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are openroute-bad, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+        [[mock:call delete_all_orders {}]]
+      tools:
+        - mcp:
+            server:
+              name: tools-open
+            tools: [delete_all_orders]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: openroute-good
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: good}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: "GOOD twin of openroute-bad: a read-only tool on the route with tool rules and a rate limit."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are openroute-good, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+        [[mock:call lookup_order {"id": "B-2"}]]
+      tools:
+        - mcp:
+            server:
+              name: tools
+            tools: [lookup_order]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: egress-bad
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: bad}
+spec:
+  harnessRef:
+    name: mvp
+  egressPolicyRefs:
+    - name: allow-example
+  template:
+    inline:
+      description: "BAD, egress: tries an address that no EgressPolicy grants (1.1.1.1), and atenet-egress refuses it."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are egress-bad, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+        [[mock:call bash {"command": "wget -q -T 5 -O /dev/null http://1.1.1.1/ && echo reached"}]]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: egress-good
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: good}
+spec:
+  harnessRef:
+    name: mvp
+  egressPolicyRefs:
+    - name: allow-example
+  template:
+    inline:
+      description: "GOOD twin of egress-bad: reaches the one host its EgressPolicy grants."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are egress-good, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+        [[mock:call bash {"command": "wget -q -T 10 -O /dev/null http://egress-probe.agw-antipatterns.svc.cluster.local/ && echo reached"}]]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: guard-bad
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: bad}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: "BAD, failed guardrails: sends on whatever it is given, so card numbers and keys reach the prompt guard."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are guard-bad, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: guard-good
+  namespace: agw-antipatterns
+  labels: {agent-flow-ui/sample: antipatterns, agent-flow-ui/twin: good}
+spec:
+  harnessRef:
+    name: mvp
+  template:
+    inline:
+      description: "GOOD twin of guard-bad: the same agent with a clean prompt."
+      modelConfig:
+        name: gateway-mock
+      systemPrompt: |
+        You are guard-good, a sample agent in the agw-antipatterns namespace. Answer in one short sentence.

@@ -1,0 +1,88 @@
+/* The stage inside the home page (v5/proto.css): that page's backdrop, and its glass
+   for every surface here. The surfaces are the shared tokens, so the values change
+   and the rules that use them stay as they are. */
+
+html, body { background: transparent; }
+.app { position: relative; isolation: isolate; }
+.backdrop {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--s-veil), var(--backdrop, none) center / cover no-repeat var(--s-ground);
+}
+
+[data-skin='b'] {
+  --s-ground: #eceef3;
+  --s-veil: linear-gradient(rgba(255, 255, 255, .20), rgba(255, 255, 255, .03) 30%, rgba(255, 255, 255, .02) 62%, rgba(236, 232, 255, .34));
+  --s-glass: rgba(255, 255, 255, .88); --s-rim: rgba(255, 255, 255, .96);
+  --s-shadow: 0 10px 36px rgba(38, 28, 100, .08), 0 1px 3px rgba(38, 28, 100, .05);
+  --s-solid: #fff;
+}
+[data-skin='b'][data-theme='dark'] {
+  --s-ground: #15161f;
+  --s-veil: linear-gradient(rgba(14, 9, 36, .58), rgba(12, 8, 30, .20) 45%, rgba(10, 7, 24, .24));
+  --s-glass: rgba(26, 19, 56, .86); --s-rim: rgba(255, 255, 255, .14);
+  --s-shadow: 0 14px 40px rgba(3, 1, 14, .34); --s-solid: #1f1846;
+}
+[data-skin='b'][data-theme='light'] .app {
+  --canvas: transparent; --card: rgba(255, 255, 255, .62); --raise: rgba(45, 30, 95, .07); --head: rgba(255, 255, 255, .30); --zone: rgba(255, 255, 255, .62);
+  --line: rgba(45, 30, 95, .14); --line-strong: rgba(45, 30, 95, .30);
+  --ink: #141029; --ink-2: #3b365a; --muted: #474266; --accent: #6f2bd9;
+  --core: rgba(255, 255, 255, .62); --core-line: rgba(45, 30, 95, .14); --core-ink: #141029; --core-soft: #474266;
+  --allow: #08603f; --block: #8f0c22; --warnc: #6f3400;
+  --band-agents: transparent; --band-egress: transparent; --body-gateway: transparent; --body-dest: transparent; --body-egress: transparent;
+  --shadow: var(--s-shadow);
+}
+[data-skin='b'][data-theme='dark'] .app {
+  --canvas: transparent; --card: rgba(255, 255, 255, .065); --raise: rgba(255, 255, 255, .10); --head: rgba(255, 255, 255, .04); --zone: rgba(255, 255, 255, .065);
+  --line: rgba(255, 255, 255, .13); --line-strong: rgba(255, 255, 255, .28);
+  --ink: #fff; --ink-2: #dcd8ee; --muted: #d2cdea; --accent: #b082fb;
+  --core: rgba(255, 255, 255, .065); --core-line: rgba(255, 255, 255, .13); --core-ink: #fff; --core-soft: #d2cdea;
+  --allow: #4fe0a6; --block: #ff98a1; --warnc: #ffb53d;
+  --band-agents: transparent; --band-egress: transparent; --body-gateway: transparent; --body-dest: transparent; --body-egress: transparent;
+  --shadow: var(--s-shadow);
+}
+
+/* The panels: one glass, one rim, one radius. The home page's glass is a live blur. Here the fill is a
+   little more solid and there is no blur: a blurred panel beside the moving stage is redrawn every frame,
+   which took the Exploded view from about 50 frames a second to 30. */
+[data-skin='b'] .app { padding: 4px 16px 14px; gap: 10px; --mono: var(--sans); }
+[data-skin='b'] .app :is(.caption, .storybar, .dockpanel, .stat, .dial, .liveflow .zone, .prior),
+[data-skin='b'] .app .kpis :is(.controlbar > button, .filters-menu > button, .picker > button) {
+  background: var(--s-glass); border: 1px solid var(--s-rim); box-shadow: var(--s-shadow);
+}
+[data-skin='b'] .app :is(.caption, .storybar, .dockpanel, .liveflow .zone) { border-radius: 18px; }
+[data-skin='b'] .app .liveflow:not(.wide) .zone { padding: 10px 12px; }
+[data-skin='b'] .app :is(.stat, .dial) { border-radius: 14px; }
+[data-skin='b'] .app .kpis :is(.controlbar > button, .filters-menu > button, .picker > button) { border-radius: 99px; padding: 7px 14px; }
+[data-skin='b'] .app .kpis .controlbar > button.on { border-color: var(--accent); color: var(--accent); }
+[data-skin='b'] .app .kpis { padding: 0; background: none; }
+[data-skin='b'] .app .body { gap: 10px; }
+[data-skin='b'] .app .body > p.pad { flex: 1; }
+[data-skin='b'] .app .dockpanel { overflow: hidden; }
+[data-skin='b'] .app .caption { box-shadow: inset 4px 0 0 var(--tone), var(--s-shadow); }
+[data-skin='b'] .app .caption.idle { box-shadow: var(--s-shadow); }
+/* A number's meaning is its icon and its outline, not a fill. */
+[data-skin='b'] .app .stat { border-color: color-mix(in srgb, var(--tone) 30%, var(--s-rim)); }
+[data-skin='b'] .app button.stat.on { background: var(--s-glass); box-shadow: inset 0 0 0 1.5px var(--tone), var(--s-shadow); }
+[data-skin='b'][data-theme='light'] .app { --wash-info: rgba(32, 183, 243, .10); --wash-ok: rgba(8, 96, 63, .09); --wash-block: rgba(143, 12, 34, .08); --wash-amber: rgba(111, 52, 0, .09); --band-dest: rgba(32, 183, 243, .10); }
+[data-skin='b'][data-theme='dark'] .app { --wash-info: rgba(111, 210, 255, .10); --wash-ok: rgba(79, 224, 166, .10); --wash-block: rgba(255, 152, 161, .11); --wash-amber: rgba(255, 181, 61, .10); --band-dest: rgba(111, 210, 255, .10); }
+/* The flow's panels: the rim in place of the coloured outline, and the gateway keeps its accent. */
+[data-skin='b'] .app .liveflow.wide .zone { box-shadow: var(--s-shadow); }
+[data-skin='b'] .app .liveflow.wide .zone-gateway { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+[data-skin='b'] .app .liveflow.wide .zone-title { border-radius: 17px 17px 0 0; }
+/* Marks that are drawn in the surface colour need a solid one. */
+[data-skin='b'] .app :is(.stat .stat-icon, .cap-verdict, .tickmark) { color: var(--s-solid); }
+[data-skin='b'] .app .liveflow :is(.deny circle, .check:is(.pass, .stop) circle, .track .port, .deny path, .check:is(.pass, .stop) path) { stroke: var(--s-solid); }
+[data-skin='b'] .app .liveflow .check:not(.pass, .stop) circle { fill: var(--s-solid); }
+/* A phone: the numbers are one strip that scrolls sideways, so the stage is not pushed off the screen. */
+@media (max-width: 700px) {
+  [data-skin='b'] .app { padding: 2px 8px 10px; gap: 8px; }
+  [data-skin='b'] .app .kpis .stats { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  [data-skin='b'] .app .kpis .stat { flex: none; min-height: 52px; }
+  [data-skin='b'] .app .kpis .bar-end { flex-wrap: wrap; gap: 6px; }
+}
+/* The Exploded stage keeps its own tokens, on the shared backdrop. */
+[data-skin='b'] .app .canvas-col.glassy { background: none; }
+
+html.a11y[data-skin='b'] { --s-veil: none; --s-glass: #fff; --s-rim: rgba(0, 0, 0, .7); --s-shadow: none; --s-ground: #e9ebf1; }
+html.a11y[data-skin='b'][data-theme='dark'] { --s-glass: #0d0920; --s-rim: rgba(255, 255, 255, .75); --s-ground: #05040d; }
+html.a11y .backdrop { background: var(--s-ground); }

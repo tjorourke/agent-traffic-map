@@ -1,0 +1,6 @@
+web/node_modules
+server/dist/assets
+k8s
+*.md
+docs
+.github
