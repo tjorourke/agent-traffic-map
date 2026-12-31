@@ -33,8 +33,22 @@ const fromAgents = (l, names = true) => {
   const agents = a.length ? `${plural(a.length, 'agent')}${names && a.length <= 3 ? ` (${a.map(x => x.name).join(', ')})` : ''}` : '';
   return all.length ? `from ${[agents, rest].filter(Boolean).join(' and ')}` : '';
 };
+const pluralPolicies = n => n === 1 ? '1 policy' : n.toLocaleString('en-GB') + ' policies';
+// Distinct senders, identified by the instance key, so agents with the same name on different instances count separately.
+const fromSenders = l => {
+  const ids = new Set(); let outsiders = false;
+  for (const r of l) {
+    if (!(r.calls > 0)) continue;
+    if (r.agent === OUTSIDERS) { outsiders = true; continue; }
+    const a = A[r.agent];
+    if (a) ids.add(a.instanceKey || [a.issuer || a.instance || '', a.namespace || '', a.name || a.id].join('/'));
+  }
+  const agents = ids.size ? plural(ids.size, 'agent') : '';
+  const rest = outsiders ? 'callers that are not agents' : '';
+  return ids.size || outsiders ? 'from ' + [agents, rest].filter(Boolean).join(' and ') : '';
+};
 // Card form: "N requests, M denied" then "(from K agents)".
-const countLines = l => denOf(l) ? [`${reqs(callsOf(l))}, ${denOf(l)} denied`, `(${fromAgents(l, false)})`] : [`${reqs(callsOf(l))}, none denied`, ''];
+const countLines = l => denOf(l) ? [`${reqs(callsOf(l))}, ${denOf(l)} denied`, `(${fromSenders(l)})`] : [`${reqs(callsOf(l))}, none denied`, ''];
 const gwRoutes = id => ROUTES.filter(r => r.via.includes(id) && !(r.denied && r.via.indexOf(r.denied.at) < r.via.indexOf(id)));
 const deniedAt = id => ROUTES.filter(r => r.denied && r.denied.at === id);
 // What a gateway's card shows: its traffic, counting only the denials it made itself.
@@ -256,44 +270,35 @@ function topoLayout() {
   ids.sort((a, b) => (many ? home(a) - home(b) : 0) || rank(a) - rank(b) || calls(b) - calls(a));
   if (more.length) ids.push('more');
   const n = ids.length, top = 148, EXT = TOPO.EXT, bottom = 505 + EXT;
-  const [gy0, gy1] = [TOPO.GY[0], TOPO.GY[1] + EXT], gap = 14, availH = Math.max(180, gy1 - gy0);
-  const wrapPol = (names, maxW, maxLines) => {
-    const out = []; let cur = "";
-    for (const nm of names) {
-      const cand = cur ? cur + " · " + nm : nm;
-      if (cand.length <= maxW || !cur) { cur = cand; }
-      else { out.push(cur); cur = nm; if (out.length >= maxLines - 1) break; }
-    }
-    if (cur) out.push(cur);
-    const usedCount = out.join(" · ").split(" · ").filter(Boolean).length;
-    if (names.length > usedCount && out.length) out[out.length - 1] += ` +${names.length - usedCount} more`;
-    return out;
-  };
-  const gwLinesFor = (g, compact) => {
-    const names = (g.policies || []).map(p => p.name);
-    if (isLive()) {
-      if (!names.length) return [g.error ? "admin read failed" : "no policy read"];
-      return wrapPol(names, 28, compact ? 2 : 4);
-    }
-    const src = names.length ? names : ["jwt-auth", "tool-authz", "prompt-guard", "rate-limit", "token-budget", "provider-keys"];
-    return wrapPol(src, 28, compact ? 2 : 4);
-  };
-  const boxHeights = gws.map(g => {
-    const lines = gwLinesFor(g, many);
-    const ideal = 114 + lines.length * 16 + 14;
-    const cap = many ? Math.max(122, Math.floor((availH - gap * (gws.length - 1)) / gws.length)) : Math.min(240, Math.max(176, availH - 120));
-    return Math.min(ideal, cap);
+  const topLabels = [ROUTES.filter(r => r.bypass), ROUTES.filter(r => isEgress(r) && r.denied)].filter(R => callsOf(R)).length;
+  const [gy0, gy1] = [topLabels ? TOPO.GY[0] + 14 + (topLabels - 1) * 24 : TOPO.GY[0], TOPO.GY[1] + EXT], gap = 14, availH = Math.max(180, gy1 - gy0);
+  const spotId0 = d => ids.includes(d) ? d : 'more';
+  const throughFor = g => ids.filter(d => many ? ROUTES.some(r => !offGw(r) && gwOf(r) === g.id && spotId0(r.to) === d) : true);
+  const laneLayouts = gws.map(g => {
+    const through = throughFor(g);
+    const active = through.filter(d => ROUTES.some(r => !offGw(r) && gwOf(r) === g.id && spotId0(r.to) === d));
+    const m = active.length;
+    const cap = Math.max(140, Math.floor((availH - gap * Math.max(0, gws.length - 1)) / Math.max(1, gws.length)) - (many ? 0 : 60));
+    const step = m > 1 ? Math.max(2, Math.min(16, (cap - 92 - 26) / (m - 1))) : 0;
+    const height = Math.ceil(92 + 26 + Math.max(0, m - 1) * step);
+    return { through, active, step, height };
   });
+  const boxHeights = laneLayouts.map(l => l.height);
   const totalBoxH = boxHeights.reduce((a, b) => a + b, 0) + gap * Math.max(0, gws.length - 1);
   let curY = Math.round(gy0 + Math.max(0, (availH - totalBoxH) / 2));
-  const boxes = gws.map((g, k) => { const y0 = curY, y1 = curY + boxHeights[k]; curY = y1 + gap; return { id: g.id, y0, y1, lines: gwLinesFor(g, many) }; });
+  const boxes = gws.map((g, k) => {
+    const y0 = curY, y1 = curY + boxHeights[k]; curY = y1 + gap;
+    return { id: g.id, y0, y1, lane0: y0 + 105, lane1: y1 - 13 };
+  });
   const spotId = d => ids.includes(d) ? d : 'more';
   // With several gateways each box has its own lanes, one for every destination reached through it.
   const lanes = {};
-  boxes.forEach(b => {
-    const through = ids.filter(d => many ? ROUTES.some(r => !offGw(r) && gwOf(r) === b.id && spotId(r.to) === d) : true);
-    const lo = b.y0 + 30, hi = b.y1 - 30, m = through.length, step = m > 1 ? Math.min(24, (hi - lo) / (m - 1)) : 0;
-    through.forEach((d, j) => { lanes[b.id + "|" + d] = (lo + hi) / 2 + (j - (m - 1) / 2) * step; });
+  boxes.forEach((b, k) => {
+    const { through, active, step } = laneLayouts[k];
+    through.forEach(d => {
+      const j = active.indexOf(d);
+      lanes[b.id + "|" + d] = j < 0 ? (b.lane0 + b.lane1) / 2 : b.lane0 + j * step;
+    });
   });
   const list = ids.map((d, i) => {
     const one = n === 1 ? 320 : top + i * Math.min(64, (bottom - top) / (n - 1));
@@ -316,6 +321,31 @@ function routePath(L, r, y0, off = 0, denied = false) {
   return { p: p + `L${G1[1]},${lane}${bez(G1[1], lane, DX, o.y)}`, end: null };
 }
 let topoTick = () => {}, TOPO_PARTIAL = false;
+function instanceHeader(g, clash) {
+  let label = String(g.key || 'default');
+  if (label.includes('://')) {
+    try { label = new URL(label).host || label; } catch {}
+  } else if (label.includes('/') && g.issuer) {
+    try { label = new URL(g.issuer).host; } catch { label = g.issuer; }
+  }
+  const width = t => t.length * 6.25;
+  const badgeW = clash ? clash.length * 5.5 + 10 : 0;
+  const avail = 192;
+  const lines = [];
+  if (width(label) + badgeW <= avail) return { label, lines: [label], stacked: false };
+  let rest = label;
+  while (width(rest) > avail) {
+    let cut = Math.floor(avail / 6.25);
+    const part = rest.slice(0, cut);
+    const sep = Math.max(part.lastIndexOf('.'), part.lastIndexOf('-'), part.lastIndexOf('/'), part.lastIndexOf('_'), part.lastIndexOf(' '));
+    if (sep > 3) cut = sep + 1;
+    lines.push(rest.slice(0, cut)); rest = rest.slice(cut);
+  }
+  if (rest) lines.push(rest);
+  const stacked = !!clash && width(lines[lines.length - 1]) + badgeW > avail;
+  return { label, lines, stacked };
+}
+
 function topology() {
   const { AX, G1, DX } = TOPO, lod = lodOn(), live = isLive();
   // The left column first: it says how tall the canvas has to be, and the rest is laid out to that height.
@@ -338,12 +368,14 @@ function topology() {
   const kagentBoxes = [];
   let colEnd = lod ? plan.end : 0;
   if (!lod) {
-    const padTop = 24, padBot = 20, boxGap = 10, rowGap = tall ? 8 : 5;
-    const boxNh = tall ? 52 : nh;
+    const padBot = 24, boxGap = 10, rowGap = tall ? 6 : 5;
+    const boxNh = tall ? 62 : nh;
     let cy = 60;
     for (const g of instGroups) {
       const y0 = cy;
-      cy += padTop;
+      const clashBefore = (issCounts.get(g.issuer) || 0) > 1 ? 'shared issuer' : g.agents.some(a => a.nameClash) ? 'name clash' : '';
+      const header = instanceHeader(g, clashBefore);
+      cy += 28 + (header.lines.length - 1 + (header.stacked ? 1 : 0)) * 14;
       for (let i = 0; i < g.agents.length; i++) {
         const a = g.agents[i];
         AY[a.id] = Math.round(cy + boxNh / 2);
@@ -375,9 +407,23 @@ function topology() {
   const spread = (list, x, room) => list.length < 2 ? 0 : (list.indexOf(x) - (list.length - 1) / 2) * Math.min(5, room / (list.length - 1));
   const paths = pairs.map(x => {
     const den = x.R.every(r => r.denied), r = x.R.find(r => !r.denied) || x.R[0];
-    const { p, end } = routePath(L, r, AY[x.a] + spread(perA[x.a], x, nh * .6), spread(perD[x.d], x, L.many ? 14 : 24), den);
-    const cred = x.R.some(z => z.cred === 'injected' || (!live && !z.bypass && z.cred !== 'none')) ? 'injected' : x.R.some(z => z.cred === 'none' || (!live && z.bypass)) ? 'none' : 'unknown'; const bauth = !offGw(r) && (x.R.some(z => z.backendAuth) || (!live && isLLM(r))); const ay = AY[x.a] + spread(perA[x.a], x, nh * .6); const ly = L.lane(r.to, r.denied?.at && r.denied.at !== 'egress' ? r.denied.at : gwOf(r)) + spread(perD[x.d], x, L.many ? 14 : 24); return { p, end, a: x.a, c: r.bypass ? 'var(--amber)' : isEgress(r) ? (den ? 'var(--red)' : 'var(--muted)') : A[x.a].c, calls: callsOf(x.R), dash: offGw(r), thin: isEgress(r) && !den, to: r.to, gw: offGw(r) ? '' : gwOf(r), hist: !!x.hist, cred, bauth, ay, ly, egress: isEgress(r), den };
+    const { p, end } = routePath(L, r, AY[x.a] + spread(perA[x.a], x, nh * .6), 0, den);
+    const cred = x.R.some(z => z.cred === 'injected' || (!live && !z.bypass && z.cred !== 'none')) ? 'injected' : x.R.some(z => z.cred === 'none' || (!live && z.bypass)) ? 'none' : 'unknown'; const bauth = !offGw(r) && (x.R.some(z => z.backendAuth) || (!live && isLLM(r))); const ay = AY[x.a] + spread(perA[x.a], x, nh * .6); const ly = L.lane(r.to, r.denied?.at && r.denied.at !== 'egress' ? r.denied.at : gwOf(r)); return { p, end, a: x.a, c: r.bypass ? 'var(--amber)' : isEgress(r) ? (den ? 'var(--red)' : 'var(--muted)') : A[x.a].c, calls: callsOf(x.R), dash: offGw(r), thin: isEgress(r) && !den, to: r.to, gw: offGw(r) ? '' : gwOf(r), hist: !!x.hist, cred, bauth, ay, ly, egress: isEgress(r), den };
   });
+  const placedEnds = [];
+  for (const o of paths) {
+    if (!o.end || o.dash) continue;
+    const [x, y] = o.end;
+    let nx = x;
+    const clash = px => placedEnds.some(q => Math.abs(q[0] - px) < 15 && Math.abs(q[1] - y) < 15);
+    while (clash(nx) && nx - 17 > G1[0] + 14) nx -= 17;
+    if (nx !== x) {
+      const old = 'L' + (G1[1] - 26) + ',' + y;
+      if (o.p.endsWith(old)) o.p = o.p.slice(0, -old.length) + 'L' + (nx - 6) + ',' + y;
+      o.end = [nx, y];
+    }
+    placedEnds.push(o.end);
+  }
   const bypassRoutes = ROUTES.filter(r => r.bypass), bypassN = callsOf(bypassRoutes);
   const egressRoutes = ROUTES.filter(isEgress), blockedOut = egressRoutes.filter(r => r.denied), blockedN = callsOf(blockedOut);
 
@@ -410,21 +456,36 @@ function topology() {
     <text x="${x0 + 22}" y="${y + 3.8}" font-size="${nh < 20 ? 10.5 : 11.5}" font-weight="600" style="fill:var(--ink)">${fit(a.name, x0 > 18 ? 20 : 22)}<title>${a.name}</title></text>
     <text class="count" x="204" y="${y + 3.8}" text-anchor="end" font-size="10.5" style="fill:${a.denied ? 'var(--red)' : 'var(--muted)'}">${fmtN(c)}</text></g>`; };
   const tag = (x, y, t) => `<rect x="${x}" y="${y - 9}" width="36" height="18" rx="5" style="fill:var(--track)"/><text x="${x + 18}" y="${y + 4}" text-anchor="middle" font-size="10" font-weight="600" style="fill:var(--ink)">${t}</text>`;
-  const gwCount = (id, x, y) => { const [a, b] = countLines(gwSeen(id)); return `<text class="count" x="${x}" y="${y}" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--ink)">${a}</text><text x="${x}" y="${y + 15}" text-anchor="middle" font-size="11" style="fill:var(--red)">${b}</text>`; };
-  const gwBox = (g, x0, x1, y0, y1, compact) => {
-    const b = L.boxes.find(x => x.id === g.id);
-    const chips = b?.lines || ["no policy read"];
+  const gwBox = (g, x0, x1, y0, y1) => {
     const sub = g.name === "agentgateway" ? fit(g.sub || "", 30) : fit(g.name, 28);
     const cx = (x0 + x1) / 2;
-    const countY = y0 + 80;
-    const polY0 = y0 + 114;
-    return `<g class="gwbox" data-open="gateway:${g.id}" tabindex="0" role="button" aria-label="${gwLabel(g)}"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="18" style="fill:var(--glass2);stroke:color-mix(in srgb,var(--accent) 55%,transparent)" stroke-width="1.2"/>
-    <text x="${cx}" y="${y0 + 24}" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--ink)">agentgateway</text>
-    <text x="${cx}" y="${y0 + 41}" text-anchor="middle" font-size="11" style="fill:var(--muted)">${sub}</text>
-    <text class="carries" x="${cx}" y="${y0 + 57}" text-anchor="middle" font-size="10.5" font-weight="600" letter-spacing=".4" style="fill:var(--accent)">${carries(g)}</text>
-    ${gwCount(g.id, cx, countY)}
-    ${chips.map((c, i) => `<text class="gwpol" x="${cx}" y="${polY0 + i * 16}" text-anchor="middle" font-size="10.5" font-weight="500" style="fill:var(--muted)">${esc(c)}</text>`).join("")}</g>`;
+    const R = gwRoutes(g.id).filter(r => !offGw(r));
+    const policies = g.policies || [];
+    const policyLabel = policies.length ? pluralPolicies(policies.length) : g.error ? 'policies unknown' : 'no policy read';
+    const senders = fromSenders(R);
+    const details = [senders ? 'Requests ' + senders : '', policies.length ? 'Policies: ' + policies.map(p => p.name).join(', ') : policyLabel].filter(Boolean).join('. ');
+    return `<g class="gwbox" data-open="gateway:${g.id}" tabindex="0" role="button" aria-label="${esc(gwLabel(g) + '. ' + details)}"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="18" style="fill:var(--glass2);stroke:color-mix(in srgb,var(--accent) 55%,transparent)" stroke-width="1.2"/>
+    <text x="${cx}" y="${y0 + 19}" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--ink)">agentgateway</text>
+    <text x="${cx}" y="${y0 + 35}" text-anchor="middle" font-size="11" style="fill:var(--muted)">${esc(sub)}</text>
+    <text class="carries" x="${cx}" y="${y0 + 50}" text-anchor="middle" font-size="10.5" font-weight="600" letter-spacing=".4" style="fill:var(--accent)">${carries(g)}</text>
+    <text class="count" x="${cx}" y="${y0 + 66}" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--ink)">${countLines(gwSeen(g.id))[0]}</text>
+    <g class="gwpolicy" data-open="gateway:${g.id}" data-gwpolicy="${esc(g.id)}" tabindex="0" role="button" aria-label="${esc(policyLabel + '. ' + policies.map(p => p.name).join(', ') + '. Open the policy list')}">
+      <rect x="${cx - 55}" y="${y0 + 72}" width="110" height="17" rx="5" style="fill:transparent"/>
+      <text class="gwpol" x="${cx}" y="${y0 + 84}" text-anchor="middle" font-size="10.5" font-weight="500" style="fill:var(--accent)">${esc(policyLabel)}</text>
+    </g>
+    <line class="gwdivider" x1="${x0 + 12}" x2="${x1 - 12}" y1="${y0 + 93}" y2="${y0 + 93}" style="stroke:var(--hair)" pointer-events="none"/>
+    </g>`;
   };
+  const gwPolicyTips = D.gateways.map(g => {
+    const b = L.boxes.find(x => x.id === g.id);
+    if (!b) return '';
+    const names = (g.policies || []).map(p => p.name);
+    if (!names.length) names.push(g.error ? 'policies unknown' : 'no policy read');
+    const senders = fromSenders(gwRoutes(g.id).filter(r => !offGw(r)));
+    const all = senders ? ['Requests ' + senders, ...names] : names;
+    const w = 228, h = 14 + all.reduce((n, name) => n + Math.max(1, Math.ceil(String(name).length / 32)), 0) * 16, x = G1[1] + 10, y = Math.max(64, Math.min(b.y0 - 4, 704 + TOPO.EXT - 72 - h));
+    return `<foreignObject class="gwpoltip" data-gwpoltip="${esc(g.id)}" x="${x}" y="${y}" width="${w}" height="${h}" role="tooltip"><div xmlns="http://www.w3.org/1999/xhtml" class="gwpoltip-body">${all.map(n => '<div>' + esc(n) + '</div>').join('')}</div></foreignObject>`;
+  }).join('');
   const TYPE = { llm: 'LLM', mcp: 'MCP', a2a: 'A2A', bypass: 'DIRECT', egress: 'DIRECT' };
   const routeCred = r => {
     if (r.cred === "injected" || r.cred === "none") return r.cred;
@@ -452,7 +513,55 @@ function topology() {
   };
   // Denial counts sit on the lane where the refusal happens, spaced so they do not overlap.
   const used = [];
-  const pillFor = (d, at) => { const v = sum(r => r.denied && r.to === d && r.denied.at === at && !offGw(r)); if (!v || !L.spot(d)) return ''; const y = L.lane(d, at); let py = y; while (used.some(u => u[0] === at && Math.abs(u[1] - py) < 22)) py += 22; used.push([at, py]); const t = `${fmtN(v)} denied ${v === 1 ? 'request' : 'requests'}`; return linePill(G1[1] + 88, py, t, 'var(--red)', keyFor(ROUTES.filter(r => r.denied && r.to === d && !offGw(r) && (!L.many || r.denied.at === at)), 'denied', d), `${t} on the way to ${destName(d)}. Open`).replace('<g class="linepill"', `<g class="linepill" data-at="${at}"`); };
+  // Sample route geometry in SVG coordinates to find clear places for the denial labels.
+  const labelPoints = [];
+  if (showHist && ROUTES.some(r => r.denied)) {
+    const ns = 'http://www.w3.org/2000/svg', tmp = document.createElementNS(ns, 'svg');
+    tmp.setAttribute('style', 'position:absolute;visibility:hidden;width:0;height:0;pointer-events:none');
+    document.body.appendChild(tmp);
+    try {
+      const ds = paths.map(o => o.p);
+      if (lod) ds.push(...lodTrunks().map(o => o.p));
+      for (const d of ds) {
+        const el = document.createElementNS(ns, 'path'); el.setAttribute('d', d); tmp.appendChild(el);
+        const len = el.getTotalLength();
+        for (let u = 0; u <= len; u += 4) { const q = el.getPointAtLength(u); if (q.x >= G1[1] && q.x <= DX) labelPoints.push([q.x, q.y]); }
+      }
+    } finally { tmp.remove(); }
+  }
+  // Bucket sampled points by height so each candidate checks only nearby points.
+  const labelBuckets = new Map();
+  for (const q of labelPoints) {
+    const k = Math.floor(q[1] / 8);
+    if (!labelBuckets.has(k)) labelBuckets.set(k, []);
+    labelBuckets.get(k).push(q);
+  }
+  const pillFor = (d, at) => {
+    const v = sum(r => r.denied && r.to === d && r.denied.at === at && !offGw(r));
+    if (!v || !L.spot(d)) return '';
+    const y = L.lane(d, at), t = fmtN(v) + ' denied ' + (v === 1 ? 'request' : 'requests');
+    const w = Math.round(t.length * 5.9 + 18);
+    let best = null;
+    for (const px of [G1[1] + 32 + w / 2, (G1[1] + DX) / 2 + 12, DX - 14 - w / 2]) {
+      if (px - w / 2 < G1[1] + 22 || px + w / 2 > DX - 10) continue;
+      for (let py = 120; py <= H - 88; py += 3) {
+        const l = px - w / 2 - 5, r = px + w / 2 + 5, top = py - 17, bot = py + 17;
+        if (used.some(u => l < u.r && r > u.l && top < u.b && bot > u.t)) continue;
+        let crossings = 0;
+        for (let k = Math.floor(top / 8); k <= Math.floor(bot / 8); k++) {
+          for (const q of labelBuckets.get(k) || []) if (q[0] >= l && q[0] <= r && q[1] >= top && q[1] <= bot) crossings++;
+        }
+        const score = crossings * 10000 + Math.abs(py - y) + Math.abs(px - (G1[1] + 32 + w / 2)) * .15;
+        if (!best || score < best.score) best = { px, py, score, l, r, t: top, b: bot };
+      }
+    }
+    const px = best ? best.px : G1[1] + 32 + w / 2;
+    let py = best ? best.py : y;
+    if (!best) while (used.some(u => Math.abs(u.py - py) < 34)) py += 34;
+    if (best) used.push(best);
+    else used.push({ px, py, l: px - w / 2, r: px + w / 2, t: py - 17, b: py + 17 });
+    return linePill(px, py, t, 'var(--red)', keyFor(ROUTES.filter(r => r.denied && r.to === d && !offGw(r) && (!L.many || r.denied.at === at)), 'denied', d), t + ' on the way to ' + destName(d) + '. Open').replace('<g class="linepill"', '<g class="linepill" data-at="' + at + '"');
+  };
   const pills = !showHist ? '' : Object.keys(DEST).sort((a, b) => deniedTo(b) - deniedTo(a)).map(d => L.boxes.map(b => pillFor(d, b.id)).join('')).join('');
   const boxOf = id => L.boxes.find(b => b.id === id);
   const gaps = live ? `<rect x="18" y="640" width="1158" height="48" rx="13" style="fill:var(--glass2);stroke:var(--hair)"/>
@@ -485,7 +594,10 @@ function topology() {
     ${kagentBoxes.map(b => {
       const clash = b.hasIssClash ? 'shared issuer' : b.hasNameClash ? 'name clash' : '';
       const host = b.issuer ? b.issuer.replace('https://', '').replace('http://', '') : b.key;
-      return `<g class="kagentbox" data-instance="${esc(b.key)}"><rect x="10" y="${b.y0}" width="210" height="${b.y1 - b.y0}" rx="14" stroke-width="1.1"/><text x="20" y="${b.y0 + 16}" font-size="10.5" font-weight="600" style="fill:var(--ink)">${esc(fit('kagent · ' + b.key, clash ? 16 : 26))}<title>kagent instance ${esc(b.key)} (${esc(host)})</title></text>${clash ? `<text x="212" y="${b.y0 + 16}" text-anchor="end" font-size="9.5" font-weight="600" style="fill:var(--amber)">${clash}</text>` : ''}<text x="20" y="${b.y1 - 8}" font-size="9.5" style="fill:var(--muted)">issuer · cred-provider · atenet-egress</text></g>`;
+      const tip = 'kagent instance ' + b.key + ' (issuer: ' + (b.issuer || host) + ')';
+      const bh = instanceHeader(b, clash);
+      const badgeY = b.y0 + 17 + (bh.lines.length - 1 + (bh.stacked ? 1 : 0)) * 14;
+      return `<g class="kagentbox" data-instance="${esc(b.key)}"><title>${esc(tip)}</title><rect x="10" y="${b.y0}" width="210" height="${b.y1 - b.y0}" rx="14" stroke-width="1.1"/>${bh.lines.map((line, i) => '<text x="20" y="' + (b.y0 + 17 + i * 14) + '" font-size="10.5" font-weight="600" style="fill:var(--ink)">' + esc(line) + '<title>' + esc(tip) + '</title></text>').join('')}${clash ? '<text x="212" y="' + badgeY + '" text-anchor="end" font-size="9.5" font-weight="600" style="fill:var(--amber)">' + clash + '</text>' : ''}<text x="20" y="${b.y1 - 8}" font-size="9.5" style="fill:var(--muted)">issuer · cred-provider · atenet-egress</text></g>`;
     }).join('')}
     ${D.gateways.map(g => gwBox(g, G1[0], G1[1], boxOf(g.id).y0, boxOf(g.id).y1, L.many)).join('')}
     <defs><clipPath id="offgw"><path clip-rule="evenodd" d="M0,0H1194V${H}H0Z${L.boxes.map(b => `M${G1[0]},${b.y0}H${G1[1]}V${b.y1}H${G1[0]}Z`).join('')}"/></clipPath></defs>
@@ -495,14 +607,15 @@ function topology() {
     ${paths.filter(o => o.end).map(o => `<path class="end${o.hist ? ' hist' : ''}" data-a="${o.a}" d="M${o.end[0] - 4.5},${o.end[1] - 4.5}l9,9m0,-9l-9,9" style="stroke:var(--red)" stroke-width="2.4" stroke-linecap="round"/>`).join('')}
     ${(() => { const keyIcon = (x, y, col, tip, a) => `<g class="credkey" data-a="${a}" transform="translate(${x},${y})" style="pointer-events:none"><circle cx="0" cy="0" r="6" style="fill:var(--solid);stroke:${col}" stroke-width="1.2"/><circle cx="-1.8" cy="0" r="1.7" fill="none" style="stroke:${col}" stroke-width="1.2"/><path d="M0 0H3.6M2 0V1.8M3.4 0V1.5" style="stroke:${col}" stroke-width="1.1" stroke-linecap="round"/><title>${tip}</title></g>`; const seenA = new Set(), seenG = new Set(); return paths.filter(o => !o.hist).map(o => { let out = ""; if (o.cred === "injected" && !seenA.has(o.a)) { seenA.add(o.a); out += keyIcon(AX + 14, Math.round(o.ay), "var(--accent)", "Credential injected by atenet-egress", o.a); } if (o.bauth && !seenG.has(o.to)) { seenG.add(o.to); out += keyIcon(G1[1] + 10, Math.round(o.ly), "var(--accent2,var(--accent))", "Backend auth credential added by agentgateway", o.a); } return out; }).join(""); })()}
     ${[...paths].sort((a, b) => (a.dash && !a.egress ? 1 : 0) - (b.dash && !b.egress ? 1 : 0)).map(o => hitLine(edgeKey(o.a, o.to, o.dash), o.p, o.c, edgeLabel(o.a, o.to, o.dash, o.calls), 'offgw')).join('')}
-    ${bypassN && showHist ? linePill(590, 44, `bypass · ${agentsIn(bypassRoutes).length === 1 ? agentsIn(bypassRoutes)[0].name : plural(agentsIn(bypassRoutes).length, 'agent')} · ${reqs(bypassN)}`, 'var(--amber)', keyFor(bypassRoutes, 'direct'), `Gateway bypass, ${reqs(bypassN)}. Open`) : ''}
-    ${blockedN && showHist ? linePill(726, 24, `egress blocked · ${agentsIn(blockedOut).length === 1 ? agentsIn(blockedOut)[0].name : plural(agentsIn(blockedOut).length, 'agent')} · ${reqs(blockedN)}`, 'var(--red)', keyFor(blockedOut, 'egress'), `Egress blocked by atenet-egress, ${reqs(blockedN)}. Open`) : ''}
+    ${bypassN && showHist ? linePill(594, 64, `bypass · ${agentsIn(bypassRoutes).length === 1 ? agentsIn(bypassRoutes)[0].name : plural(agentsIn(bypassRoutes).length, 'agent')} · ${reqs(bypassN)}`, 'var(--amber)', keyFor(bypassRoutes, 'direct'), `Gateway bypass, ${reqs(bypassN)}. Open`) : ''}
+    ${blockedN && showHist ? linePill(594, bypassN ? 88 : 64, `egress blocked · ${agentsIn(blockedOut).length === 1 ? agentsIn(blockedOut)[0].name : plural(agentsIn(blockedOut).length, 'agent')} · ${reqs(blockedN)}`, 'var(--red)', keyFor(blockedOut, 'egress'), `Egress blocked by atenet-egress, ${reqs(blockedN)}. Open`) : ''}
     ${pills}
     ${lod ? `<g id="lodnodes">${lodNodes()}</g>${TA.map(a => small(a, 34)).join('')}${plan.more.map(m => `<text class="lodmore" x="46" y="${m.y + 3.5}" font-size="10.5" style="fill:var(--muted)">and ${fmtN(m.n)} more in the Agents panel</text>`).join('')}` : TA.length ? TA.map(a => tall ? node('agent:' + a.id, 18, AY[a.id], 194, 62, a.c, a.name, countLines(routesOf(a.id))[0], !a.running ? 'suspended · snapshot' : a.id === 'fraud-screener' ? 'egress: atenet-egress' : RUNTIME[a.id], a.denied) : small(a)).join('') : '<text x="18" y="110" font-size="12" style="fill:var(--muted)">No agent matches the filter</text>'}
     ${idle ? `<text id="topoidle" x="18" y="${Math.round(colEnd + 26)}" font-size="12" style="fill:var(--muted)">${TA.length === 1 ? 'This agent' : 'These agents'} made no request in the ${M.span}, so there is no line to draw.</text>` : ''}
     ${L.list.map(destNode).join('')}
     ${!lod && CTX && AY[CTX] != null ? openPill(CTX, AX + 6, AY[CTX], Math.min(22, Math.max(16, nh))) + (typeof kagentPill === 'function' ? kagentPill(CTX, AX + 60, AY[CTX], Math.min(22, Math.max(16, nh))) : '') : ''}
     ${quiet}
+    ${gwPolicyTips}
     <g id="topofoot"${EXT ? ` transform="translate(0,${EXT})"` : ''}>${gaps}</g>
   </svg></div>
   <div id="xpbar" class="xpbar" hidden><button type="button" class="pill" data-xpreset title="Put the floors and the angle back" aria-label="Reset view">${ic('undo', 'width:13px;height:13px')}Reset view</button></div></div>`;
@@ -1608,3 +1721,12 @@ function startFinance() {
 }
 
 stage.addEventListener('change', e => { const sel = e.target.closest('[data-replay-trace]'); if (!sel) return; replayStopTimer(); REPLAY_STATE.traceIdx = +sel.value || 0; REPLAY_STATE.step = 0; replayApplyStep(); });
+
+/* Show the full policy list on hover or keyboard focus; tapping opens the gateway's policy list. */
+for (const type of ['mouseover', 'focusin']) stage.addEventListener(type, e => {
+  const p = e.target.closest?.('#topo .gwpolicy');
+  stage.querySelectorAll('#topo .gwpoltip').forEach(t => t.classList.toggle('show', !!p && t.dataset.gwpoltip === p.dataset.gwpolicy));
+});
+for (const type of ['mouseleave', 'focusout']) stage.addEventListener(type, () => {
+  stage.querySelectorAll('#topo .gwpoltip').forEach(t => t.classList.remove('show'));
+});

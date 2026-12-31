@@ -209,17 +209,17 @@ function lodTrunks() {
   if (!lodPlanNow) lodPlan();
   lodLayout = topoLayout();
   const shut = r => !lodOpenSet.has(r.agent), shutGroup = g => !lodIsOpen(g);
-  for (const d of Object.keys(DEST)) { const o = lodLayout.spot(d); if (o) { LANE[d] = o.lane; DEST_Y[d] = o.y; } }
+  for (const d of Object.keys(DEST)) { const o = lodLayout.spot(d); if (o) { LANE[d] = lodLayout.lane(d); DEST_Y[d] = o.y; } }
   const drawn = lodLayout.list.filter(o => o.id !== 'more').map(o => o.id);
   const out = [], maxNs = Math.max(1, ...lodGroups.map(g => g.calls)), maxD = Math.max(1, ...drawn.map(d => callsOf(routesTo(d))));
   const width = (n, max) => 1.2 + Math.sqrt(n / max) * 7;
   const L = lodLayout, atGw = r => r.denied && r.denied.at !== 'egress';
   const nsRoutes = (g, gw) => { const ids = new Set(g.agents.map(a => a.id)); return ROUTES.filter(r => ids.has(r.agent) && !offGw(r) && (!gw || gwOf(r) === gw)); };
-  if (!L.many) lodGroups.forEach((g, i) => shutGroup(g) && out.push({ R: nsRoutes(g), p: `M222,${nsY(i)}${bezier(222, nsY(i), TOPO.G1[0], 300 + i * 9)}`, c: 'var(--accent)', w: width(g.calls, maxNs), n: g.calls, kind: 'ns', key: pathsKey('ns', g.ns), label: `Paths from ${g.ns}, ${reqs(g.calls)}. Open` }));
+  if (!L.many) lodGroups.forEach((g, i) => shutGroup(g) && out.push({ R: nsRoutes(g), p: `M222,${nsY(i)}${bezier(222, nsY(i), TOPO.G1[0], (L.boxes[0].lane0 + (lodGroups.length > 1 ? i * (L.boxes[0].lane1 - L.boxes[0].lane0) / (lodGroups.length - 1) : 0)))}`, c: 'var(--accent)', w: width(g.calls, maxNs), n: g.calls, kind: 'ns', key: pathsKey('ns', g.ns), label: `Paths from ${g.ns}, ${reqs(g.calls)}. Open` }));
   // Several gateways: a namespace's trunk forks, one branch into each gateway its agents used.
   else lodGroups.forEach((g, i) => { if (!shutGroup(g)) return; const ids = new Set(g.agents.map(a => a.id)); L.boxes.forEach(b => {
     const n = callsOf(ROUTES.filter(r => ids.has(r.agent) && !offGw(r) && gwOf(r) === b.id)); if (!n) return;
-    const y = (b.y0 + b.y1) / 2 + (i - (lodGroups.length - 1) / 2) * 7;
+    const y = b.lane0 + (lodGroups.length > 1 ? i * (b.lane1 - b.lane0) / (lodGroups.length - 1) : 0);
     out.push({ R: nsRoutes(g, b.id), p: `M222,${nsY(i)}${bezier(222, nsY(i), TOPO.G1[0], y)}`, c: 'var(--accent)', w: width(n, maxNs), n, kind: 'ns', gw: b.id, key: pathsKey('ns', g.ns), label: `Paths from ${g.ns}, ${reqs(n)}. Open` });
   }); });
   for (const d of drawn) for (const b of L.many ? L.boxes : [{ id: '' }]) {
@@ -305,7 +305,7 @@ function lodRaise(ids) {
       const r = routesOf(id).filter(x => x.to === d), old = liveLines() && !r.some(recent);
       if (old && !HIST) return '';
       const hi = old ? 'ln hi hist' : 'ln hi';
-      const den = r.every(x => x.denied) && r[0].denied, ly = lodLayout.lane(d, den && den.at !== 'egress' ? den.at : gwOf(r.find(x => !offGw(x)) || r[0])) + off, [g0, g1] = TOPO.G1;
+      const den = r.every(x => x.denied) && r[0].denied, ly = lodLayout.lane(d, den && den.at !== 'egress' ? den.at : gwOf(r.find(x => !offGw(x)) || r[0])), [g0, g1] = TOPO.G1;
       if (r.every(isEgress)) { const o = routePath(lodLayout, r[0], y0, 0, !!den), ep = o.p.replace(`M${TOPO.AX},`, 'M222,'), ec = den ? 'var(--red)' : 'var(--muted)'; return `<path class="${hi}" data-a="${id}" data-key="${edgeKey(id, d, true)}" d="${ep}" fill="none" style="stroke:${ec};color:${ec};--w:1.8px" stroke-width="1.8" stroke-dasharray="7 5"/>${hitLine(edgeKey(id, d, true), ep, ec, edgeLabel(id, d, true, callsOf(r)), 'offgw')}`; }
       if (r.every(x => x.bypass)) return `<path class="${hi}" data-a="${id}" data-key="${edgeKey(id, d, true)}" d="M222,${y0} C290,${y0} 262,44 372,44 L884,44 C940,44 930,${DEST_Y[d] - 14} 978,${DEST_Y[d] - 14}" fill="none" style="stroke:var(--amber);color:var(--amber);--w:1.8px" stroke-width="1.8" stroke-dasharray="7 5"/>${hitLine(edgeKey(id, d, true), `M222,${y0} C290,${y0} 262,44 372,44 L884,44 C940,44 930,${DEST_Y[d] - 14} 978,${DEST_Y[d] - 14}`, 'var(--amber)', edgeLabel(id, d, true, callsOf(r)), 'offgw')}`;
       let p = `M222,${y0}${bezier(222, y0, g0, ly)}`;
