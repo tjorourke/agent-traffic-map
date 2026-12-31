@@ -553,6 +553,16 @@ a.authchip{padding-left:11px;font-weight:600}
 #topo.xpdrag,#topo.xpdrag *{cursor:grabbing!important;user-select:none}
 #topo.xp{touch-action:none}
 #topo.xp .ln{opacity:.9}
+#topo.xp .xpgroup > rect,#topo.xp .xpgroup > text{display:none}
+.xpinstance{pointer-events:none}
+#topo.xpfull > g[data-open]:not(.linepill):not(.openpill) > rect:first-child,
+#topo.xpfull > g.gwbox > rect:first-child,
+#topo.xpfull #lodnodes > .nsnode > rect:first-child{fill:var(--solid)!important}
+.topo.exploded .toposcroll{overflow-y:auto;scrollbar-width:thin}
+.topo.exploded .toposcroll:not(.zoomed){height:auto!important;max-height:none!important;overflow:hidden!important}
+:root:not(.narrow) .topo.exploded .toposcroll:not(.zoomed){min-height:0!important}
+.topo .xpbar:not([hidden]){position:static;margin:6px 16px 10px;justify-content:flex-end}
+
 .xpbar{position:absolute;left:18px;right:18px;bottom:12px;display:flex;align-items:center;gap:10px;pointer-events:none}
 .xpbar[hidden]{display:none}
 .xpbar>*{pointer-events:auto}
