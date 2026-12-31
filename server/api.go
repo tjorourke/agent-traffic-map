@@ -137,6 +137,7 @@ func (s *Server) Handler() http.Handler {
 	s.egressRoutes(mux)
 	s.fixRoutes(mux)
 	s.statusRoutes(mux)
+	s.phoneRoutes(mux)
 	mux.Handle("GET /", static(s.Static))
 	return secure(mux, s.auth.origin())
 }

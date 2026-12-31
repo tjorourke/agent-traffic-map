@@ -518,6 +518,10 @@ a.authchip{padding-left:11px;font-weight:600}
 .authchip.busy{opacity:.75;pointer-events:none}
 .authmenu .who{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
 .authmenu .who small{color:var(--muted);font-size:11.5px}
+.phonepanel{display:flex;flex-direction:column;gap:8px;width:236px;max-width:100%}
+.phonepanel[hidden]{display:none}
+.phonepanel .phoneqr{width:236px;max-width:100%;aspect-ratio:1;border-radius:10px;background:#fff;image-rendering:pixelated}
+.phonepanel small{color:var(--muted);font-size:11.5px;line-height:1.4}
 .authmenu button{font:600 13px Inter,sans-serif;padding:8px 12px;border-radius:9px;border:1px solid var(--hair);background:var(--glass2);color:var(--ink);text-align:center}
 .authmenu button:hover,.authmenu button:focus-visible{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 /* On a phone the chip is the avatar alone. */

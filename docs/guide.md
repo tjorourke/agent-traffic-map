@@ -523,6 +523,7 @@ light and dark, and changes nothing.
 | `POST /api/record/start`, `/api/record/stop` | capture live events to JSON (signed-in admin) |
 | `GET /api/status?window=&alerts=&since=` | (bearer token) the roll-up for a phone: state, reasons, counts and the newest alerts. See [Status](#status) |
 | `POST /api/status/mock?scenario=healthy\|warning\|incident` | (bearer token) only when the server runs with `MOCK=1`: switch the invented scenario |
+| `GET /api/phone/connect` | (signed-in session, same origin, CSRF token) the link and QR code that connect the phone app: `server`, `host`, `link`, `qr` (an SVG). Never cached |
 
 | `GET /api/auth/me` | whether sign-in is set up, who is signed in, whether they may write, and the session's CSRF token |
 | `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout` | sign-in through Keycloak and back; sign out |

@@ -169,6 +169,16 @@ curl -X POST -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:18080/api/statu
 model call that went around the gateway, and a gateway that is down). `POST /api/status/mock` exists
 only when `MOCK=1`; the manifests never set it.
 
+### Connect a phone
+
+A signed-in visitor has **Connect a phone** in the account menu. It shows a QR code that holds
+`agenttraffic://connect?url=<this server>&token=<the status token>`; the phone app scans it, shows
+the host and asks before it connects. The code comes from `GET /api/phone/connect`, which answers
+only a signed-in session from this origin that carries its CSRF token (any role: the token is
+read-only), is never cached, and never logs the token. The address in the code is the host of
+`AUTH_REDIRECT_URL`, so a request cannot choose it. Without sign-in set up there is no code, and the
+token is read from the Secret as above.
+
 The phone app and its widgets that read this endpoint are in [`mobile/`](mobile/README.md).
 
 ## Tests
