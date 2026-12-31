@@ -764,3 +764,7 @@ a.authchip{padding-left:11px;font-weight:600}
 .replaybar{margin:8px 18px 0;padding:7px 10px;border-radius:11px;border:1px solid var(--hair);background:var(--glass2);gap:10px;flex-wrap:wrap}
 .replaybar select.pill{background:var(--solid);color:var(--ink);padding:4px 8px}
 .narrow .replaybar{margin:8px 12px 0;padding:8px}
+
+.kagentbox rect{fill:color-mix(in srgb,var(--glass2) 45%,transparent);stroke:color-mix(in srgb,var(--accent) 32%,var(--hair))}
+#topo .faded{opacity:.14!important;transition:opacity .18s}
+.agpills .agclear{color:var(--accent);border-color:var(--accent);font-weight:600}

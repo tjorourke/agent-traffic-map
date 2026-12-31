@@ -51,6 +51,18 @@ for (const [w, h] of [[1280, 1024], [1440, 900], [1920, 1080], [1920, 1200], [25
   await page.waitForTimeout(500);
   const r = await checkNoOverlap(page, `${w}x${h} Flow`);
   if (w === 1440) ok(r.credKeys > 0, '1440x900: credential key markers drawn');
+  if (w === 1440) {
+    const kb = await page.locator('#topo .kagentbox').count();
+    ok(kb >= 2, '1440x900: draws ' + kb + ' kagent instance boxes');
+    await page.locator('[data-agf="egress-den"]').click();
+    await page.waitForTimeout(250);
+    ok(new URL(page.url()).searchParams.get('agf') === 'egress-den', '1440x900: agent filter persists in URL (?agf=egress-den)');
+    const faded = await page.locator('#topo .faded').count();
+    ok(faded > 0, '1440x900: non-matching agent paths faded (' + faded + ' elements)');
+    await page.locator('[data-agf-clear]').click();
+    await page.waitForTimeout(200);
+    ok(!new URL(page.url()).searchParams.has('agf'), '1440x900: Clear all removes filter from URL');
+  }
   if (w === 1440 || w === 390) {
     const simNav = await page.locator('#page nav.seg').boundingBox();
     await page.locator('#page button[data-mode="replay"]').click();

@@ -1,7 +1,7 @@
 // Builds made-up agents and worker pools for the sample states and the finance
 // demo, in the shape the server sends them. Plain TypeScript, no randomness:
 // the same input always draws the same screen, so screenshots and tests hold.
-import type { Agent, AgentEvent, AgentState, Pool } from './model'
+import type { Agent, AgentEvent, AgentState, CredentialState, Pool } from './model'
 
 export interface AgentSeed {
   name: string
@@ -13,6 +13,10 @@ export interface AgentSeed {
   denied?: number
   bypass?: number
   /** Events worth showing first: what was refused or went round the gateway. Newest first. */
+  credential?: CredentialState
+  toolsUsed?: boolean | null
+  egressAllowed?: boolean
+  egressDenied?: boolean
   events?: AgentEvent[]
 }
 
@@ -49,6 +53,10 @@ export function seedAgent(s: AgentSeed, now: number): Agent {
     name: s.name, namespace: s.namespace, state: s.state, pool: s.pool, sinceMinutes: s.sinceMinutes,
     requests: s.requests, denied: s.denied ?? 0, bypass: s.bypass ?? 0,
     series: seedSeries(s.name, s.requests), events,
+    credential: s.credential ?? (s.bypass ? 'not_injected' : s.requests > 0 ? 'injected' : 'unknown'),
+    toolsUsed: s.toolsUsed !== undefined ? s.toolsUsed : s.requests > 0,
+    egressAllowed: s.egressAllowed !== undefined ? s.egressAllowed : (s.requests > 0 && !s.bypass),
+    egressDenied: s.egressDenied !== undefined ? s.egressDenied : events.some((e) => e.title.toLowerCase().includes('egress') && e.kind === 'denied'),
   }
 }
 

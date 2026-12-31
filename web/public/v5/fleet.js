@@ -1,7 +1,53 @@
 /* Scale: virtualised Agents and Events panels, grouped topology for large fleets, and the fleet size control. */
 const AG = { q: '', sel: [], f: new Set(), sort: 'active', group: null, shut: null };
 const AG_STATES = ['running', 'suspended', 'idle'];
-const AG_FILTERS = [['running', 'Running', a => a.running], ['suspended', 'Suspended', a => agentState(a)[0] === 'Suspended'], ['idle', 'Idle', a => agentState(a)[0] === 'Idle'], ['denied', 'Denied', a => a.denied > 0], ['bypass', 'Bypass', a => a.bypass > 0]];
+function agentFilterMeta(a) {
+  const R = (typeof BY !== 'undefined' && BY?.agent?.get(a.id)) || [];
+  const live = typeof isLive === 'function' && isLive();
+  let cred = 'unknown';
+  if ((a.credentialResolutions || 0) > 0 || R.some(r => r.cred === 'injected')) cred = 'injected';
+  else if (R.some(r => r.cred === 'none') || (a.identity?.llmAuth === 'direct')) cred = 'none';
+  else if (!live && R.length) cred = R.every(r => r.bypass) ? 'none' : 'injected';
+  const tools = R.some(r => r.kind === 'mcp' && r.calls > 0) ? 'yes' : 'no';
+  const egressAllowed = R.some(r => r.kind === 'egress' && !r.denied) || (!live && R.some(r => !r.denied && !r.bypass));
+  const egressDenied = R.some(r => (r.kind === 'egress' && !!r.denied) || r.denied?.at === 'egress');
+  return { cred, tools, egressAllowed, egressDenied };
+}
+const AG_FILTERS = [
+  ['running', 'Running', a => a.running],
+  ['suspended', 'Suspended', a => agentState(a)[0] === 'Suspended'],
+  ['idle', 'Idle', a => agentState(a)[0] === 'Idle'],
+  ['denied', 'Denied', a => a.denied > 0],
+  ['bypass', 'Bypass', a => a.bypass > 0],
+  ['cred-inj', 'Cred injected', a => agentFilterMeta(a).cred === 'injected'],
+  ['cred-none', 'Not injected', a => agentFilterMeta(a).cred === 'none'],
+  ['cred-unk', 'Cred unknown', a => agentFilterMeta(a).cred === 'unknown'],
+  ['tools-yes', 'Used tools', a => agentFilterMeta(a).tools === 'yes'],
+  ['tools-no', 'No tool calls', a => agentFilterMeta(a).tools === 'no'],
+  ['egress-ok', 'Egress allowed', a => agentFilterMeta(a).egressAllowed],
+  ['egress-den', 'Egress denied', a => agentFilterMeta(a).egressDenied],
+];
+function agfLoadURL() {
+  const raw = new URLSearchParams(location.search).get('agf') || '';
+  const valid = new Set(AG_FILTERS.map(f => f[0]));
+  for (const k of raw.split(',').filter(Boolean)) if (valid.has(k)) AG.f.add(k);
+}
+function agfSaveURL() {
+  const u = new URL(location.href);
+  if (AG.f.size) u.searchParams.set('agf', [...AG.f].join(',')); else u.searchParams.delete('agf');
+  if (u.href !== location.href) history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+agfLoadURL();
+function applyTopoFilterFade() {
+  const svg = document.getElementById('topo'); if (!svg) return;
+  const active = AG.f.size > 0 || !!AG.q.trim() || AG.sel.length > 0;
+  const okIds = new Set(agMatches.map(a => a.id));
+  svg.querySelectorAll('[data-a]').forEach(el => el.classList.toggle('faded', active && !okIds.has(el.dataset.a)));
+  svg.querySelectorAll('g[data-open^="agent:"]').forEach(el => {
+    const id = el.dataset.open.slice(6);
+    el.classList.toggle('faded', active && !okIds.has(id));
+  });
+}
 const AG_SORTS = [['active', 'Most active', (a, b) => b.calls - a.calls], ['denied', 'Most denied', (a, b) => b.denied - a.denied || b.calls - a.calls], ['name', 'Name', (a, b) => a.id.localeCompare(b.id)]];
 const ROW = 104, HEAD = 46, HEADD = 60;
 /* The list is how the filter is changed, so its rows keep each agent's own totals while one is filtered to. */
@@ -73,13 +119,14 @@ function paintAgents(reset) {
   const el = document.querySelector('.agents'); if (!el) return;
   buildAgItems();
   el.querySelector('.livecount').textContent = liveCount();
-  el.querySelector('.agpills').innerHTML = AG_FILTERS.map(([k, n, f]) => `<button data-agf="${k}" class="${AG.f.has(k) ? 'on' : ''}" aria-pressed="${AG.f.has(k)}" title="${n}: ${fmtN(counted().filter(f).length)}">${n}<b>${fmtN(counted().filter(f).length)}</b></button>`).join('');
+  el.querySelector('.agpills').innerHTML = AG_FILTERS.map(([k, n, f]) => `<button data-agf="${k}" class="${AG.f.has(k) ? 'on' : ''}" aria-pressed="${AG.f.has(k)}" title="${n}: ${fmtN(counted().filter(f).length)}">${n}<b>${fmtN(counted().filter(f).length)}</b></button>`).join('') + (AG.f.size || AG.q || AG.sel.length ? '<button type="button" data-agf-clear class="agclear" title="Clear all agent filters">Clear all</button>' : '');
   el.querySelector('.agmatch').textContent = AG.q || AG.f.size || AG.sel.length ? `${plural(agMatches.length, 'match').replace('matchs', 'matches')}` : '';
   const ta = el.querySelector('[data-ta]'); if (ta && document.activeElement !== ta.querySelector('input')) taPaint(ta);
   const g = el.querySelector('[data-aggroup]'); g.classList.toggle('on', grouped()); g.setAttribute('aria-pressed', grouped());
   const box = el.querySelector('.vl');
   if (reset) box.scrollTop = 0;
   paintAgentRows(true);
+  applyTopoFilterFade();
 }
 function agentsPanel() {
   return `<div class="abs glass agents" style="left:32px;top:332px;width:calc(300px + var(--dx,0px) * .18);height:calc(724px + var(--dy,0px));padding:14px 16px 10px">
@@ -303,7 +350,8 @@ function pickNamespace(ns) {
 function pageClick(t) {
   if (view === 'advisor') return advisorClick(t);
   const f = t.closest('[data-agf]');
-  if (f) { const k = f.dataset.agf; AG.f.has(k) ? AG.f.delete(k) : AG.f.add(k); if (AG_STATES.includes(k) && AG.f.has(k)) AG_STATES.filter(x => x !== k).forEach(x => AG.f.delete(x)); paintAgents(true); return true; }
+  if (t.closest('[data-agf-clear]')) { AG.f.clear(); AG.q = ''; AG.sel = []; agfSaveURL(); paintAgents(true); return true; }
+  if (f) { const k = f.dataset.agf; AG.f.has(k) ? AG.f.delete(k) : AG.f.add(k); if (AG_STATES.includes(k) && AG.f.has(k)) AG_STATES.filter(x => x !== k).forEach(x => AG.f.delete(x)); agfSaveURL(); paintAgents(true); return true; }
   if (t.closest('[data-aggroup]')) { AG.group = !grouped(); paintAgents(true); return true; }
   const gr = t.closest('[data-group]');
   if (gr) { const k = gr.dataset.group; AG.shut.has(k) ? AG.shut.delete(k) : AG.shut.add(k); paintAgents(); document.querySelector(`[data-group="${k}"]`)?.focus({ preventScroll: true }); return true; }

@@ -136,6 +136,10 @@ export function toFleet(f: StatusResponse['fleet'], now = Date.now()): Fleet | u
       kind: EVENT_KINDS.includes(e.kind as AgentEventKind) ? (e.kind as AgentEventKind) : 'allowed',
       title: text(e.title), detail: text(e.detail),
     })),
+    ...((a.credential === 'injected' || a.credential === 'not_injected' || a.credential === 'unknown') ? { credential: a.credential } : {}),
+    ...(typeof a.toolsUsed === 'boolean' ? { toolsUsed: a.toolsUsed } : {}),
+    ...(a.egressAllowed === true ? { egressAllowed: true } : {}),
+    ...(a.egressDenied === true ? { egressDenied: true } : {}),
     link: text(a.link) || undefined,
   }))
   const pools = list(f.pools).filter((p) => text(p.id)).map((p): Pool => {

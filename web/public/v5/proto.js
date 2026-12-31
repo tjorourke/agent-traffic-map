@@ -321,9 +321,43 @@ function topology() {
   // The left column first: it says how tall the canvas has to be, and the rest is laid out to that height.
   TOPO.GROW = Math.round(DY * 704 / 672); TOPO.EXT = TOPO.GROW;
   const plan = lod ? lodPlan() : null, TA = lod ? plan.agents : topoAgents(), filtered = !lod && !!topoFilter();
-  const n = TA.length, tall = !lod && n <= 6, step = lod ? 20 : tall ? 100 + Math.min(40, TOPO.GROW / 6) : Math.max(20, Math.min(58, (520 + TOPO.GROW) / Math.max(1, n - 1))), nh = tall ? 62 : Math.max(17, Math.min(55, step - 3));
-  const AY = lod ? plan.ay : Object.fromEntries(TA.map((a, i) => [a.id, (tall ? 138 : 92) + i * step]));
-  const colEnd = lod ? plan.end : n ? (tall ? 138 : 92) + (n - 1) * step + nh / 2 : 0;
+  const n = TA.length, tall = !lod && n <= 6, step = lod ? 20 : tall ? 100 + Math.min(40, TOPO.GROW / 6) : Math.max(20, Math.min(58, (520 + TOPO.GROW) / Math.max(1, n - 1))), nh = tall ? 52 : Math.max(17, Math.min(55, step - 3));
+  const instGroups = [];
+  if (!lod) {
+    const byInst = new Map();
+    for (const a of TA) {
+      const key = a.instance || 'default';
+      if (!byInst.has(key)) byInst.set(key, { key, issuer: a.issuer || '', agents: [] });
+      byInst.get(key).agents.push(a);
+    }
+    for (const g of byInst.values()) instGroups.push(g);
+  }
+  const issCounts = new Map();
+  for (const g of instGroups) if (g.issuer) issCounts.set(g.issuer, (issCounts.get(g.issuer) || 0) + 1);
+  const AY = lod ? plan.ay : {};
+  const kagentBoxes = [];
+  let colEnd = lod ? plan.end : 0;
+  if (!lod) {
+    const padTop = 24, padBot = 20, boxGap = 10, rowGap = tall ? 8 : 5;
+    const boxNh = tall ? 52 : nh;
+    let cy = 60;
+    for (const g of instGroups) {
+      const y0 = cy;
+      cy += padTop;
+      for (let i = 0; i < g.agents.length; i++) {
+        const a = g.agents[i];
+        AY[a.id] = Math.round(cy + boxNh / 2);
+        cy += boxNh + (i < g.agents.length - 1 ? rowGap : 0);
+      }
+      cy += padBot;
+      const y1 = cy;
+      const hasNameClash = g.agents.some(a => a.nameClash);
+      const hasIssClash = (issCounts.get(g.issuer) || 0) > 1;
+      kagentBoxes.push({ ...g, y0, y1, hasNameClash, hasIssClash });
+      cy += boxGap;
+    }
+    colEnd = kagentBoxes.length ? kagentBoxes[kagentBoxes.length - 1].y1 : 0;
+  }
   TOPO.EXT = Math.max(TOPO.GROW, Math.ceil(colEnd + 14 - TOPO.GY[1]));
   const EXT = TOPO.EXT, H = 704 + EXT, long = EXT > TOPO.GROW, L = topoLayout();
   const pairs = [];
@@ -448,6 +482,11 @@ function topology() {
       ${egressRoutes.length ? '<span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--red)" stroke-width="2" stroke-dasharray="6 4"/></svg>egress blocked</span>' : ''}<span class="row" title="Credential injected by atenet-egress (or backend auth at agentgateway)"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/><path d="M7.2 6H13M10.5 6V8.5M12.5 6V8" style="stroke:var(--accent)" stroke-width="1.4" stroke-linecap="round"/></svg>cred injected</span><span class="row" title="Call with no credential injected"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/><path d="M7.2 6H12" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/></svg>not injected</span><span class="row"><b style="color:var(--red)">×</b>denied</span>${lod ? '<span class="row"><i class="key" style="background:var(--accent)"></i>running<i class="key" style="background:var(--red)"></i>with denials<i class="key" style="background:var(--faint);opacity:.35"></i>suspended</span>' : ''}${nowOnly && !lod ? `<span class="row" id="livekey"><svg width="26" height="10"><path d="M0 5H26" style="stroke:var(--muted)" stroke-width="2"/><circle cx="13" cy="5" r="3.4" style="fill:var(--accent)"/></svg>live now (${LIVE_SECS} s)</span>${HIST ? `<span class="row" id="histkey"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted);opacity:.45" stroke-width="2"/></svg>history (${M.span.replace(/^last (?=\d)/, '')})</span>` : ''}` : ''}<span id="litchip"></span>${histToggle()}${topoToggle()}</div></div>
   ${replayBar()}${ctl}<div class="toposcroll" tabindex="-1"><svg id="topo" width="1194" height="${Math.round(672 * H / 704)}" viewBox="0 0 1194 ${H}" data-agents="${TA.length}" data-lines="${nowOnly ? (HIST ? 'live+history' : 'live') : 'window'}" data-live="${liveLn}" data-mode="${lod ? 'ns' : filtered ? 'filter' : 'agents'}">
     <g id="xpfloors"></g>
+    ${kagentBoxes.map(b => {
+      const clash = b.hasIssClash ? 'shared issuer' : b.hasNameClash ? 'name clash' : '';
+      const host = b.issuer ? b.issuer.replace('https://', '').replace('http://', '') : b.key;
+      return `<g class="kagentbox" data-instance="${esc(b.key)}"><rect x="10" y="${b.y0}" width="210" height="${b.y1 - b.y0}" rx="14" stroke-width="1.1"/><text x="20" y="${b.y0 + 16}" font-size="10.5" font-weight="600" style="fill:var(--ink)">${esc(fit('kagent · ' + b.key, clash ? 16 : 26))}<title>kagent instance ${esc(b.key)} (${esc(host)})</title></text>${clash ? `<text x="212" y="${b.y0 + 16}" text-anchor="end" font-size="9.5" font-weight="600" style="fill:var(--amber)">${clash}</text>` : ''}<text x="20" y="${b.y1 - 8}" font-size="9.5" style="fill:var(--muted)">issuer · cred-provider · atenet-egress</text></g>`;
+    }).join('')}
     ${D.gateways.map(g => gwBox(g, G1[0], G1[1], boxOf(g.id).y0, boxOf(g.id).y1, L.many)).join('')}
     <defs><clipPath id="offgw"><path clip-rule="evenodd" d="M0,0H1194V${H}H0Z${L.boxes.map(b => `M${G1[0]},${b.y0}H${G1[1]}V${b.y1}H${G1[0]}Z`).join('')}"/></clipPath></defs>
     ${lod ? lodPaths() : ''}
@@ -455,7 +494,7 @@ function topology() {
     ${paths.map((o, i) => o.hist ? '' : [0, 1, 2].slice(0, o.calls > 20 ? 3 : o.calls > 7 ? 2 : 1).map(k => `<g id="d${i}_${k}" class="pk" data-a="${o.a}" style="pointer-events:none"><circle r="8" style="fill:${o.c};opacity:.22"/><circle r="3.4" style="fill:${o.c}"/><circle r="1.4" fill="#fff"/></g>`).join('')).join('')}
     ${paths.filter(o => o.end).map(o => `<path class="end${o.hist ? ' hist' : ''}" data-a="${o.a}" d="M${o.end[0] - 4.5},${o.end[1] - 4.5}l9,9m0,-9l-9,9" style="stroke:var(--red)" stroke-width="2.4" stroke-linecap="round"/>`).join('')}
     ${(() => { const keyIcon = (x, y, col, tip, a) => `<g class="credkey" data-a="${a}" transform="translate(${x},${y})" style="pointer-events:none"><circle cx="0" cy="0" r="6" style="fill:var(--solid);stroke:${col}" stroke-width="1.2"/><circle cx="-1.8" cy="0" r="1.7" fill="none" style="stroke:${col}" stroke-width="1.2"/><path d="M0 0H3.6M2 0V1.8M3.4 0V1.5" style="stroke:${col}" stroke-width="1.1" stroke-linecap="round"/><title>${tip}</title></g>`; const seenA = new Set(), seenG = new Set(); return paths.filter(o => !o.hist).map(o => { let out = ""; if (o.cred === "injected" && !seenA.has(o.a)) { seenA.add(o.a); out += keyIcon(AX + 14, Math.round(o.ay), "var(--accent)", "Credential injected by atenet-egress", o.a); } if (o.bauth && !seenG.has(o.to)) { seenG.add(o.to); out += keyIcon(G1[1] + 10, Math.round(o.ly), "var(--accent2,var(--accent))", "Backend auth credential added by agentgateway", o.a); } return out; }).join(""); })()}
-    ${paths.map(o => hitLine(edgeKey(o.a, o.to, o.dash), o.p, o.c, edgeLabel(o.a, o.to, o.dash, o.calls), 'offgw')).join('')}
+    ${[...paths].sort((a, b) => (a.dash && !a.egress ? 1 : 0) - (b.dash && !b.egress ? 1 : 0)).map(o => hitLine(edgeKey(o.a, o.to, o.dash), o.p, o.c, edgeLabel(o.a, o.to, o.dash, o.calls), 'offgw')).join('')}
     ${bypassN && showHist ? linePill(590, 44, `bypass · ${agentsIn(bypassRoutes).length === 1 ? agentsIn(bypassRoutes)[0].name : plural(agentsIn(bypassRoutes).length, 'agent')} · ${reqs(bypassN)}`, 'var(--amber)', keyFor(bypassRoutes, 'direct'), `Gateway bypass, ${reqs(bypassN)}. Open`) : ''}
     ${blockedN && showHist ? linePill(726, 24, `egress blocked · ${agentsIn(blockedOut).length === 1 ? agentsIn(blockedOut)[0].name : plural(agentsIn(blockedOut).length, 'agent')} · ${reqs(blockedN)}`, 'var(--red)', keyFor(blockedOut, 'egress'), `Egress blocked by atenet-egress, ${reqs(blockedN)}. Open`) : ''}
     ${pills}

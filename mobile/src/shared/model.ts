@@ -47,6 +47,7 @@ export interface Alert {
 /** The badge the web app's Agents panel shows. */
 export type AgentState = 'running' | 'suspended' | 'idle' | 'starting' | 'pending' | 'unknown'
 export type AgentEventKind = 'allowed' | 'denied' | 'bypass' | 'lifecycle'
+export type CredentialState = 'injected' | 'not_injected' | 'unknown'
 
 export interface AgentEvent {
   at: string
@@ -71,6 +72,10 @@ export interface Agent {
   series: number[]
   /** Newest first. */
   events: AgentEvent[]
+  credential?: CredentialState
+  toolsUsed?: boolean | null
+  egressAllowed?: boolean
+  egressDenied?: boolean
   /** Path in the web app that shows this agent, relative to the server URL. */
   link?: string
 }
@@ -274,4 +279,25 @@ export function webLink(serverUrl: string, a?: Pick<Alert, 'link'>): string {
 export function clock(iso: string): string {
   const d = new Date(iso)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+export interface AgentSheetFilter {
+  credential: CredentialState | null
+  tools: 'yes' | 'no' | null
+  egress: 'allowed' | 'denied' | null
+}
+
+export const EMPTY_SHEET_FILTER: AgentSheetFilter = { credential: null, tools: null, egress: null }
+
+export function sheetFilterCount(f: AgentSheetFilter): number {
+  return (f.credential ? 1 : 0) + (f.tools ? 1 : 0) + (f.egress ? 1 : 0)
+}
+
+export function agentMatchesSheet(a: Agent, f: AgentSheetFilter): boolean {
+  if (f.credential && (a.credential ?? 'unknown') !== f.credential) return false
+  if (f.tools === 'yes' && a.toolsUsed !== true) return false
+  if (f.tools === 'no' && a.toolsUsed !== false) return false
+  if (f.egress === 'allowed' && !a.egressAllowed) return false
+  if (f.egress === 'denied' && !a.egressDenied) return false
+  return true
 }

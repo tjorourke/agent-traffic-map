@@ -232,6 +232,7 @@ type V5Identity struct {
 	GatewayUID string     `json:"gatewayUid,omitempty"` // agent_uid, as kagent resolved it
 	Session    string     `json:"session,omitempty"`    // agent_session: the kagent session id
 	Actor      string     `json:"actor,omitempty"`      // the token subject: actor/<atespace>/<sandbox>
+	Issuer        string     `json:"issuer,omitempty"`
 	SpiffeID   string     `json:"spiffeId,omitempty"`   // from k8s-credential-provider, when a record carries it
 	SpiffeSeen *time.Time `json:"spiffeSeen,omitempty"` // when that record was written
 	// SpiffeDerived is set when no record carries this actor's SPIFFE ID in full: it is then the
@@ -287,7 +288,7 @@ func agentIdentities(in v5Input) map[string]*V5Identity {
 		}
 		out[a.Name] = id
 	}
-	latest, spiffe := map[string]time.Time{}, map[string]time.Time{}
+	latest, spiffe, issAt := map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
 	// The actors' trust domain, from the newest credential record of any actor, whatever its age.
 	trustDomain, trustSeen := "", time.Time{}
 	for _, e := range in.events {
@@ -297,6 +298,9 @@ func agentIdentities(in v5Input) map[string]*V5Identity {
 		id := out[e.Actor]
 		if id == nil || e.Ts.Before(from) {
 			continue
+		}
+		if e.Issuer != "" && !e.Ts.Before(issAt[e.Actor]) {
+			issAt[e.Actor], id.Issuer = e.Ts, e.Issuer
 		}
 		if e.SpiffeID != "" && !e.Ts.Before(spiffe[e.Actor]) {
 			at := e.Ts

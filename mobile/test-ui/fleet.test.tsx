@@ -122,6 +122,17 @@ describe('Agents', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith('/agents')
   })
 
+  test('the compact filter sheet filters by credential, tools and egress with AND and clear-all', async () => {
+    await render(<Agents />)
+    await fireEvent.press(screen.getByTestId('agents-open-filters'))
+    expect(screen.getByTestId('agents-filter-sheet')).toBeTruthy()
+    await fireEvent.press(screen.getByTestId('sheet-egress-denied'))
+    await fireEvent.press(screen.getByTestId('sheet-done'))
+    expect(screen.getByTestId('agent-fraud-screener')).toBeTruthy()
+    expect(screen.queryByTestId('agent-invoice-triage')).toBeNull()
+    await fireEvent.press(screen.getByTestId('agents-clear-filters'))
+    expect(screen.getByTestId('agent-invoice-triage')).toBeTruthy()
+  })
   test('says so when the server sends no agents', async () => {
     reset({ snapshot: { ...sample('healthy'), fleet: undefined } })
     await render(<Agents />)

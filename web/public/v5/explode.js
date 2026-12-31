@@ -51,7 +51,7 @@ function xpScan() {
 function xpLayout(S) {
   const rows = (list, floor) => {
     if (!list.length) return 80;
-    const k = list[0].h > 30 ? .86 : .94, w = list[0].w * k, h = Math.max(...list.map(o => o.h)) * k;
+    const k = list.length >= 6 && list[0].h > 30 ? .74 : list[0].h > 30 ? .86 : .94, w = list[0].w * k, h = Math.max(...list.map(o => o.h)) * k;
     const cols = Math.max(1, Math.min(list.length, Math.floor((XP_W - 30) / (w + 14)))), n = Math.ceil(list.length / cols);
     const pu = Math.min(w + 40, (XP_W - 30) / cols), pv = (h + 11) / XP_LAYOUT_COS;
     list.forEach((o, i) => { const c = i % cols, r = Math.floor(i / cols), inRow = r === n - 1 ? list.length - r * cols : cols; o.k = k; o.floor = floor; o.u = (c - (inRow - 1) / 2) * pu; o.v = (r - (n - 1) / 2) * pv; });

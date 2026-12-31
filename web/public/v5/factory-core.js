@@ -176,7 +176,7 @@
     return [
       { id: 'sign-in-issuer', name: 'sign-in-issuer', what: 'signs the user in', n: user.length, evidence: user.length ? `${user.length} A2A calls to this agent passed the Keycloak JWT policy` : 'no user-signed call recorded' },
       { id: 'workload-issuer', name: 'workload-issuer', what: 'issues the sandbox identity', n: signed.length, evidence: signed.length ? `${signed.length} gateway calls signed as this agent's sandbox` : 'no sandbox-signed call recorded' },
-      { id: 'k8s-credential-provider', name: 'k8s-credential-provider', what: 'injects credentials', n: creds.length, evidence: creds.length ? `${creds.length} credential resolutions` : 'no credential resolution recorded' },
+      { id: 'k8s-credential-provider', name: 'k8s-credential-provider', what: 'supplies Secrets (atenet-egress injects)', n: creds.length, evidence: creds.length ? `${creds.length} credential resolutions` : 'no credential resolution recorded' },
       { id: 'tool', name: 'tool', what: tools.slice(0, 3).join(', ') || 'MCP tools', n: tools.length, evidence: tools.length ? `${tools.length} tools called` : 'no tool call recorded' },
     ];
   }

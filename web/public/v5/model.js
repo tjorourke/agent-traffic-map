@@ -52,6 +52,23 @@ function useModel(base) {
   BY = { agent: new Map(), to: new Map(), tool: new Map() };
   const put = (x, k, v) => { const l = x.get(k); if (l) l.push(v); else x.set(k, [v]); };
   for (const r of ROUTES) { put(BY.agent, r.agent, r); put(BY.to, r.to, r); put(BY.tool, r.to + ':' + r.item, r); }
+  const shortInst = iss => {
+    if (!iss) return m.cluster || 'default';
+    try { const h = new URL(iss).hostname; return h.split('.')[0] || h; } catch { return iss.replace('spiffe://', '').split('/')[0] || iss; }
+  };
+  const nameMap = new Map();
+  for (const a of m.agents) {
+    const sp = a.identity?.spiffeId ? a.identity.spiffeId.replace('spiffe://', '').split('/')[0] : '';
+    const iss = a.issuer || a.identity?.issuer || sp || m.cluster || 'default';
+    const inst = a.instance || shortInst(iss);
+    a.issuer = iss; a.instance = inst; a.instanceKey = `${iss}/${a.namespace}/${a.name}`;
+    const nk = `${a.namespace}/${a.name}`;
+    const set = nameMap.get(nk) || new Set(); set.add(inst); nameMap.set(nk, set);
+  }
+  for (const a of m.agents) {
+    const nk = `${a.namespace}/${a.name}`;
+    a.nameClash = (nameMap.get(nk)?.size || 0) > 1;
+  }
   AGENTS = m.agents.map(a => {
     const k = window.hashOf(a.id);
     COL[a.id] = m.colours?.[a.id] || HUES[k % HUES.length];
@@ -91,8 +108,8 @@ function partyModel(n) {
   const cacheKey = n;
   if (partyCache.has(cacheKey)) return partyCache.get(cacheKey);
   const S = window.SAMPLE, extra = n > 5 ? window.makeFleet(n) : { agents: [], routes: [] };
-  const routes = S.routes.concat(S.a2a, extra.routes).map(r => ({ ...r, kind: r.to.startsWith('llm-') ? 'llm' : S.tools[r.to] ? 'mcp' : 'a2a', bypass: !r.via.length }));
-  const all = S.agents.concat(extra.agents).map(a => ({ id: a.id, name: a.name, namespace: a.namespace, runtime: SAMPLE_AGENTS[a.id]?.[0] || a.runtime }));
+  const routes = S.routes.concat(S.a2a, extra.routes).map(r => ({ ...r, kind: r.to.startsWith('llm-') ? 'llm' : S.tools[r.to] ? 'mcp' : 'a2a', bypass: !r.via.length && r.kind !== 'egress' }));
+  const all = S.agents.concat(extra.agents).map(a => ({ id: a.id, name: a.name, namespace: a.namespace, runtime: SAMPLE_AGENTS[a.id]?.[0] || a.runtime, issuer: a.issuer || 'https://cluster-a.idp.example.com', instance: a.instance || 'cluster-a' }));
   const sample = k => Object.fromEntries(Object.entries(SAMPLE_AGENTS).map(([id, v]) => [id, v[k]]));
   const dests = {
     'llm-a': { name: 'LLM provider A', sub: 'alias chat-default', icon: 'spark', type: 'llm' }, 'llm-b': { name: 'LLM provider B', sub: 'alias fast', icon: 'spark', type: 'llm' },
@@ -108,7 +125,7 @@ function partyModel(n) {
     lat: { 'llm-a': '1.62 s', 'llm-b': '480 ms', 'github-mcp': '340 ms', 'ledger-mcp': '212 ms', 'crm-mcp': '188 ms', 'kyc-agent': '1.9 s' },
     models: { 'model-large': { dest: 'llm-a', sub: 'alias chat-default', tps: 742, share: 58, seed: 1.3 }, 'model-reasoning': { dest: 'llm-a', sub: 'requested by name, no alias', tps: 318, share: 25, seed: 3.9 },
       'model-small': { dest: 'llm-b', sub: 'alias fast', tps: 224, share: 17, seed: 5.2 }, 'model-medium': { dest: 'llm-b', sub: 'configured, idle', tps: 0, share: 0, seed: 7 } },
-    tokens: { 'invoice-triage': 412600, 'refund-assistant': 88300, 'credit-analyst': 301200, 'fraud-screener': 200000, 'ticket-router': 64900 },
+    tokens: { 'invoice-triage': 412600, 'refund-assistant': 88300, 'credit-analyst': 301200, 'fraud-screener': 200000, 'ticket-router': 64900, 'invoice-triage@cluster-b': 24100 },
     unavailable: [], traces: [], traceNote: '', p95: '1.84 s',
   };
   m.events = sampleEvents(extra, n);

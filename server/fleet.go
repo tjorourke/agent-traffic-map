@@ -36,7 +36,11 @@ type FleetAgent struct {
 	Bypass       int          `json:"bypass"`
 	Series       []int        `json:"series"` // requests over the window, oldest first
 	Events       []FleetEvent `json:"events"` // newest first
-	Link         string       `json:"link"`
+	Credential    string       `json:"credential,omitempty"`
+	ToolsUsed     *bool        `json:"toolsUsed,omitempty"`
+	EgressAllowed bool         `json:"egressAllowed,omitempty"`
+	EgressDenied  bool         `json:"egressDenied,omitempty"`
+	Link          string       `json:"link"`
 }
 
 type FleetWorker struct {
@@ -83,6 +87,16 @@ func fleetState(a V5Agent) string {
 
 var fleetKinds = [...]string{"allowed", "denied", "bypass", "lifecycle"}
 
+func fleetCred(a V5Agent) string {
+	if a.Creds > 0 {
+		return "injected"
+	}
+	if a.Identity != nil && a.Identity.LLMAuth == authDirect {
+		return "not_injected"
+	}
+	return "unknown"
+}
+
 func fleetOf(v V5) StatusFleet {
 	out := StatusFleet{Agents: []FleetAgent{}, Pools: []FleetPool{}}
 	at := map[string]int{}
@@ -92,7 +106,7 @@ func fleetOf(v V5) StatusFleet {
 		}
 		at[a.ID] = len(out.Agents)
 		out.Agents = append(out.Agents, FleetAgent{Name: a.Name, Namespace: a.Namespace, State: fleetState(a), Pool: a.Pool, Worker: a.Worker,
-			SinceMinutes: a.Since, Series: slices.Clone(a.Series), Events: []FleetEvent{}, Link: statusLink(a.Name, a.Namespace)})
+			SinceMinutes: a.Since, Series: slices.Clone(a.Series), Events: []FleetEvent{}, Credential: fleetCred(a), Link: statusLink(a.Name, a.Namespace)})
 	}
 	for _, r := range v.Routes {
 		i, ok := at[r.Agent]
@@ -106,6 +120,25 @@ func fleetOf(v V5) StatusFleet {
 		}
 		if r.Bypass {
 			a.Bypass += r.Calls
+		}
+		if r.Kind == "mcp" && r.Calls > 0 {
+			t := true
+			a.ToolsUsed = &t
+		}
+		if r.Kind == "egress" {
+			if r.Denied != nil {
+				a.EgressDenied = true
+			} else {
+				a.EgressAllowed = true
+			}
+		} else if r.Denied != nil && r.Denied.At == "egress" {
+			a.EgressDenied = true
+		}
+	}
+	for i := range out.Agents {
+		if out.Agents[i].ToolsUsed == nil && out.Agents[i].Requests > 0 {
+			f := false
+			out.Agents[i].ToolsUsed = &f
 		}
 	}
 	for _, e := range v.Events { // newest first

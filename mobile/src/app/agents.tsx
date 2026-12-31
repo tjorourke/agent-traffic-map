@@ -1,7 +1,7 @@
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Pressable, Text, TextInput, View } from 'react-native'
-import { AGENT_FILTERS, agentMatches, groupAgents, type Agent, type AgentFilter } from '../shared/model'
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { AGENT_FILTERS, EMPTY_SHEET_FILTER, agentMatches, agentMatchesSheet, groupAgents, sheetFilterCount, type Agent, type AgentFilter, type AgentSheetFilter, type CredentialState } from '../shared/model'
 import { useStore } from '../state'
 import { AgentDetail } from '../ui/AgentDetail'
 import { agentKey, AgentRow } from '../ui/AgentRow'
@@ -17,9 +17,11 @@ export default function Agents() {
   const { snapshot: s } = useStore()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<AgentFilter>('all')
+  const [sheet, setSheet] = useState<AgentSheetFilter>(EMPTY_SHEET_FILTER)
+  const [sheetOpen, setSheetOpen] = useState(false)
   const [picked, pick] = useState<string | null>(null)
   const all = s?.fleet?.agents
-  const shown = useMemo(() => (all ?? []).filter((a) => agentMatches(a, filter, query)), [all, filter, query])
+  const shown = useMemo(() => (all ?? []).filter((a) => agentMatches(a, filter, query) && agentMatchesSheet(a, sheet)), [all, filter, query, sheet])
   const groups = useMemo(() => groupAgents(shown), [shown])
   if (!s || !all) return <Screen title="Agents" health={s?.health}><NoFleet waiting={!s} /></Screen>
 
@@ -27,6 +29,7 @@ export default function Agents() {
   const current = shown.find((a) => agentKey(a) === picked) ?? groups[0]?.agents[0]
   const open = (a: Agent) => (wide ? pick(agentKey(a)) : router.push(`/agent/${encodeURIComponent(agentKey(a))}`))
   const count = (f: AgentFilter) => all.filter((a) => agentMatches(a, f, '')).length
+  const activeSheet = sheetFilterCount(sheet)
 
   const list = (
     <View style={{ gap: 12 }}>
@@ -47,6 +50,16 @@ export default function Agents() {
                 </Pressable>
               )
             })}
+            <Pressable testID="agents-open-filters" onPress={() => { tick(); setSheetOpen(true) }} accessibilityRole="button"
+              style={{ minHeight: 34, paddingHorizontal: 11, borderRadius: 17, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5, backgroundColor: activeSheet ? p.accent : p.raise, borderWidth: 1, borderColor: activeSheet ? p.accent : p.line }}>
+              <Text style={{ fontFamily: font.semi, fontSize: 13.5, color: activeSheet ? (p.dark ? '#1a1030' : '#ffffff') : p.ink2 }}>Filters{activeSheet ? ` · ${activeSheet}` : ''}</Text>
+            </Pressable>
+            {activeSheet ? (
+              <Pressable testID="agents-clear-filters" onPress={() => { tick(); setSheet(EMPTY_SHEET_FILTER) }} accessibilityRole="button"
+                style={{ minHeight: 34, paddingHorizontal: 11, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: p.card, borderWidth: 1, borderColor: p.accent }}>
+                <Text style={{ fontFamily: font.semi, fontSize: 13, color: p.accent }}>Clear all</Text>
+              </Pressable>
+            ) : null}
           </View>
         </Glass>
       </Rise>
@@ -77,6 +90,74 @@ export default function Agents() {
   return (
     <Screen title="Agents" health={s.health} sub={`${all.length} ${all.length === 1 ? 'agent' : 'agents'} · ${running} running · last ${s.windowMinutes} min`}>
       {wide ? <Columns left={list} right={current ? <AgentDetail key={agentKey(current)} agent={current} /> : null} /> : list}
+      <Modal visible={sheetOpen} transparent animationType="slide" onRequestClose={() => setSheetOpen(false)}>
+        <View testID="agents-filter-sheet" style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' }}>
+          <View style={{ backgroundColor: p.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, gap: 14, borderTopWidth: 1, borderColor: p.line }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ fontFamily: font.bold, fontSize: 18, color: p.ink }}>Filter agents</Text>
+              <Pressable testID="sheet-done" onPress={() => setSheetOpen(false)} accessibilityRole="button" style={{ paddingHorizontal: 12, paddingVertical: 6 }}>
+                <Text style={{ fontFamily: font.semi, fontSize: 15, color: p.accent }}>Done</Text>
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 340 }} contentContainerStyle={{ gap: 12 }}>
+              <View style={{ gap: 6 }}>
+                <Label>Credential injected</Label>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {([['injected', 'Injected'], ['not_injected', 'Not injected'], ['unknown', 'Unknown']] as [CredentialState, string][]).map(([val, lbl]) => {
+                    const on = sheet.credential === val
+                    const n = all.filter((a) => (a.credential ?? 'unknown') === val).length
+                    return (
+                      <Pressable key={val} testID={`sheet-cred-${val}`} onPress={() => { tick(); setSheet((cur) => ({ ...cur, credential: cur.credential === val ? null : val })) }} accessibilityRole="button" accessibilityState={{ selected: on }}
+                        style={{ minHeight: 34, paddingHorizontal: 11, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: on ? p.accent : p.raise, borderWidth: 1, borderColor: on ? p.accent : p.line }}>
+                        <Text style={{ fontFamily: font.semi, fontSize: 13.5, color: on ? (p.dark ? '#1a1030' : '#ffffff') : p.ink2 }}>{lbl}</Text>
+                        <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: on ? (p.dark ? '#1a1030' : '#ffffff') : p.muted }}>{n}</Text>
+                      </Pressable>
+                    )
+                  })}
+                </View>
+              </View>
+              <View style={{ gap: 6 }}>
+                <Label>Tools used</Label>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {([['yes', 'Used tools'], ['no', 'No tool calls']] as ['yes' | 'no', string][]).map(([val, lbl]) => {
+                    const on = sheet.tools === val
+                    const n = all.filter((a) => val === 'yes' ? a.toolsUsed === true : a.toolsUsed === false).length
+                    return (
+                      <Pressable key={val} testID={`sheet-tools-${val}`} onPress={() => { tick(); setSheet((cur) => ({ ...cur, tools: cur.tools === val ? null : val })) }} accessibilityRole="button" accessibilityState={{ selected: on }}
+                        style={{ minHeight: 34, paddingHorizontal: 11, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: on ? p.accent : p.raise, borderWidth: 1, borderColor: on ? p.accent : p.line }}>
+                        <Text style={{ fontFamily: font.semi, fontSize: 13.5, color: on ? (p.dark ? '#1a1030' : '#ffffff') : p.ink2 }}>{lbl}</Text>
+                        <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: on ? (p.dark ? '#1a1030' : '#ffffff') : p.muted }}>{n}</Text>
+                      </Pressable>
+                    )
+                  })}
+                </View>
+              </View>
+              <View style={{ gap: 6 }}>
+                <Label>Egress</Label>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {([['allowed', 'Allowed'], ['denied', 'Denied']] as ['allowed' | 'denied', string][]).map(([val, lbl]) => {
+                    const on = sheet.egress === val
+                    const n = all.filter((a) => val === 'allowed' ? !!a.egressAllowed : !!a.egressDenied).length
+                    return (
+                      <Pressable key={val} testID={`sheet-egress-${val}`} onPress={() => { tick(); setSheet((cur) => ({ ...cur, egress: cur.egress === val ? null : val })) }} accessibilityRole="button" accessibilityState={{ selected: on }}
+                        style={{ minHeight: 34, paddingHorizontal: 11, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: on ? p.accent : p.raise, borderWidth: 1, borderColor: on ? p.accent : p.line }}>
+                        <Text style={{ fontFamily: font.semi, fontSize: 13.5, color: on ? (p.dark ? '#1a1030' : '#ffffff') : p.ink2 }}>{lbl}</Text>
+                        <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: on ? (p.dark ? '#1a1030' : '#ffffff') : p.muted }}>{n}</Text>
+                      </Pressable>
+                    )
+                  })}
+                </View>
+              </View>
+            </ScrollView>
+            {activeSheet ? (
+              <Pressable testID="sheet-clear" onPress={() => { tick(); setSheet(EMPTY_SHEET_FILTER) }} accessibilityRole="button"
+                style={{ minHeight: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: p.line }}>
+                <Text style={{ fontFamily: font.semi, fontSize: 14.5, color: p.accent }}>Clear all</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </Screen>
   )
 }
