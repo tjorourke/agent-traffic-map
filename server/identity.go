@@ -11,6 +11,7 @@ package main
 import (
 	"maps"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"sort"
@@ -263,6 +264,84 @@ const (
 // agentIdentities builds each agent's identity: its spec, the gateway's limits
 // for it, and what the gateway logged on its latest model call in the window.
 // Keys are agent names, as the rest of the model uses them.
+
+// inferLocalIssuer returns the actor JWT issuer for the local Kubernetes cluster.
+// It checks LOCAL_ISSUER first, then matches an event's agent_uid against local
+// Agent metadata.uid values, and finally falls back to a sole workload issuer
+// observed for local agents.
+func inferLocalIssuer(in v5Input) string {
+	if v := strings.TrimRight(os.Getenv("LOCAL_ISSUER"), "/"); v != "" {
+		return v
+	}
+	localUIDs := map[string]bool{}
+	for _, o := range in.lister.List("agents") {
+		if u := string(o.GetUID()); u != "" {
+			localUIDs[u] = true
+		}
+	}
+	var best string
+	var bestTs time.Time
+	for _, e := range in.events {
+		if e.Issuer != "" && e.AgentUID != "" && localUIDs[e.AgentUID] && !e.Ts.Before(bestTs) {
+			best, bestTs = e.Issuer, e.Ts
+		}
+	}
+	if best != "" {
+		return best
+	}
+	localNames := map[string]bool{}
+	for _, a := range in.agents {
+		localNames[a.Name] = true
+	}
+	seen := map[string]bool{}
+	for _, e := range in.events {
+		if e.Issuer != "" && e.AgentSource == agentIDPlugin && localNames[e.Actor] {
+			seen[e.Issuer] = true
+		}
+	}
+	if len(seen) == 1 {
+		for iss := range seen {
+			return iss
+		}
+	}
+	return ""
+}
+
+// shortInstance returns a concise instance label from an issuer URL or SPIFFE ID,
+// matching web/public/v5/model.js shortInst.
+func shortInstance(iss string) string {
+	if iss == "" {
+		return ""
+	}
+	if u, err := url.Parse(iss); err == nil && u.Hostname() != "" {
+		parts := strings.Split(u.Hostname(), ".")
+		if parts[0] != "" {
+			return parts[0]
+		}
+		return u.Hostname()
+	}
+	s := strings.TrimPrefix(iss, "spiffe://")
+	if i := strings.IndexByte(s, '/'); i > 0 {
+		s = s[:i]
+	}
+	return s
+}
+
+// isRemoteInstanceEvent reports whether an event came from a kagent/Substrate
+// instance other than the local cluster.
+func isRemoteInstanceEvent(e Event, localIssuer string, localUIDs map[string]bool, localAgent *V5Identity) bool {
+	if e.Issuer == "" || (e.AgentSource != agentIDPlugin && e.AgentID == "") {
+		return false
+	}
+	if localIssuer != "" && strings.TrimRight(e.Issuer, "/") != strings.TrimRight(localIssuer, "/") {
+		return true
+	}
+	if localAgent != nil && localAgent.UID != "" && e.AgentUID != "" && e.AgentUID != localAgent.UID && !localUIDs[e.AgentUID] {
+		return true
+	}
+	return false
+}
+
 func agentIdentities(in v5Input) map[string]*V5Identity {
 	from := in.now.Add(-in.window)
 	specs, uids := identities(in.lister), map[string]string{}
@@ -291,12 +370,19 @@ func agentIdentities(in v5Input) map[string]*V5Identity {
 	latest, spiffe, issAt := map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
 	// The actors' trust domain, from the newest credential record of any actor, whatever its age.
 	trustDomain, trustSeen := "", time.Time{}
+	localIssuer := inferLocalIssuer(in)
+	localUIDs := map[string]bool{}
+	for _, o := range in.lister.List("agents") {
+		if u := string(o.GetUID()); u != "" {
+			localUIDs[u] = true
+		}
+	}
 	for _, e := range in.events {
 		if td := spiffeTrustDomain(e.SpiffeID); td != "" && !e.Ts.Before(trustSeen) {
 			trustDomain, trustSeen = td, e.Ts
 		}
 		id := out[e.Actor]
-		if id == nil || e.Ts.Before(from) {
+		if id == nil || e.Ts.Before(from) || isRemoteInstanceEvent(e, localIssuer, localUIDs, id) {
 			continue
 		}
 		if e.Issuer != "" && !e.Ts.Before(issAt[e.Actor]) {

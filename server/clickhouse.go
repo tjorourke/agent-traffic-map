@@ -185,7 +185,7 @@ func (c *ClickHouse) table(ctx context.Context, sql string) ([]string, []map[str
 
 var traceAttrs = []string{
 	"gateway", "route", "protocol", "reason", "listener", "http.method", "http.host", "http.path", "http.status",
-	"http.request.method", "http.response.status_code", "url.path", "jwt.sub", "jwt.iss",
+	"http.request.method", "http.response.status_code", "url.path", "jwt.sub", "jwt.iss", "issuer",
 	"jwt.preferred_username", "jwt.email", "jwt.azp", "jwt.client_id", "client_id", "service.name",
 	"mcp.method.name", "mcp.target", "mcp.resource.type",
 	"gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.request.model", "gen_ai.response.model",
@@ -203,7 +203,7 @@ var logAttrs = []string{
 	"ate.actor.name", "ate.atespace", "ate.template.name", "ate.stats.cpu.time", "ate.stats.memory.usage",
 	"ate.stats.memory.peak", "ate.workerpool.name",
 	// The gateway's access line for a call: who made it and why it was refused.
-	"listener", "jwt.sub", "jwt.iss", "agent", "agent_uid", "agent_session", "agent_source", "atespace", "llm_auth", "agentgateway.agent", "agentgateway.atespace",
+	"listener", "jwt.sub", "jwt.iss", "issuer", "agent", "agent_uid", "agent_session", "agent_source", "atespace", "llm_auth", "agentgateway.agent", "agentgateway.atespace",
 	"agentgateway.keyName", "error", "url.path", "server.address", "server.port", "agw.ai.guardrails", "agw.ai.original_model",
 	"gen_ai.request.model",
 }

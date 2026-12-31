@@ -226,6 +226,8 @@ func merge(a *Event, b Event) {
 	fill(&a.AgentUID, b.AgentUID)
 	fill(&a.AgentSession, b.AgentSession)
 	fill(&a.AgentSource, b.AgentSource)
+	fill(&a.Issuer, b.Issuer)
+	fill(&a.IssuerType, b.IssuerType)
 	// The gateway's log line says a budget refused the call when its span only says
 	// RateLimit.
 	if b.Policy == "Budget" && a.Policy == "RateLimit" {

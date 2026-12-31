@@ -204,7 +204,7 @@ func proxyEvent(ts time.Time, f map[string]string, source string) (Event, bool) 
 		e.Auth = "JWT"
 	}
 	if e.Verdict != VerdictBlock {
-		e.Issuer = f["jwt.iss"]
+		e.Issuer = orDefault(f["jwt.iss"], f["issuer"])
 		if e.Issuer != "" {
 			if sess != "" {
 				e.IssuerType = "workload"
