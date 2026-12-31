@@ -111,11 +111,12 @@ async function measure(page) {
     if (floors.length !== 3) failures.add('expected three floors');
     const floor = i => floors.find(f => f.dataset.floor === String(i))?.querySelector('polygon');
 
-    for (const o of S.agents) if (floor(0) && !polygonHas(floor(0), rect(o.r))) failures.add('agent outside Agents plane: ' + label(o.g));
-    for (const o of S.dests) if (floor(2) && !polygonHas(floor(2), rect(o.r))) failures.add('destination outside Destinations plane: ' + label(o.g));
+    for (const o of S.agents) if (visible(o.g) && floor(0) && !polygonHas(floor(0), rect(o.r))) failures.add('agent outside Agents plane: ' + label(o.g));
+    for (const o of S.dests) if (visible(o.g) && floor(2) && !polygonHas(floor(2), rect(o.r))) failures.add('destination outside Destinations plane: ' + label(o.g));
 
     if (S.gws.length !== D.gateways.length) failures.add('gateway count: ' + S.gws.length + ', expected ' + D.gateways.length);
     for (const g of gateways) {
+      if (!visible(g.e)) continue;
       if (floor(1) && !polygonHas(floor(1), g.b)) failures.add('gateway outside its plane');
       const b = S.gws.find(x => x.g === g.e), c = b && xpProject(b.u, b.v, xpLift(S, 1));
       if (b && (Math.abs(+b.r.getAttribute('x') + +b.r.getAttribute('width') / 2 - c[0]) > 1 ||
@@ -132,9 +133,11 @@ async function measure(page) {
         return a && (outside ? a.id === 'not-an-agent' : a.id !== 'not-an-agent' && (a.instance || 'default') === g.dataset.instance);
       });
       if (!expected.length) continue;
+      if (XP.focus != null && XP.focus !== 0) continue;
       if (!poly || !visible(poly)) { failures.add('instance region missing: ' + (g.dataset.instance || 'external callers')); continue; }
       regions.push({ g, poly });
       for (const o of S.agents) {
+        if (!visible(o.g)) continue;
         const contained = polygonHas(poly, rect(o.r));
         if (expected.includes(o) && !contained) failures.add('agent outside its instance: ' + label(o.g));
         if (!expected.includes(o) && contained) failures.add('agent inside another instance: ' + label(o.g));
@@ -172,7 +175,7 @@ async function measure(page) {
       if (Math.abs(ratio / (vb.width / vb.height) - 1) > .03) failures.add('Exploded drawing is stretched');
       for (const t of texts) {
         if (!inside(t.b, sr, 2)) failures.add('text outside drawing: ' + t.name);
-        if (!svg.closest('.toposcroll').classList.contains('zoomed') && !inside(t.b, sc, 2)) failures.add('text clipped by Topology panel: ' + t.name);
+        if (!svg.closest('.toposcroll').classList.contains('zoomed') && !svg.closest('.toposcroll').classList.contains('xpzoomed') && !inside(t.b, sc, 2)) failures.add('text clipped by Topology panel: ' + t.name);
       }
     }
     const vb = svg.viewBox.baseVal;
@@ -270,6 +273,145 @@ try {
   await check(page, 'resized in Flow then Exploded');
   ok(!errors.length, 'resize: no page errors', errors.join('; '));
   await ctx.close();
+
+  // Layer zoom, folded clusters, and overlaps, for the finance demo and for live data.
+  const sources = [{ key: 'finance', live: false }];
+  if (live) sources.push({ key: 'live', live: true });
+  const zoomSizes = [[1440, 900], [1024, 720], [390, 844], [466, 680]];
+  async function openSource(page, src) {
+    const q = new URLSearchParams({ oncall: '0', view: 'exploded' });
+    if (!src.live) { q.set('party', ''); q.set('fleet', '5'); }
+    await page.goto(base + '?' + q.toString().replace('party=&', 'party&'));
+    await page.waitForFunction(() => window.ready, null, { timeout: 30000 });
+    if (!src.live && await page.evaluate(() => mode) !== 'party') {
+      await page.locator('#page button[data-mode="party"]').click();
+      await page.waitForFunction(() => mode === 'party');
+    }
+    if (!(await page.evaluate(() => XP.on))) await toggle(page, 'exploded');
+    await page.evaluate(() => document.fonts.ready);
+    await waitSettled(page, 250);
+  }
+  const state = page => page.evaluate(() => ({
+    focus: XP.focus, tilt: XP.tilt, yaw: XP.yaw,
+    groups: XP.items.groups.map(g => ({ key: xpGroupKey(g), label: g.label, folded: !!g.folded, clash: g.clash, n: g.nodes.length,
+      chip: g.overlay?.querySelector('.xpchip') ? g.overlay.textContent.replace(/\s+/g, ' ').trim() : '' })),
+    hiddenAgents: XP.items.agents.filter(o => getComputedStyle(o.g).display === 'none').length,
+    agents: XP.items.agents.length
+  }));
+  async function tap(page, locator, touch) {
+    await locator.scrollIntoViewIfNeeded().catch(() => {});
+    if (touch) await locator.tap({ force: true }); else await locator.click({ force: true });
+    await waitSettled(page, 150);
+  }
+  async function tapFloor(page, i, touch) {
+    const pt = await page.evaluate(i => {
+      const poly = document.querySelector('.xpfloor[data-floor="' + i + '"] polygon');
+      poly.scrollIntoView({ block: 'center' });
+      const r = poly.getBoundingClientRect();
+      const sc = poly.closest('.toposcroll').getBoundingClientRect();
+      const x0 = Math.max(r.left, sc.left) + 2, x1 = Math.min(r.right, sc.right) - 2;
+      const y0 = Math.max(r.top, sc.top, 2) + 2, y1 = Math.min(r.bottom, sc.bottom, innerHeight - 2) - 2;
+      for (let fy = 0; fy <= 10; fy++) for (let fx = 0; fx <= 12; fx++) {
+        const x = x0 + (x1 - x0) * fx / 12, y = y0 + (y1 - y0) * fy / 10;
+        const el = document.elementFromPoint(x, y);
+        if (el && el.closest('.xpfloor')?.dataset.floor === String(i) && el.tagName === 'polygon' && !el.classList.contains('xpbg')) return { x, y };
+      }
+      return null;
+    }, i);
+    if (!pt) return false;
+    if (touch) await page.touchscreen.tap(pt.x, pt.y); else await page.mouse.click(pt.x, pt.y);
+    await waitSettled(page, 150);
+    return true;
+  }
+  async function zoomLayout(page) {
+    return page.evaluate(() => {
+      const svg = document.getElementById('topo'), sc = svg.closest('.toposcroll');
+      const shown = [...svg.querySelectorAll('#xpfloors .xpfloor')].filter(f => getComputedStyle(f).display !== 'none');
+      const cards = [...XP.items.agents, ...XP.items.dests].filter(o => getComputedStyle(o.g).display !== 'none').map(o => o.r.getBoundingClientRect().height);
+      const chips = [...svg.querySelectorAll('.xpchip')].filter(c => getComputedStyle(c).display !== 'none').map(c => c.getBoundingClientRect().height);
+      return { floors: shown.map(f => f.dataset.floor), focus: XP.focus, card: cards.length ? Math.min(...cards) : null, chip: chips.length ? Math.min(...chips) : null,
+        back: !!document.querySelector('[data-xpback]') && !document.querySelector('[data-xpback]').hidden, width: svg.getBoundingClientRect().width, panel: sc.clientWidth };
+    });
+  }
+
+  for (const src of sources) {
+    for (const [w, h] of zoomSizes) {
+      const touch = w < 600;
+      const name = src.key + ' ' + w + 'x' + h;
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch });
+      const page = await ctx.newPage(), errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      await openSource(page, src);
+      let st = await state(page);
+      ok(st.tilt <= 32 && Math.abs(st.yaw) <= 5, name + ': layers are flatter', JSON.stringify({ tilt: st.tilt, yaw: st.yaw }));
+      const many = st.agents >= 12;
+      ok(st.groups.length >= 2 && st.groups.every(g => g.folded === many), name + ': clusters ' + (many ? 'start folded' : 'start open'), JSON.stringify(st.groups));
+      if (!many) {
+        // Fold each cluster from its header, then open it again from its chip.
+        for (const g of st.groups) {
+          const header = page.locator('.xpinstance[data-xpfold="' + g.key + '"] text').first();
+          await tap(page, header, touch);
+        }
+        st = await state(page);
+      }
+      ok(st.groups.every(g => g.folded && g.chip.startsWith(g.label + ' \u00b7 ' + g.n + (g.n === 1 ? ' agent' : ' agents')) && (!g.clash || g.chip.includes(g.clash))),
+        name + ': folded clusters are count chips with the name clash flag', JSON.stringify(st.groups));
+      ok(st.hiddenAgents === st.agents, name + ': folded clusters hide their agent cards', st.hiddenAgents + ' of ' + st.agents);
+      const starts = await page.evaluate(() => {
+        const S = XP.items, bad = [];
+        for (const l of S.lines) {
+          if (!l.el.isConnected || l.el.classList.contains('wide') || getComputedStyle(l.el).display === 'none') continue;
+          const a = xpLineAgent(S, l);
+          if (!a?.group?.folded) continue;
+          const d = l.el.getAttribute('d') || '', m = d.match(/M\s*(-?[\d.]+)[ ,](-?[\d.]+)/);
+          if (!m) continue;
+          const chip = a.group.overlay.querySelector('.xpchip');
+          const pt = svgPoint(S.svg, +m[1], +m[2]), r = chip.getBoundingClientRect();
+          if (pt.x < r.left - 3 || pt.x > r.right + 3 || pt.y < r.top - 3 || pt.y > r.bottom + 3) bad.push(a.g.dataset.open);
+        }
+        function svgPoint(svg, x, y) { const p = svg.createSVGPoint(); p.x = x; p.y = y; return p.matrixTransform(svg.getScreenCTM()); }
+        return bad;
+      });
+      ok(!starts.length, name + ': lines from a folded cluster start at its chip', starts.slice(0, 5).join(', '));
+      await check(page, name + ' folded');
+      if (out && src.key === 'live' && w === 1024) await page.screenshot({ path: join(out, 'folded-1024.png') });
+
+      // Open one cluster from its chip, and close it again.
+      const first = st.groups[0];
+      await tap(page, page.locator('.xpinstance[data-xpfold="' + first.key + '"]'), touch);
+      st = await state(page);
+      ok(st.groups[0].folded === false && st.groups.slice(1).every(g => g.folded), name + ': tapping a chip opens that cluster', JSON.stringify(st.groups));
+      await check(page, name + ' one cluster open');
+      await tap(page, page.locator('.xpinstance[data-xpfold="' + first.key + '"] text').first(), touch);
+      st = await state(page);
+      ok(st.groups.every(g => g.folded), name + ': tapping the open cluster header folds it again', JSON.stringify(st.groups));
+
+      for (const i of [0, 1, 2]) {
+        const hit = await tapFloor(page, i, touch);
+        let z = await zoomLayout(page);
+        ok(hit && z.focus === i && z.floors.length === 1 && z.floors[0] === String(i) && z.back, name + ': tapping layer ' + i + ' zooms into it', JSON.stringify(z));
+        if (i === 0) {
+          await check(page, name + ' Agents layer zoomed, clusters folded');
+          await tap(page, page.locator('.xpinstance[data-xpfold="' + first.key + '"]'), touch);
+          z = await zoomLayout(page);
+          const readable = w >= 600 || (z.card != null && z.card >= 24);
+          ok(z.focus === 0 && readable, name + ': zoomed Agents layer with one cluster open is readable', JSON.stringify(z));
+          await check(page, name + ' Agents layer zoomed, one cluster open');
+          if (out && w === 390 && src.key === (live ? 'live' : 'finance')) await page.screenshot({ path: join(out, 'zoom-' + src.key + '-390.png') });
+        } else await check(page, name + ' layer ' + i + ' zoomed');
+        const again = await tapFloor(page, i, touch);
+        z = await zoomLayout(page);
+        ok(again && z.focus == null && z.floors.length === 3 && !z.back, name + ': tapping layer ' + i + ' again shows all layers', JSON.stringify(z));
+      }
+      await tapFloor(page, 2, touch);
+      if (await page.locator('[data-xpback]').isVisible()) await tap(page, page.locator('[data-xpback]'), touch);
+      const z = await zoomLayout(page);
+      ok(z.focus == null && z.floors.length === 3, name + ': All layers returns to all three layers', JSON.stringify(z));
+      await check(page, name + ' back to all layers');
+      ok(!errors.length, name + ': no page errors', errors.join('; '));
+      await ctx.close();
+    }
+  }
 } finally {
   await browser.close();
   if (server) await new Promise(done => server.httpServer.close(done));
