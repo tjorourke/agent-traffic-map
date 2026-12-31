@@ -1,0 +1,197 @@
+{
+  "healthy": {
+    "health": "healthy",
+    "reason": "All traffic is going through the gateway",
+    "windowMinutes": 60,
+    "counts": {
+      "denied": 0,
+      "bypass": 0,
+      "budgetHits": 0,
+      "gatewaysDown": 0,
+      "gatewaysTotal": 2,
+      "agents": 14,
+      "calls": 1284
+    },
+    "alerts": [
+      {
+        "id": "h1",
+        "minutesAgo": 312,
+        "severity": "warning",
+        "kind": "budget",
+        "resolved": true,
+        "title": "Token budget reached",
+        "reason": "report-writer used its hourly token budget. Calls resumed when the window reset.",
+        "agent": "report-writer",
+        "namespace": "finance",
+        "gateway": "agentgateway",
+        "target": "gpt-4o-mini",
+        "policy": "finance-hourly-budget"
+      }
+    ],
+    "short": "All traffic via the gateway"
+  },
+  "warning": {
+    "health": "warning",
+    "reason": "3 tool calls denied in support",
+    "windowMinutes": 60,
+    "counts": {
+      "denied": 3,
+      "bypass": 0,
+      "budgetHits": 2,
+      "gatewaysDown": 0,
+      "gatewaysTotal": 2,
+      "agents": 14,
+      "calls": 1731
+    },
+    "alerts": [
+      {
+        "id": "w1",
+        "minutesAgo": 4,
+        "severity": "warning",
+        "kind": "denied",
+        "title": "Tool call denied",
+        "reason": "ticket-triage asked for delete_ticket on the helpdesk MCP server. The tool rules on that route only allow read and comment tools.",
+        "agent": "ticket-triage",
+        "namespace": "support",
+        "gateway": "agentgateway",
+        "target": "helpdesk-mcp / delete_ticket",
+        "policy": "support-tool-rules"
+      },
+      {
+        "id": "w2",
+        "minutesAgo": 11,
+        "severity": "warning",
+        "kind": "budget",
+        "title": "Token budget reached",
+        "reason": "report-writer used its hourly token budget, so the gateway is refusing its model calls until the window resets.",
+        "agent": "report-writer",
+        "namespace": "finance",
+        "gateway": "agentgateway",
+        "target": "gpt-4o-mini",
+        "policy": "finance-hourly-budget"
+      },
+      {
+        "id": "w3",
+        "minutesAgo": 26,
+        "severity": "warning",
+        "kind": "denied",
+        "title": "Tool call denied",
+        "reason": "ticket-triage asked for delete_ticket on the helpdesk MCP server. The tool rules on that route only allow read and comment tools.",
+        "agent": "ticket-triage",
+        "namespace": "support",
+        "gateway": "agentgateway",
+        "target": "helpdesk-mcp / delete_ticket",
+        "policy": "support-tool-rules"
+      },
+      {
+        "id": "w4",
+        "minutesAgo": 41,
+        "severity": "warning",
+        "kind": "budget",
+        "title": "Rate limit reached",
+        "reason": "kb-search went over 60 requests a minute to the embeddings model and was held for the rest of the minute.",
+        "agent": "kb-search",
+        "namespace": "support",
+        "gateway": "agentgateway",
+        "target": "text-embedding-3-small",
+        "policy": "support-rate-limit"
+      }
+    ],
+    "short": "3 tool calls denied in support"
+  },
+  "incident": {
+    "health": "incident",
+    "reason": "invoice-analyst is calling a model without the gateway",
+    "windowMinutes": 60,
+    "counts": {
+      "denied": 7,
+      "bypass": 2,
+      "budgetHits": 4,
+      "gatewaysDown": 1,
+      "gatewaysTotal": 2,
+      "agents": 14,
+      "calls": 2096
+    },
+    "alerts": [
+      {
+        "id": "i1",
+        "minutesAgo": 2,
+        "severity": "incident",
+        "kind": "bypass",
+        "title": "Gateway bypass",
+        "reason": "invoice-analyst called the model provider directly, so no JWT check, tool rule, prompt guard or budget applied to those calls.",
+        "agent": "invoice-analyst",
+        "namespace": "finance",
+        "gateway": "none (direct egress)",
+        "target": "api.openai.com",
+        "policy": "none applied"
+      },
+      {
+        "id": "i2",
+        "minutesAgo": 6,
+        "severity": "incident",
+        "kind": "gateway",
+        "title": "Gateway down",
+        "reason": "agentgateway-egress has had no ready replicas for 6 minutes. Agents routed through it are getting connection errors.",
+        "agent": "6 agents affected",
+        "namespace": "gateway-system",
+        "gateway": "agentgateway-egress",
+        "target": "0 of 2 replicas ready",
+        "policy": ""
+      },
+      {
+        "id": "i3",
+        "minutesAgo": 9,
+        "severity": "incident",
+        "kind": "bypass",
+        "title": "Gateway bypass",
+        "reason": "data-loader reached an external host straight from its sandbox. The egress policy allowed it, and the gateway never saw the call.",
+        "agent": "data-loader",
+        "namespace": "finance",
+        "gateway": "none (direct egress)",
+        "target": "files.example.net",
+        "policy": "none applied"
+      },
+      {
+        "id": "i4",
+        "minutesAgo": 14,
+        "severity": "warning",
+        "kind": "denied",
+        "title": "Tool call denied",
+        "reason": "ticket-triage asked for delete_ticket on the helpdesk MCP server. The tool rules on that route only allow read and comment tools.",
+        "agent": "ticket-triage",
+        "namespace": "support",
+        "gateway": "agentgateway",
+        "target": "helpdesk-mcp / delete_ticket",
+        "policy": "support-tool-rules"
+      },
+      {
+        "id": "i5",
+        "minutesAgo": 19,
+        "severity": "warning",
+        "kind": "budget",
+        "title": "Token budget reached",
+        "reason": "report-writer used its hourly token budget, so the gateway is refusing its model calls until the window resets.",
+        "agent": "report-writer",
+        "namespace": "finance",
+        "gateway": "agentgateway",
+        "target": "gpt-4o-mini",
+        "policy": "finance-hourly-budget"
+      },
+      {
+        "id": "i6",
+        "minutesAgo": 33,
+        "severity": "warning",
+        "kind": "denied",
+        "title": "Prompt guard rejection",
+        "reason": "The prompt guard refused a request from customer-reply that contained a card number.",
+        "agent": "customer-reply",
+        "namespace": "support",
+        "gateway": "agentgateway",
+        "target": "claude-sonnet",
+        "policy": "support-prompt-guard"
+      }
+    ],
+    "short": "Gateway bypass in finance"
+  }
+}
