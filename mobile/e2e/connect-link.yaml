@@ -1,0 +1,21 @@
+# The link a QR code holds opens the Connect screen, which shows the host and asks.
+#   maestro --device <simulator udid> test -e APP_ID=<bundle id> mobile/e2e/connect-link.yaml
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- openLink: "agenttraffic://connect?token=tok-FAKE-not-real&url=https%3A%2F%2Fagent-traffic.example.com"
+# The simulator asks before it hands a link to an app.
+- tapOn:
+    text: "Open"
+    optional: true
+- assertVisible:
+    id: "connect-host"
+- assertVisible: "Server agent-traffic.example.com"
+- assertNotVisible: ".*tok-FAKE.*"
+- takeScreenshot: connect-confirm
+- tapOn:
+    id: "connect-accept"
+- assertVisible:
+    id: "tab-status"
+    selected: true

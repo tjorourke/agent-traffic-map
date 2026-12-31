@@ -46,7 +46,7 @@ jobs:
           retention-days: 1
 
   mobile:
-    name: Mobile typecheck and unit tests
+    name: Mobile typecheck, unit and screen tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -62,6 +62,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run test:ui
 
   go:
     name: Go vet, test and build

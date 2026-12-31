@@ -72,10 +72,14 @@ export function Screen({ title, sub, right, health, children }: { title: string;
       <Animated.ScrollView
         onScroll={onScroll} scrollEventThrottle={16} alwaysBounceVertical
         keyboardShouldPersistTaps="handled"
+        // The keyboard must never hide the field being typed in: the list makes room for it and scrolls the field into view.
+        automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive"
         // The system spinner is made invisible: the dots above stand in for it.
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="transparent" colors={['transparent']} progressBackgroundColor="transparent" style={{ backgroundColor: 'transparent' }} />}
         contentContainerStyle={{
-          paddingTop: insets.top + 14 + (Platform.OS === 'android' && refreshing ? 18 : 0), paddingBottom: 24, paddingHorizontal: wide ? 28 : 16,
+          paddingTop: insets.top + 14 + (Platform.OS === 'android' && refreshing ? 18 : 0), paddingBottom: 24,
+          // A phone on its side, or one with a sensor at the edge, keeps its content clear of it.
+          paddingLeft: Math.max(insets.left, wide ? 28 : 16), paddingRight: Math.max(insets.right, wide ? 28 : 16),
           width: '100%', maxWidth: 980, alignSelf: 'center',
         }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 14, gap: 10 }}>
@@ -142,11 +146,11 @@ export function Label({ children, style }: { children: ReactNode; style?: StyleP
   return <Text style={[{ fontFamily: font.bold, fontSize: 12, letterSpacing: 0.7, color: p.muted, textTransform: 'uppercase' }, style]}>{children}</Text>
 }
 
-export function Button({ label, onPress, primary, disabled }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean }) {
+export function Button({ label, onPress, primary, disabled, testID }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean; testID?: string }) {
   const p = useTheme()
   return (
     <Pressable
-      onPress={onPress} disabled={disabled} accessibilityRole="button"
+      onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} testID={testID}
       style={({ pressed }) => ({
         minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18,
         backgroundColor: primary ? p.accent : p.card, borderWidth: 1, borderColor: primary ? p.accent : p.line,

@@ -35,7 +35,7 @@ export function TabBar() {
   const path = usePathname()
   const { snapshot } = useStore()
   const open = snapshot?.alerts.filter((a) => !a.resolved).length ?? 0
-  const active = path.startsWith('/alert') ? '/alerts' : path.startsWith('/connect') ? '/settings' : path
+  const active = path.startsWith('/alert') ? '/alerts' : path.startsWith('/connect') || path.startsWith('/scan') ? '/settings' : path
   const [slots, setSlots] = useState<Record<string, { x: number; w: number }>>({})
   const x = useSharedValue(0)
   const w = useSharedValue(0)
@@ -67,7 +67,7 @@ export function TabBar() {
         {TABS.map((t) => {
           const on = active === t.href
           return (
-            <Pressable key={t.href} accessibilityRole="tab" accessibilityState={{ selected: on }}
+            <Pressable key={t.href} testID={`tab-${t.label.toLowerCase()}`} accessibilityRole="tab" accessibilityState={{ selected: on }}
               onLayout={(e) => { const { x: lx, width } = e.nativeEvent.layout; setSlots((s) => (s[t.href]?.x === lx && s[t.href]?.w === width ? s : { ...s, [t.href]: { x: lx, w: width } })) }}
               onPress={() => { if (!on) tick(); router.replace(t.href) }}
               style={{ flex: 1, maxWidth: 220, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 }}>

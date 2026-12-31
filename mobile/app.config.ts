@@ -61,6 +61,15 @@ const config: ExpoConfig = {
     'expo-background-task',
     ['expo-notifications', { color: '#7b33ea' }],
     [
+      'expo-camera',
+      {
+        // Only to scan the QR code the web app shows under "Connect a phone". Nothing is recorded.
+        cameraPermission: 'Agent Traffic uses the camera to scan the QR code that connects it to your server.',
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
+    [
       'react-native-android-widget',
       {
         fonts: [
