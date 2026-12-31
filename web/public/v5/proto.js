@@ -358,11 +358,14 @@ function topology() {
   if (!lod) {
     const byInst = new Map();
     for (const a of TA) {
-      const key = a.instance || 'default';
-      if (!byInst.has(key)) byInst.set(key, { key, issuer: a.issuer || '', agents: [] });
+      const outside = a.id === 'not-an-agent';
+      const key = outside ? 'External callers' : a.instance || 'default';
+      if (!byInst.has(key)) byInst.set(key, { key, issuer: outside ? '' : a.issuer || '', agents: [], outside });
       byInst.get(key).agents.push(a);
     }
-    for (const g of byInst.values()) instGroups.push(g);
+    // People and API clients are shown separately, after the kagent instances.
+    for (const g of byInst.values()) if (!g.outside) instGroups.push(g);
+    for (const g of byInst.values()) if (g.outside) instGroups.push(g);
   }
   const issCounts = new Map();
   for (const g of instGroups) if (g.issuer) issCounts.set(g.issuer, (issCounts.get(g.issuer) || 0) + 1);
@@ -555,6 +558,9 @@ function topology() {
   ${replayBar()}${ctl}<div class="toposcroll" tabindex="-1"><svg id="topo" width="1194" height="${Math.round(672 * H / 704)}" viewBox="0 0 1194 ${H}" data-agents="${TA.length}" data-lines="${nowOnly ? (HIST ? 'live+history' : 'live') : 'window'}" data-live="${liveLn}" data-mode="${lod ? 'ns' : filtered ? 'filter' : 'agents'}">
     <g id="xpfloors"></g>
     ${kagentBoxes.map(b => {
+      if (b.outside) {
+        return '<g class="outsidebox"><title>People and API clients; not part of a kagent instance</title><rect x="10" y="' + b.y0 + '" width="210" height="' + (b.y1 - b.y0) + '" rx="14" stroke-width="1.1"/><text x="20" y="' + (b.y0 + 17) + '" font-size="10.5" font-weight="600" style="fill:var(--ink)">External callers</text><text x="20" y="' + (b.y1 - 8) + '" font-size="9.5" style="fill:var(--muted)">people and API clients</text></g>';
+      }
       const clash = b.hasIssClash ? 'shared issuer' : b.hasNameClash ? 'name clash' : '';
       const host = b.issuer ? b.issuer.replace('https://', '').replace('http://', '') : b.key;
       const tip = 'kagent instance ' + b.key + ' (issuer: ' + (b.issuer || host) + ')';
