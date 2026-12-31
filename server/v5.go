@@ -30,6 +30,8 @@ type V5Agent struct {
 	Name      string              `json:"name"`
 	Namespace string              `json:"namespace"`
 	Runtime   string              `json:"runtime"`
+	Issuer    string              `json:"issuer,omitempty"`
+	Instance  string              `json:"instance,omitempty"`
 	Pool      string              `json:"pool,omitempty"`
 	Running   bool                `json:"running"`
 	State     string              `json:"state"`
@@ -469,6 +471,13 @@ func buildV5(in v5Input) V5 {
 		}
 	}
 	ids := agentIdentities(in)
+	localIssuer := inferLocalIssuer(in)
+	localUIDs := map[string]bool{}
+	for _, o := range in.lister.List("agents") {
+		if u := string(o.GetUID()); u != "" {
+			localUIDs[u] = true
+		}
+	}
 	tokens := map[string]TokenCount{}
 	for _, r := range in.tokens.Agents {
 		t := tokens[r.Agent]
@@ -495,6 +504,20 @@ func buildV5(in v5Input) V5 {
 			x.Tokens = &t
 		}
 		x.Identity = ids[a.Name]
+		iss := ""
+		if x.Identity != nil {
+			iss = x.Identity.Issuer
+		}
+		if iss == "" {
+			iss = localIssuer
+		}
+		if iss != "" {
+			x.Issuer = iss
+			x.Instance = shortInstance(iss)
+			if x.Identity != nil && x.Identity.Issuer == "" {
+				x.Identity.Issuer = iss
+			}
+		}
 		agents[a.Name] = x
 	}
 	sessions := map[string]string{} // sandbox -> agent
@@ -562,9 +585,56 @@ func buildV5(in v5Input) V5 {
 			continue
 		}
 		gate, runtime := strings.HasPrefix(e.Hop, "agent>gateway"), strings.HasPrefix(e.Hop, "runtime>")
-		who := touch(e.Actor)
+		actorKey := e.Actor
+		var localID *V5Identity
+		if la := agents[e.Actor]; la != nil {
+			localID = la.Identity
+		}
+		if (isRemoteInstanceEvent(e, localIssuer, localUIDs, localID) || (agents[e.Actor] == nil && e.AgentID != "" && e.Issuer != "")) && e.Issuer != "" {
+			ns, name, ok := strings.Cut(e.AgentID, "/")
+			if !ok || name == "" {
+				ns, name = orDefault(e.Atespace, "default"), e.Actor
+			}
+			inst := shortInstance(e.Issuer)
+			remoteID := name + "@" + inst
+			ra := agents[remoteID]
+			if ra == nil {
+				ra = &V5Agent{
+					ID: remoteID, Name: name, Namespace: ns, Runtime: "kagent on Agent Substrate",
+					Running: true, State: "running", Since: -1, Series: make([]int, buckets),
+					Offers: map[string][]string{}, Env: []string{}, GatewayKey: []string{}, Gateway: []string{"model"},
+					Issuer: e.Issuer, Instance: inst,
+					Identity: &V5Identity{
+						Subject: ns + "/" + name, Issuer: e.Issuer, LLMAuth: authActorJWT,
+						Source: agentIDPlugin, SourceText: sourceAgentID,
+						Audiences: []string{}, Limits: []V5Limit{},
+					},
+				}
+				agents[remoteID] = ra
+			}
+			if ra.Identity != nil && e.FlowType == FlowLLM && gate {
+				if e.AgentSource == agentIDPlugin {
+					ra.Identity.Resolved++
+				}
+				if ra.Identity.Seen == nil || !e.Ts.Before(*ra.Identity.Seen) {
+					ts := e.Ts
+					ra.Identity.Seen = &ts
+					if e.AgentUID != "" {
+						ra.Identity.GatewayUID = e.AgentUID
+					}
+					if e.AgentSession != "" {
+						ra.Identity.Session = e.AgentSession
+					}
+					if e.Session != "" && e.Atespace != "" {
+						ra.Identity.Actor = "actor/" + e.Atespace + "/" + e.Session
+					}
+				}
+			}
+			actorKey = remoteID
+		}
+		who := touch(actorKey)
 		skip := in.agent != "" && who != in.agent
-		if a := agents[e.Actor]; a != nil {
+		if a := agents[actorKey]; a != nil {
 			a.JWT = a.JWT || (e.Auth == "JWT" && e.Verdict != VerdictBlock)
 			if e.FlowType == FlowCred {
 				a.Creds++
@@ -754,6 +824,16 @@ func buildV5(in v5Input) V5 {
 		}
 		listed[a.Name] = a.Namespace
 		out.Agents = append(out.Agents, *agents[a.Name])
+	}
+	remoteIDs := []string{}
+	for id := range agents {
+		if _, ok := listed[id]; !ok {
+			remoteIDs = append(remoteIDs, id)
+		}
+	}
+	sort.Strings(remoteIDs)
+	for _, id := range remoteIDs {
+		out.Agents = append(out.Agents, *agents[id])
 	}
 	if slices.ContainsFunc(out.Routes, func(r V5Route) bool { return r.Agent == outsiders }) {
 		out.Agents = append(out.Agents, V5Agent{ID: outsiders, Name: "Callers that are not agents", Namespace: "outside", Runtime: "people and API clients",
