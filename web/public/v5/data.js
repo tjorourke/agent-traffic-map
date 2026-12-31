@@ -139,6 +139,18 @@ window.SAMPLE={
       "name": "github-mcp",
       "type": "mcp",
       "boundary": "saas"
+    },
+    {
+      "id": "egress-tax.example.net",
+      "name": "tax.example.net",
+      "type": "egress",
+      "boundary": "external"
+    },
+    {
+      "id": "egress-paste.example.net",
+      "name": "paste.example.net",
+      "type": "egress",
+      "boundary": "external"
     }
   ],
   "expectations": [
@@ -363,6 +375,7 @@ window.SAMPLE={
       "to": "github-mcp",
       "item": "add_comment",
       "calls": 3,
+      "cred": "none",
       "via": [
         "gw-a"
       ]
@@ -376,6 +389,29 @@ window.SAMPLE={
         "gw-a"
       ],
       "ask": "fast"
+    },
+    {
+      "agent": "ticket-router",
+      "to": "egress-tax.example.net",
+      "kind": "egress",
+      "item": "tax.example.net",
+      "calls": 5,
+      "via": [],
+      "cred": "injected",
+      "credSource": "Secret"
+    },
+    {
+      "agent": "fraud-screener",
+      "to": "egress-paste.example.net",
+      "kind": "egress",
+      "item": "paste.example.net",
+      "calls": 3,
+      "via": [],
+      "cred": "none",
+      "denied": {
+        "at": "egress",
+        "policy": "atenet-egress"
+      }
     }
   ],
   "tools": {

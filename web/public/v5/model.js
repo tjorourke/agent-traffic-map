@@ -98,6 +98,7 @@ function partyModel(n) {
     'llm-a': { name: 'LLM provider A', sub: 'alias chat-default', icon: 'spark', type: 'llm' }, 'llm-b': { name: 'LLM provider B', sub: 'alias fast', icon: 'spark', type: 'llm' },
     'github-mcp': { name: 'github-mcp', sub: 'SaaS', icon: 'tool', type: 'mcp' }, 'ledger-mcp': { name: 'ledger-mcp', sub: 'sample environment', icon: 'tool', type: 'mcp' },
     'crm-mcp': { name: 'crm-mcp', sub: 'sample environment', icon: 'tool', type: 'mcp' }, 'kyc-agent': { name: 'kyc-agent', sub: 'remote agent', icon: 'bot', type: 'a2a' },
+    'egress-tax.example.net': { name: 'tax.example.net', sub: 'allowed by atenet-egress', icon: 'link', type: 'egress' }, 'egress-paste.example.net': { name: 'paste.example.net', sub: 'blocked by atenet-egress', icon: 'link', type: 'egress' },
   };
   const sub = window.makeSubstrate(all, n);
   const m = {

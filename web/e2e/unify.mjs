@@ -89,15 +89,9 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   await press(explode)
   await page.waitForFunction(() => XP.on && XP.t === 1, null, { timeout: 5000 }).catch(() => {}); await page.waitForTimeout(300)
   const inPage = async what => {
-    const f = page.frame({ url: /classic\.html/ })
-    const look = await f.evaluate(sel => ({ skin: document.documentElement.dataset.skin, header: document.querySelectorAll('header.top, .seg.views, .modes-switch').length, picker: document.querySelectorAll(sel).length, bg: getComputedStyle(document.body).backgroundColor }), switcher)
-    ok(onHome() && await page.locator('#embed').count() === 1, `${what} is drawn inside the home page: ${new URL(page.url()).pathname}${new URL(page.url()).search}`)
-    ok(await page.locator('#page nav.seg').isVisible() && await page.locator('#page button[data-mode="replay"]').isVisible(), `${what}: the home page's header is still on screen`)
-    ok(look.skin === 'b' && look.header === 0 && look.picker === 0, `${what}: Solo brand, no second header and no design switcher inside`, JSON.stringify(look))
-    const box = await page.locator('#embed').boundingBox(), head = await page.locator('#page nav.seg').boundingBox()
-    ok(box.y >= head.y + head.height - 1 && box.width >= w - 2 && box.y + box.height >= h - 2, `${what}: it fills the window under the header`, JSON.stringify(box))
-    ok(look.bg === 'rgba(0, 0, 0, 0)', `${what}: it has no ground of its own, the backdrop is the home page's picture`)
-  }
+    ok(onHome() && await page.locator("#embed").count() === 0 && await page.locator("#topo").isVisible() && await page.locator("#replaybar").isVisible(), `${what} uses the same v5 page shell with no iframe`);
+    ok(await page.locator("#page nav.seg").isVisible() && await page.locator("#page button[data-mode='replay']").isVisible(), `${what}: the home page header is still on screen`);
+  };
   ok(onHome() && await page.locator('#embed').count() === 0 && await page.locator('#topo').count() === 1 && await page.locator('#topo').isVisible(), 'Exploded is the same Topology drawing, in place, with no frame')
   ok(await explode.getAttribute('aria-pressed') === 'true' && await flow.isVisible() && new URL(page.url()).searchParams.get('view') === 'exploded', 'the switch is on Exploded and the address says view=exploded')
   ok(await page.locator('#xpfloors polygon').count() === 3, 'the three floors are drawn')
@@ -111,11 +105,11 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
 
   // ---- 4. Replay stays in the home page
   await press(page.locator('#page button[data-mode="replay"]'))
-  await stageApp().locator('.storybar.replay').waitFor({ timeout: 30000 }); await page.waitForTimeout(1200)
+  await page.locator('#replaybar').waitFor({ timeout: 30000 }); await page.waitForTimeout(1200)
   await inPage('Replay')
   ok(await page.locator('#page button[data-mode="replay"]').getAttribute('aria-pressed') === 'true' && new URL(page.url()).searchParams.get('mode') === 'replay', 'Replay is the pressed mode and the address says mode=replay')
   ok((await page.locator('#status').innerText()).includes('Recorded'), 'the status says the data is recorded')
-  ok(await page.locator('#embednote').count() === 0 && await page.locator('#page .topo [data-topoview]').first().isHidden(), 'Replay has no banner, and no Flow / Exploded switch on screen')
+  ok(await page.locator('#embednote').count() === 0 && await page.locator('#replaybar').isVisible(), 'Replay has no embed banner and shows the v5 replay bar')
   await press(page.locator(`#page button[data-mode="${local ? 'party' : 'live'}"]`)); await page.waitForTimeout(local ? 900 : 3000)
   ok(await page.locator('#embed').count() === 0 && await page.locator('#topo').isVisible(), 'leaving Replay brings the overview back')
 
@@ -125,10 +119,9 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
     ok(!!trace, `the cluster has a trace to replay: ${trace}`)
     if (trace) {
       await page.goto(home(`&mode=replay&trace=${trace}`)); await up()
-      await stageApp().locator('.storybar.replay').waitFor({ timeout: 30000 })
-      await page.waitForFunction(() => /Step\s*\d+\s*\/\s*\d+/.test(document.querySelector('#embed')?.contentDocument?.querySelector('.caption')?.innerText || ''), null, { timeout: 30000 }).catch(() => {})
-      const cap = await stageApp().locator('.caption').innerText()
-      ok(onHome() && /Step\s*\d+\s*\/\s*\d+/.test(cap), `a trace link plays in the home page: ${cap.replace(/\s+/g, ' ').slice(0, 90)}`)
+      await page.locator('#replaybar').waitFor({ timeout: 30000 })
+      const cap = await page.locator('#replaybar').innerText()
+      ok(onHome() && /Step\s+\d+\s+of\s+\d+/.test(cap), `a trace link plays in the v5 page: ${cap.replace(/\s+/g, ' ').slice(0, 90)}`)
       await page.waitForTimeout(600); await shot('4-replay-running')
       ok(new URL(page.url()).searchParams.get('trace') === trace, 'the address keeps the trace, so the link can be shared')
     }
@@ -148,7 +141,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   await page.keyboard.press('Escape'); await page.waitForFunction(() => XP.t === 0, null, { timeout: 5000 }).catch(() => {})
   ok(await page.evaluate(() => !XP.on) && !new URL(page.url()).searchParams.has('view'), 'Esc goes back to Flow')
   await page.goto(`${base}classic.html?mode=replay&skin=a&oncall=0`); await up()
-  await stageApp().locator('.storybar.replay').waitFor({ timeout: 30000 })
+  await page.locator('#replaybar').waitFor({ timeout: 30000 })
   ok(onHome() && !new URL(page.url()).searchParams.has('skin') && await page.locator('#page nav.seg').isVisible(), `an old classic.html link lands on the home page, in Replay, with the skin dropped: ${page.url().replace(base, '/')}`)
 
   const stayed = visited.filter(u => u.includes('classic.html'))

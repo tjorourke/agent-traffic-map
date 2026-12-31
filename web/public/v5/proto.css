@@ -760,3 +760,7 @@ a.authchip{padding-left:11px;font-weight:600}
 .narrow .llmstats>div{text-align:left!important;flex:1 1 90px;min-width:0}
 /* The bar charts were drawn at their desktop width and cut off by a narrow card: they are squeezed to its width instead. */
 .narrow .modal svg.eq{width:100%;display:block}
+
+.replaybar{margin:8px 18px 0;padding:7px 10px;border-radius:11px;border:1px solid var(--hair);background:var(--glass2);gap:10px;flex-wrap:wrap}
+.replaybar select.pill{background:var(--solid);color:var(--ink);padding:4px 8px}
+.narrow .replaybar{margin:8px 12px 0;padding:8px}
