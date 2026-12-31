@@ -58,6 +58,36 @@ const checkRoutes = async (page, label) => {
         prev = { x, y };
       }
     }
+    // Check the full path of each animated dot, independent of its position at the moment of the test.
+    const sweeps = [];
+    for (const g of svg.querySelectorAll('g.pk')) {
+      const match = /^d(d+)_d+$/.exec(g.id);
+      if (!match || g.style.display === 'none') continue;
+      const path = svg.querySelector('#ln' + match[1]);
+      if (path && visible(path) && !sweeps.some(x => x.path === path)) {
+        const radius = Math.max(...[...g.querySelectorAll('circle')].map(c => parseFloat(getComputedStyle(c).r) || c.r.baseVal.value));
+        sweeps.push({ path, radius });
+      }
+    }
+    svg.querySelectorAll('path.trunk').forEach(path => {
+      const i = /^tr(d+)$/.exec(path.id)?.[1];
+      if (i != null && svg.querySelector('#lp' + i + '_0') && visible(path)) sweeps.push({ path, radius: 3 });
+    });
+    for (const { path, radius } of sweeps) {
+      const ctm = path.getScreenCTM(); if (!ctm) continue;
+      const pad = radius * scale, len = path.getTotalLength();
+      const steps = Math.max(1, Math.ceil(len / 3));
+      let candidates = texts.filter(t => hit(grow(rect(path), pad), t.b));
+      for (let i = 0; i <= steps && candidates.length; i++) {
+        const q = path.getPointAtLength(len * i / steps);
+        const x = ctm.a * q.x + ctm.c * q.y + ctm.e, y = ctm.b * q.x + ctm.d * q.y + ctm.f;
+        const b = { l: x - pad, r: x + pad, t: y - pad, b: y + pad };
+        candidates = candidates.filter(t => {
+          if (hit(b, t.b)) { failures.add('animated dot can cross text: ' + t.name); return false; }
+          return true;
+        });
+      }
+    }
     const dots = [...svg.querySelectorAll('.pk circle, .lodpk')].filter(visible);
     for (const d of dots) {
       const b = rect(d);
@@ -142,8 +172,9 @@ const checkGatewayDetails = async (page, label, interact = false) => {
       const actualPills = [...svg.querySelectorAll('.linepill[data-at]')];
       if (expectedPills < 1 || actualPills.length !== expectedPills) failures.push('denial labels: ' + actualPills.length + ', expected ' + expectedPills);
       for (const pill of actualPills) {
-        const b = pill.getBoundingClientRect(), g = svg.querySelector('.gwbox > rect')?.getBBox(), pb = pill.querySelector('rect').getBBox();
-        if (b.width <= 0 || pb.x <= TOPO.G1[1] || pb.x + pb.width >= TOPO.DX) failures.push('denial label outside the area between gateway and destinations: ' + pill.textContent);
+        const b = pill.getBoundingClientRect(), pb = pill.querySelector('rect').getBBox();
+        if (b.width <= 0 || pb.x < 0 || pb.x + pb.width > 1194 || pb.y < 0) failures.add('denial label outside Topology: ' + pill.textContent);
+        for (const box of svg.querySelectorAll('.gwbox > rect')) { const gb = box.getBBox(); if (pb.x < gb.x + gb.width && pb.x + pb.width > gb.x && pb.y < gb.y + gb.height && pb.y + pb.height > gb.y) failures.add('denial label overlaps gateway: ' + pill.textContent); }
       }
     }
     let checked = 0;
@@ -204,7 +235,7 @@ const checkNoOverlap = async (page, label) => {
     const svgR = svg.getBoundingClientRect();
     const quietOverlap = gwR && quiet ? (() => { const q = quiet.getBoundingClientRect(); return Math.min(gwR.right, q.right) > Math.max(gwR.left, q.left) && Math.min(gwR.bottom, q.bottom) > Math.max(gwR.top, q.top); })() : false;
     const gb = gw ? gw.getBBox() : null;
-    const topLabels = [...svg.querySelectorAll('.linepill')].filter(e => !e.hasAttribute('data-at') && /^(bypass|egress blocked)/.test(e.textContent.trim())).length;
+    const topLabels = [...svg.querySelectorAll('.linepill')].filter(e => e.hasAttribute('data-at') || /^(bypass|egress blocked)/.test(e.textContent.trim())).length;
     const top = TOPO.GY[0] + (topLabels ? 14 + (topLabels - 1) * 24 : 0);
     const bottom = TOPO.GY[1] + TOPO.EXT;
     const centred = !!gb && Math.abs((gb.y + gb.height / 2) - (top + bottom) / 2) <= 2 && Math.abs((gb.x + gb.width / 2) - (TOPO.G1[0] + TOPO.G1[1]) / 2) <= 2;

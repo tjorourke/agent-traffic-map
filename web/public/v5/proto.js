@@ -271,7 +271,9 @@ function topoLayout() {
   if (more.length) ids.push('more');
   const n = ids.length, top = 148, EXT = TOPO.EXT, bottom = 505 + EXT;
   const topLabels = [ROUTES.filter(r => r.bypass), ROUTES.filter(r => isEgress(r) && r.denied)].filter(R => callsOf(R)).length;
-  const [gy0, gy1] = [topLabels ? TOPO.GY[0] + 14 + (topLabels - 1) * 24 : TOPO.GY[0], TOPO.GY[1] + EXT], gap = 14, availH = Math.max(180, gy1 - gy0);
+  const denialLabels = gws.reduce((n, g) => n + Object.keys(DEST).filter(d => (ids.includes(d) || more.includes(d)) && sum(r => r.denied && r.to === d && r.denied.at === g.id && !offGw(r))).length, 0);
+  const reservedLabels = topLabels + denialLabels;
+  const [gy0, gy1] = [reservedLabels ? TOPO.GY[0] + 14 + (reservedLabels - 1) * 24 : TOPO.GY[0], TOPO.GY[1] + EXT], gap = 14, availH = Math.max(180, gy1 - gy0);
   const spotId0 = d => ids.includes(d) ? d : 'more';
   const throughFor = g => ids.filter(d => many ? ROUTES.some(r => !offGw(r) && gwOf(r) === g.id && spotId0(r.to) === d) : true);
   const laneLayouts = gws.map(g => {
@@ -511,55 +513,16 @@ function topology() {
     const tip = [d.name, cs.reported ? `credential injected ${cs.inj} / not injected ${cs.none}` : "", es.any ? `egress allowed ${es.allow} / denied ${es.deny}` : ""].filter(Boolean).join(" · ");
     return node(destKey(o.id), DX, o.y, 204, Math.min(62, L.list.length > 6 ? 58 : 62), null, d.name, l2, line3, denOf(R), tag(DX + 160, o.y - 16, TYPE[d.type] === "DIRECT" ? "NET" : TYPE[d.type])).replace(`<title>${d.name}</title>`, `<title>${esc(tip)}</title>`);
   };
-  // Denial counts sit on the lane where the refusal happens, spaced so they do not overlap.
-  const used = [];
-  // Sample route geometry in SVG coordinates to find clear places for the denial labels.
-  const labelPoints = [];
-  if (showHist && ROUTES.some(r => r.denied)) {
-    const ns = 'http://www.w3.org/2000/svg', tmp = document.createElementNS(ns, 'svg');
-    tmp.setAttribute('style', 'position:absolute;visibility:hidden;width:0;height:0;pointer-events:none');
-    document.body.appendChild(tmp);
-    try {
-      const ds = paths.map(o => o.p);
-      if (lod) ds.push(...lodTrunks().map(o => o.p));
-      for (const d of ds) {
-        const el = document.createElementNS(ns, 'path'); el.setAttribute('d', d); tmp.appendChild(el);
-        const len = el.getTotalLength();
-        for (let u = 0; u <= len; u += 4) { const q = el.getPointAtLength(u); if (q.x >= G1[1] && q.x <= DX) labelPoints.push([q.x, q.y]); }
-      }
-    } finally { tmp.remove(); }
-  }
-  // Bucket sampled points by height so each candidate checks only nearby points.
-  const labelBuckets = new Map();
-  for (const q of labelPoints) {
-    const k = Math.floor(q[1] / 8);
-    if (!labelBuckets.has(k)) labelBuckets.set(k, []);
-    labelBuckets.get(k).push(q);
-  }
+  // Denial counts sit outside the gateway in the space reserved above it, clear of routes and dots.
+  let denialIndex = 0;
   const pillFor = (d, at) => {
     const v = sum(r => r.denied && r.to === d && r.denied.at === at && !offGw(r));
     if (!v || !L.spot(d)) return '';
-    const y = L.lane(d, at), t = fmtN(v) + ' denied ' + (v === 1 ? 'request' : 'requests');
-    const w = Math.round(t.length * 5.9 + 18);
-    let best = null;
-    for (const px of [G1[1] + 32 + w / 2, (G1[1] + DX) / 2 + 12, DX - 14 - w / 2]) {
-      if (px - w / 2 < G1[1] + 22 || px + w / 2 > DX - 10) continue;
-      for (let py = 120; py <= H - 88; py += 3) {
-        const l = px - w / 2 - 5, r = px + w / 2 + 5, top = py - 17, bot = py + 17;
-        if (used.some(u => l < u.r && r > u.l && top < u.b && bot > u.t)) continue;
-        let crossings = 0;
-        for (let k = Math.floor(top / 8); k <= Math.floor(bot / 8); k++) {
-          for (const q of labelBuckets.get(k) || []) if (q[0] >= l && q[0] <= r && q[1] >= top && q[1] <= bot) crossings++;
-        }
-        const score = crossings * 10000 + Math.abs(py - y) + Math.abs(px - (G1[1] + 32 + w / 2)) * .15;
-        if (!best || score < best.score) best = { px, py, score, l, r, t: top, b: bot };
-      }
-    }
-    const px = best ? best.px : G1[1] + 32 + w / 2;
-    let py = best ? best.py : y;
-    if (!best) while (used.some(u => Math.abs(u.py - py) < 34)) py += 34;
-    if (best) used.push(best);
-    else used.push({ px, py, l: px - w / 2, r: px + w / 2, t: py - 17, b: py + 17 });
+    const t = fmtN(v) + ' denied ' + (v === 1 ? 'request' : 'requests');
+    const row = denialIndex++;
+
+    const px = 594;
+    const py = 66 + ((bypassN ? 1 : 0) + (blockedN ? 1 : 0) + row) * 24;
     return linePill(px, py, t, 'var(--red)', keyFor(ROUTES.filter(r => r.denied && r.to === d && !offGw(r) && (!L.many || r.denied.at === at)), 'denied', d), t + ' on the way to ' + destName(d) + '. Open').replace('<g class="linepill"', '<g class="linepill" data-at="' + at + '"');
   };
   const pills = !showHist ? '' : Object.keys(DEST).sort((a, b) => deniedTo(b) - deniedTo(a)).map(d => L.boxes.map(b => pillFor(d, b.id)).join('')).join('');
