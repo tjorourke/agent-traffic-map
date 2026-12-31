@@ -82,7 +82,7 @@ function paintAgents(reset) {
   paintAgentRows(true);
 }
 function agentsPanel() {
-  return `<div class="abs glass agents" style="left:32px;top:332px;width:300px;height:calc(724px + var(--dy,0px));padding:14px 16px 10px">
+  return `<div class="abs glass agents" style="left:32px;top:332px;width:calc(300px + var(--dx,0px) * .18);height:calc(724px + var(--dy,0px));padding:14px 16px 10px">
   <div class="row sp"><h2 class="row">${ic('bot')}Agents</h2><span class="faint livecount"></span></div>
   ${(taBind('agpanel', AG, () => { paintAgents(true); repaintTopo(); window.onAgFilter?.(); }), taHtml('agpanel', 'Find an agent or namespace', 'agsearch'))}
   <div class="agpills" role="group" aria-label="Filter agents"></div>
@@ -93,7 +93,7 @@ function agentsPanel() {
 /* ---------- events ---------- */
 const EVH = 77;
 function eventsPanel() {
-  return `<div class="abs glass events" style="left:1560px;top:332px;width:328px;height:calc(724px + var(--dy,0px));padding:14px 16px 8px">
+  return `<div class="abs glass events" style="left:calc(1560px + var(--dx,0px) * .75);top:332px;width:calc(328px + var(--dx,0px) * .25);height:calc(724px + var(--dy,0px));padding:14px 16px 8px">
   <div class="row sp"><h2 class="row">${ic('pulse')}Events</h2><span class="faint">${isLive() && M.eventTotal > EVENTS.length ? `newest ${EVENTS.length} of ${fmtN(M.eventTotal)}` : `${fmtN(EVENTS.length)} · newest first`}</span></div>
   ${EVENTS.length ? '' : `<div class="empty" style="margin-top:12px">No events ${CTX ? 'for ' + esc(ctxName()) + ' ' : ''}in the ${M.span}</div>`}
   <div id="evlist" class="vl" data-vl="events"></div></div>`;
@@ -343,7 +343,7 @@ function setFleet(n) {
 /* ---------- the Topology on a narrow screen ---------- */
 /* A tablet or a phone shows the whole map, scaled to the width of the panel, so nothing is cut off at the right.
    Two fingers zoom it, one finger (or the scroll bars) moves it, and the buttons zoom in, out and back to fit.
-   The legend and the two view switches share one strip that scrolls sideways when it is too long.
+   The two view switches share one strip with the legend, which wraps on to a line of its own when it does not fit.
    The zoom and the place are kept across the page's own refreshes. */
 const TZ = { z: 0, x: 0, y: 0, max: 2.2 };
 const tzFit = sc => Math.max(.2, (sc.clientWidth || innerWidth - 24) / 1194);

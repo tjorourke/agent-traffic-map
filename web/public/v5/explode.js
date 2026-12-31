@@ -169,6 +169,8 @@ function xpApply(t) {
   if (S.note) S.note.style.opacity = String(1 - e);
   xpFloors(S, e, t);
   if (typeof lodSample === 'function' && lodOn()) lodSample();
+  // With motion off nothing else moves the travelling dots on to the lines' new shapes.
+  if (manual || motion() === 'off') topoTick(now);
 }
 /* The three floors: each grows out of its column into a slab. */
 function xpFloors(S, e, t) {

@@ -38,7 +38,7 @@ const lodOn = () => { const f = topoFilter(); return f ? f.length > TOPO_FORCE :
 const realAgents = () => AGENTS.filter(a => a.id !== OUTSIDERS);
 const destName = d => DEST[d]?.name || d;
 const spanText = () => M.span;
-const msgPage = (title, text) => `${topbar('Overview')}<div class="abs glass" style="left:560px;top:380px;width:800px;padding:36px 40px;text-align:center"><h2 style="font-size:22px">${title}</h2><div class="muted" style="margin-top:8px">${text}</div></div>`;
+const msgPage = (title, text) => `${topbar('Overview')}<div class="abs glass" style="left:calc(560px + var(--dx,0px) / 2);top:380px;width:800px;padding:36px 40px;text-align:center"><h2 style="font-size:22px">${title}</h2><div class="muted" style="margin-top:8px">${text}</div></div>`;
 
 /* A plain line through real bucket counts. No smoothing, no motion. */
 function seriesSpark(w, h, color, series) {

@@ -2,8 +2,9 @@
 // and runs mechanical detectors (controls off screen or covered, text clipped, things running past their
 // card, loading that never ends, blank moments, page errors, controls that do nothing, no way back).
 // It reports; it is not part of `npm run e2e` and it never applies a change.
-// Usage: node e2e/sweep.mjs [base url] [screenshot dir] [--widths=1280,1440,1920] [--themes=light,dark]
+// Usage: node e2e/sweep.mjs [base url] [screenshot dir] [--widths=1280,1440,1920x1080] [--themes=light,dark]
 //                           [--combos=1280:dark,1440:light] [--only=<step name prefix>] [--admin] [--dead] [--json=<file>]
+// A width may carry a height (390x844); without one the window is 900 px tall.
 // With no base url it serves the built page itself and uses the simulated fleet. With one (a deployment,
 // or `API=<origin> npx vite`) it reads real data. --admin signs in as a test admin (e2e/admin.mjs).
 import { fileURLToPath } from 'node:url'
@@ -15,7 +16,8 @@ const flag = n => process.argv.find(a => a === '--' + n || a.startsWith('--' + n
 let base = pos[0], server = null
 const out = pos[1] || ''
 const local = !base
-const widths = (flag('widths') || '1280,1440,1920').split(',').map(Number)
+const HEIGHTS = {}
+const widths = (flag('widths') || '1280,1440,1920').split(',').map(s => { const [w, h] = s.split('x').map(Number); if (h) HEIGHTS[w] = h; return w })
 const themes = (flag('themes') || 'light,dark').split(',')
 const only = flag('only')
 if (out) mkdirSync(out, { recursive: true })
@@ -33,7 +35,7 @@ const findings = []
 const detect = () => {
   const vw = innerWidth, out = []
   const shown = el => {
-    if (el.closest('[hidden],[inert],[aria-hidden="true"],.sr-only') || el.closest('details:not([open])') && !el.closest('summary')) return false
+    if (el.closest('[hidden],[inert],[aria-hidden="true"],.sr-only,.sr') || el.closest('details:not([open])') && !el.closest('summary')) return false
     const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false
     for (let p = el; p && p.nodeType === 1; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity < 0.05) return false }
     return true
@@ -105,7 +107,7 @@ const detect = () => {
 }
 
 const sweepOne = async (width, theme) => {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 } })
+  const ctx = await browser.newContext({ viewport: { width, height: HEIGHTS[width] || 900 } })
   let csrf = ''
   if (flag('admin')) { const { signInAdmin } = await import('./admin.mjs'); csrf = await signInAdmin(ctx, base) }
   const page = await ctx.newPage()
@@ -134,7 +136,14 @@ const sweepOne = async (width, theme) => {
   }
   const steps = []
   const step = (name, fn) => steps.push([name, fn])
-  const click = async sel => { const l = page.locator(sel).first(); await l.scrollIntoViewIfNeeded(); await l.click() }
+  // On a phone the header's search, settings and help live in the More menu: the visible copy of a control is the one to press.
+  const reach = async sel => {
+    const seen = async () => { for (const l of await page.locator(sel).all()) if (await l.isVisible()) return l; return null }
+    let l = await seen()
+    if (!l && await page.locator('[data-more]').first().isVisible().catch(() => false)) { await page.locator('[data-more]').first().click(); await page.waitForTimeout(300); l = await seen() }
+    return l || page.locator(sel).first()
+  }
+  const click = async sel => { const l = await reach(sel); await l.scrollIntoViewIfNeeded(); await l.click() }
   // A click as a visitor would make it; when something is in the way that is a finding, and the sweep goes on.
   const hit = async (l, step) => { await l.scrollIntoViewIfNeeded().catch(() => {}); try { await l.click({ timeout: 2500 }) } catch (e) { note(step, 'covered', 'click did not land: ' + (await l.evaluate(el => (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 50)).catch(() => '?')), (e.message.match(/<[^>]+> (?:from <[^>]+> )?subtree intercepts pointer events/) || [''])[0].slice(0, 140)); await l.dispatchEvent('click') } }
 
@@ -285,7 +294,8 @@ const sweepOne = async (width, theme) => {
   })
   step('finance-from-page', async n => {
     await page.goto(url()); await up()
-    const s = page.locator('[data-story]').first(); if (!(await s.count())) return note(n, 'unreachable', 'no finance story control on the page')
+    if (!(await page.locator('[data-story]').count())) return note(n, 'unreachable', 'no finance story control on the page')
+    const s = await reach('[data-story]')
     await s.scrollIntoViewIfNeeded(); await s.click(); await page.waitForTimeout(2500); await check(n)
   })
   step('signin', async n => {

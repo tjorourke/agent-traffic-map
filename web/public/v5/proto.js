@@ -120,7 +120,7 @@ function eq(w, h, n, seed, level = 1) {
       r.setAttribute('height', (v * h).toFixed(1)); r.setAttribute('y', (h - v * h).toFixed(1));
     });
   });
-  return `<svg id="${id}" width="${w}" height="${h}"><defs><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="${w}" y1="0" y2="0"><stop offset="0" style="stop-color:var(--g1)"/><stop offset=".5" style="stop-color:var(--g2)"/><stop offset="1" style="stop-color:var(--g3)"/></linearGradient></defs>
+  return `<svg id="${id}" class="eq" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><defs><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="${w}" y1="0" y2="0"><stop offset="0" style="stop-color:var(--g1)"/><stop offset=".5" style="stop-color:var(--g2)"/><stop offset="1" style="stop-color:var(--g3)"/></linearGradient></defs>
     ${Array.from({ length: n }, (_, i) => `<rect class="b" x="${(i * gap).toFixed(1)}" width="${(gap * .62).toFixed(1)}" rx="${Math.min(3, gap * .3)}" fill="url(#${id}g)"/>`).join('')}</svg>`;
 }
 function ticker(base, amp, seed, fmt = v => Math.round(v).toLocaleString('en-GB')) {
@@ -228,7 +228,7 @@ function kpis() {
     live ? ['Latency, p95', M.p95, `${plural(M.p95Calls, 'gateway call')} timed`, '']
       : ['Latency, p95', `${ticker(1.84, .07, 4, v => v.toFixed(2))} <small>s</small>`, 'gateway adds 3 ms', spk('var(--blue)', 5)],
   ];
-  return K.map(([l, v, s, chart], i) => `<div class="abs glass kpi" data-open="kpi:${['requests', 'tokens', 'mcp', 'denied', 'latency'][i]}" tabindex="0" role="button" style="left:${32 + i * 277}px;top:166px;width:261px;height:150px;padding:14px 18px">
+  return K.map(([l, v, s, chart], i) => `<div class="abs glass kpi" data-open="kpi:${['requests', 'tokens', 'mcp', 'denied', 'latency'][i]}" tabindex="0" role="button" style="left:calc(${32 + i * 277}px + ${i} * var(--dx,0px) / 6);top:166px;width:calc(261px + var(--dx,0px) / 6);height:150px;padding:14px 18px">
     <div class="lab">${l}</div>
     <div style="font-size:30px;font-weight:700;letter-spacing:-.02em;margin-top:2px;white-space:nowrap" class="kv">${v}</div>
     <div class="faint" style="font-size:11.5px;margin-top:2px">${s}</div>
@@ -240,7 +240,7 @@ function kpis() {
    stacked in the same column. */
 /* DY is how much taller than 1080 the canvas is, in its own pixels (see fit). The Topology draws 704 units in 672 px,
    so GROW is the same extra height in the drawing's units: the least EXT, and what the canvas shows without scrolling. */
-let DY = 0;
+let DY = 0, DX = 0;
 const TOPO = { AX: 212, G1: [494, 694], DX: 978, SHOW: 8, GY: [68, 626], EXT: 0, GROW: 0 };
 /* Which destinations are drawn and where, and the lane each takes through each gateway's box. */
 function topoLayout() {
@@ -354,7 +354,8 @@ function topology() {
       : g.chips || ['jwt-auth · tool-authz', 'prompt-guard · rate-limit', 'token-budget · provider-keys'];
     // Several boxes share the column, so each keeps one line of policies and the rest is on its card.
     if (compact) chips = [names.length > 3 ? `${names.slice(0, 2).join(' · ')} and ${names.length - 2} more` : chips[0]];
-    const sub = g.name === 'agentgateway' ? g.sub : fit(g.name, 30);
+    // The box is 200 wide: a longer line (a class and a namespace, in Live) is shortened here and whole on the gateway's card.
+    const sub = g.name === 'agentgateway' ? fit(g.sub || '', 32) : fit(g.name, 30);
     return `<g data-open="gateway:${g.id}" tabindex="0" role="button" aria-label="${gwLabel(g)}"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="20" style="fill:var(--glass2);stroke:color-mix(in srgb,var(--accent) 55%,transparent)" stroke-width="1.2"/>
     <text x="${(x0 + x1) / 2}" y="${y0 + 26}" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--ink)">agentgateway</text>
     <text x="${(x0 + x1) / 2}" y="${y0 + 43}" text-anchor="middle" font-size="11" style="fill:var(--muted)">${sub}</text>
@@ -391,7 +392,7 @@ function topology() {
   const forced = topoForced() && !topoFilter();
   const ctl = `<div class="topoctl"><div class="seg mini topogroup" role="group" aria-label="Draw the Topology by">${[['agents', 'Agents', forced ? `More than ${TOPO_FORCE} agents are always grouped by namespace` : 'One box per agent'], ['ns', 'Namespaces', 'One box per namespace. Open a namespace to see its agents']].map(([k, n, tip]) => `<button type="button" data-topogroup="${k}" class="${(k === 'ns') === lod ? 'on' : ''}" aria-pressed="${(k === 'ns') === lod}" title="${tip}"${k === 'agents' && forced ? ' disabled' : ''}${filtered ? ' disabled' : ''}>${n}</button>`).join('')}</div>${lod ? `<button type="button" class="pill topoexpand" data-topoexpand="${plan.allOpen ? 'none' : 'all'}">${plan.allOpen ? 'Collapse all' : 'Expand all'}</button>` : ''}
     <div class="toponote faint" id="lodnote" title="${esc(note.replace(/<[^>]+>/g, ''))}">${note}</div>${nowOnly ? `<div class="toponote faint" id="linesnote" title="${esc(lnote)}">${lnote}</div>` : ''}</div>`;
-  return `<div class="abs glass topo${long ? ' long' : ''}" style="left:348px;top:332px;width:1196px;height:calc(724px + var(--dy,0px))">
+  return `<div class="abs glass topo${long ? ' long' : ''}" style="left:calc(348px + var(--dx,0px) * .18);top:332px;width:calc(1196px + var(--dx,0px) * .57);height:calc(724px + var(--dy,0px))">
   <div class="row sp" style="padding:16px 18px 0"><h2 class="row">${ic('link')}Topology</h2>
     <div class="row muted topolegend" style="gap:9px;font-size:12px">
       <span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted)" stroke-width="2"/></svg>via gateway</span>
@@ -627,7 +628,7 @@ function llmModal(which) {
     ${head('spark', all ? 'LLM' : destName(which), 'behind agentgateway, which holds the provider keys')}
     <div class="row sp" style="margin-top:14px;align-items:flex-end;border-top:1px solid var(--hair);padding-top:14px">
       <div><div class="lab">Token throughput${all ? ', all models' : ''}</div><div style="font-size:${all ? 68 : 56}px;font-weight:700;letter-spacing:-.04em;line-height:1.2">${ticker(tps, tps * .07, 1)}<span class="muted" style="font-size:22px;font-weight:500;letter-spacing:0;margin-left:10px">tok/s</span></div></div>
-      <div class="row" style="gap:36px;padding-bottom:10px">${[[callsOf(R) - denOf(R), 'requests answered'], [denOf(R), `requests denied by token-budget${denOf(R) ? ', ' + fromAgents(R) : ''}`], [all ? 2 : 1, all ? 'provider keys held' : 'provider key held']].map(([v, l]) => `<div style="text-align:right"><div style="font-size:24px;font-weight:700">${fmtN(v)}</div><div class="muted" style="font-size:12px">${l}</div></div>`).join('')}</div>
+      <div class="row llmstats" style="gap:36px;padding-bottom:10px">${[[callsOf(R) - denOf(R), 'requests answered'], [denOf(R), `requests denied by token-budget${denOf(R) ? ', ' + fromAgents(R) : ''}`], [all ? 2 : 1, all ? 'provider keys held' : 'provider key held']].map(([v, l]) => `<div style="text-align:right"><div style="font-size:24px;font-weight:700">${fmtN(v)}</div><div class="muted" style="font-size:12px">${l}</div></div>`).join('')}</div>
     </div>
     <div style="margin-top:10px">${eq(1014, all ? 84 : 100, 84, 2.1)}</div>
     ${all ? `<div ${open('policy:gw-a:token-budget')} class="hit" style="margin:10px -8px 0;padding:4px 8px"><div class="row sp" style="margin-bottom:6px"><span class="muted">Shared token budget today</span><span><b>63%</b> <span class="muted">used ›</span></span></div><div class="bar" style="height:8px"><i style="width:63%"></i></div></div>` : ''}
@@ -1317,6 +1318,8 @@ function show(v) {
   setTheme(root.classList.contains('dark') ? 'dark' : 'light', false);
   if (picked) pick(picked);
   paintMode(); placeEmbed();
+  // With motion off no frame follows, and the new drawing's travelling dots would all sit at its top left corner.
+  if (window.ready && (manual || motion() === 'off')) window.frame(now);
 }
 
 stage.addEventListener('click', e => {
@@ -1398,40 +1401,42 @@ stage.addEventListener('focusin', e => hotLine(e.target));
 stage.addEventListener('focusout', () => hotLine(null));
 
 /* Wide windows get the 1920 px canvas, scaled. At 16:9 it is 1080 px tall; in a taller window the canvas grows
-   downwards by --dy so the panels reach the bottom of the window, and a window wider than 16:9 keeps the bands
-   at its sides. Narrow ones (phones, and tablets either way up) get a scrolling page at full size: below
+   downwards by --dy so the panels reach the bottom of the window, and in a window wider than 16:9 it grows
+   sideways by --dx so they reach its right edge: the cards along the top share the extra width, as do the
+   Agents, Topology and Events panels. Narrow ones (phones, and tablets either way up) get a scrolling page at full size: below
    1100 px the canvas would be scaled to under 58%, too small to read or to touch. */
 function fit() {
-  const slim = innerWidth < 1100, was = root.classList.contains('narrow'), grew = DY;
+  const slim = innerWidth < 1100, was = root.classList.contains('narrow'), grew = DY, wider = DX;
   root.classList.toggle('narrow', slim);
   if (slim) {
-    DY = 0;
-    root.style.setProperty('--vx', '0px'); root.style.setProperty('--vy', '0px'); root.style.setProperty('--dy', '0px');
+    DY = DX = 0;
+    root.style.setProperty('--vx', '0px'); root.style.setProperty('--vy', '0px'); root.style.setProperty('--dy', '0px'); root.style.setProperty('--dx', '0px');
     stage.style.transform = 'none'; stage.style.width = innerWidth + 'px'; stage.style.height = innerHeight + 'px';
   } else {
-    const k = Math.min(innerWidth / 1920, innerHeight / 1080), H = Math.max(1080, Math.round(innerHeight / k));
-    DY = H - 1080;
-    stage.style.width = '1920px'; stage.style.height = H + 'px';
-    root.style.setProperty('--dy', DY + 'px');
-    root.style.setProperty('--vx', Math.ceil((innerWidth / k - 1920) / 2) + 'px');
+    const k = Math.min(innerWidth / 1920, innerHeight / 1080), H = Math.max(1080, Math.round(innerHeight / k)), W = Math.max(1920, Math.round(innerWidth / k));
+    DY = H - 1080; DX = W - 1920;
+    stage.style.width = W + 'px'; stage.style.height = H + 'px';
+    root.style.setProperty('--dy', DY + 'px'); root.style.setProperty('--dx', DX + 'px');
+    root.style.setProperty('--vx', Math.max(0, Math.ceil((innerWidth / k - W) / 2)) + 'px');
     root.style.setProperty('--vy', Math.max(0, Math.ceil((innerHeight / k - H) / 2)) + 'px');
-    stage.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${Math.max(0, (innerHeight - H * k) / 2)}px) scale(${k})`;
+    stage.style.transform = `translate(${Math.max(0, (innerWidth - W * k) / 2)}px,${Math.max(0, (innerHeight - H * k) / 2)}px) scale(${k})`;
   }
   // Widths measured by the virtual lists change between the two layouts.
   if (BY && was !== slim) { closeAll(); show(view); }
   // A taller or shorter canvas: the page is drawn again at its new height and an open card is centred again.
-  else if (BY && !slim && grew !== DY) { show(view); recentre(); }
+  else if (BY && !slim && (grew !== DY || wider !== DX)) { show(view); recentre(); }
   placeEmbed();
 }
 /* Open cards keep their place across the window: each is put back in the middle of the canvas it now has. */
 function recentre() {
-  const H = stage.offsetHeight;
+  const H = stage.offsetHeight, W = stage.offsetWidth;
   stack.forEach((rec, i) => {
     const box = rec.el.querySelector('.modal'); if (!box) return;
+    rec.x = (W - box.offsetWidth) / 2; box.style.left = rec.x + 'px';
     if (box.style.maxHeight) box.style.maxHeight = H - (i ? 74 : 32) + 'px';
     rec.h = box.offsetHeight; rec.y = Math.max(i ? 58 : 16, (H - rec.h) / 2);
     box.style.top = rec.y + 'px';
-    const back = rec.el.querySelector(':scope > [data-back]'); if (back) back.style.top = rec.y - 42 + 'px';
+    const back = rec.el.querySelector(':scope > [data-back]'); if (back) { back.style.top = rec.y - 42 + 'px'; back.style.left = rec.x + 'px'; }
   });
 }
 addEventListener('resize', fit);

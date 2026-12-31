@@ -146,7 +146,7 @@ function paintListRows(force) {
     const x = it.x;
     return `<div class="advrow hit" role="row" data-kind="${x.kind}" data-loc="${x.loc}" ${open('advice:' + x.key)} style="top:${it.y}px">
       <span class="row" style="min-width:0">${x.who === 'wide' ? ic('gate', 'color:var(--muted)') : dot(A[x.who].c)}<b class="nm">${x.name}</b></span>
-      <span class="two-l"><b>${x.kind}</b><small>${x.title}</small></span>
+      <span class="two-l"><b>${x.kind}</b><small title="${esc(x.title)}">${x.title}</small></span>
       <span>${badge(x.sevName, x.sev === 3 ? 'var(--red)' : x.sev === 2 ? 'var(--amber)' : 'var(--muted)')}</span>
       <span>${where(x.loc)}</span><span class="muted ev">${x.ev}</span>
       <button class="pill" data-open="fix:${x.key}">Preview</button></div>`;
