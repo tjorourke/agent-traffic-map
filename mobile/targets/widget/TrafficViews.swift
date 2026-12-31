@@ -47,6 +47,21 @@ struct TrafficBackground: View {
     }
 }
 
+/// The state symbol. Between timeline entries the old symbol is replaced by the new
+/// one with the system's symbol transition, and bounces when the state changes.
+struct StateSymbol: View {
+    let health: Health
+    let size: CGFloat
+    var color: Color? = nil
+
+    var body: some View {
+        let image = Image(systemName: health.symbol).font(.system(size: size, weight: .semibold))
+            .contentTransition(.symbolEffect(.replace))
+            .symbolEffect(.bounce, value: health)
+        if let color { image.foregroundStyle(color) } else { image }
+    }
+}
+
 struct StateHeader: View {
     @Environment(\.colorScheme) private var scheme
     let health: Health
@@ -55,9 +70,9 @@ struct StateHeader: View {
     var body: some View {
         let p = TrafficPalette.of(scheme)
         HStack(spacing: 6) {
-            Image(systemName: health.symbol).font(.system(size: size, weight: .semibold)).foregroundStyle(p.band(health))
+            StateSymbol(health: health, size: size, color: p.band(health))
             Text(health.label).font(.system(size: size * 0.85, weight: .bold)).foregroundStyle(p.ink).lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.8).contentTransition(.interpolate)
         }
     }
 }
@@ -71,13 +86,12 @@ struct TrafficSmallView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("AGENT TRAFFIC").font(.system(size: 10, weight: .bold)).kerning(0.6).foregroundStyle(p.muted)
             Spacer(minLength: 4)
-            Image(systemName: snapshot.health.symbol).font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(p.band(snapshot.health))
+            StateSymbol(health: snapshot.health, size: 34, color: p.band(snapshot.health))
             Spacer(minLength: 4)
             Text(snapshot.health.label).font(.system(size: 19, weight: .bold)).foregroundStyle(p.ink).lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.8).contentTransition(.interpolate)
             Text(snapshot.brief).font(.system(size: 12.5, weight: .medium)).foregroundStyle(p.ink2).lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -86,14 +100,18 @@ struct TrafficSmallView: View {
 struct CountCell: View {
     @Environment(\.colorScheme) private var scheme
     let label: String
-    let value: String
+    let value: Int
+    var of: Int? = nil
     let alarm: Health?
 
     var body: some View {
         let p = TrafficPalette.of(scheme)
         VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.system(size: 20, weight: .bold).monospacedDigit())
+            // The digits roll to the next timeline entry's value, and dim while a refresh is in flight.
+            Text(of.map { "\(value)/\($0)" } ?? "\(value)").font(.system(size: 20, weight: .bold).monospacedDigit())
                 .foregroundStyle(alarm.map { p.ink($0) } ?? p.ink)
+                .contentTransition(.numericText(value: Double(value)))
+                .invalidatableContent()
             Text(label).font(.system(size: 10, weight: .semibold)).foregroundStyle(p.muted).lineLimit(1)
                 .fixedSize()
         }
@@ -104,25 +122,28 @@ struct TrafficMediumView: View {
     @Environment(\.colorScheme) private var scheme
     let snapshot: TrafficSnapshot
     var now = Date()
+    /// The refresh button, in the widget. The off-device renderer passes nothing.
+    var accessory: AnyView? = nil
 
     var body: some View {
         let p = TrafficPalette.of(scheme)
         let c = snapshot.counts
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 4) {
                 StateHeader(health: snapshot.health, size: 19)
                 Spacer()
                 Text("AGENT TRAFFIC").font(.system(size: 10, weight: .bold)).kerning(0.6).foregroundStyle(p.muted)
+                if let accessory { accessory }
             }
             Spacer(minLength: 6)
             HStack(spacing: 0) {
-                CountCell(label: "Denied", value: "\(c.denied)", alarm: c.denied > 0 ? .warning : nil)
+                CountCell(label: "Denied", value: c.denied, alarm: c.denied > 0 ? .warning : nil)
                 Spacer(minLength: 4)
-                CountCell(label: "Bypass", value: "\(c.bypass)", alarm: c.bypass > 0 ? .incident : nil)
+                CountCell(label: "Bypass", value: c.bypass, alarm: c.bypass > 0 ? .incident : nil)
                 Spacer(minLength: 4)
-                CountCell(label: "Budget hits", value: "\(c.budgetHits)", alarm: c.budgetHits > 0 ? .warning : nil)
+                CountCell(label: "Budget hits", value: c.budgetHits, alarm: c.budgetHits > 0 ? .warning : nil)
                 Spacer(minLength: 4)
-                CountCell(label: "Gateways down", value: "\(c.gatewaysDown)/\(c.gatewaysTotal)",
+                CountCell(label: "Gateways down", value: c.gatewaysDown, of: c.gatewaysTotal,
                           alarm: c.gatewaysDown > 0 ? .incident : nil)
             }
             Spacer(minLength: 6)
@@ -132,8 +153,8 @@ struct TrafficMediumView: View {
                 HStack(spacing: 5) {
                     Text(a.resolved == true ? "Last alert" : "Latest").font(.system(size: 11, weight: .bold))
                         .foregroundStyle(p.muted)
-                    Text("\(a.title) · \(a.agent)").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.ink)
-                        .lineLimit(1)
+                    Text(a.subject.isEmpty ? a.title : "\(a.title) · \(a.subject)").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.ink)
+                        .lineLimit(1).contentTransition(.opacity)
                     Spacer(minLength: 4)
                     Text(a.time(from: now), style: .time).font(.system(size: 11, weight: .medium).monospacedDigit())
                         .foregroundStyle(p.muted).lineLimit(1)
@@ -154,15 +175,17 @@ struct TrafficRectangularView: View {
         let c = snapshot.counts
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
-                Image(systemName: snapshot.health.symbol).font(.system(size: 13, weight: .bold))
+                StateSymbol(health: snapshot.health, size: 13)
                 Text(snapshot.health.label).font(.system(size: 14, weight: .bold)).lineLimit(1)
             }
             if snapshot.health == .healthy {
                 Text(snapshot.brief).font(.system(size: 12, weight: .medium)).lineLimit(2).opacity(0.85)
             } else {
                 Text("\(c.denied) denied · \(c.bypass) bypass").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    .contentTransition(.numericText(value: Double(c.denied + c.bypass)))
                 Text("\(c.budgetHits) budget · \(c.gatewaysDown) gw down").font(.system(size: 12, weight: .semibold))
                     .lineLimit(1).opacity(0.85)
+                    .contentTransition(.numericText(value: Double(c.budgetHits + c.gatewaysDown)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,9 +200,10 @@ struct TrafficCircularView: View {
         ZStack {
             Circle().fill(.white.opacity(0.16))
             VStack(spacing: 0) {
-                Image(systemName: snapshot.health.symbol).font(.system(size: snapshot.health == .healthy ? 26 : 20, weight: .bold))
+                StateSymbol(health: snapshot.health, size: snapshot.health == .healthy ? 26 : 20)
                 if snapshot.health != .healthy {
                     Text("\(snapshot.problems)").font(.system(size: 15, weight: .bold).monospacedDigit())
+                        .contentTransition(.numericText(value: Double(snapshot.problems)))
                 }
             }
         }

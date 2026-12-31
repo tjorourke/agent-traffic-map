@@ -1,3 +1,6 @@
+// The background refresh is defined before anything else, because the system can
+// start the app with no screen just to run it.
+import './src/background'
 import 'expo-router/entry'
 import { Platform } from 'react-native'
 

@@ -10,7 +10,8 @@
       "gatewaysDown": 0,
       "gatewaysTotal": 2,
       "agents": 14,
-      "calls": 1284
+      "calls": 1284,
+      "agentsWithErrors": 0
     },
     "alerts": [
       {
@@ -28,7 +29,11 @@
         "policy": "finance-hourly-budget"
       }
     ],
-    "short": "All traffic via the gateway"
+    "short": "All traffic via the gateway",
+    "traffic": {
+      "callsLastMinute": 21,
+      "deniedLastMinute": 0
+    }
   },
   "warning": {
     "health": "warning",
@@ -41,7 +46,8 @@
       "gatewaysDown": 0,
       "gatewaysTotal": 2,
       "agents": 14,
-      "calls": 1731
+      "calls": 1731,
+      "agentsWithErrors": 1
     },
     "alerts": [
       {
@@ -97,7 +103,11 @@
         "policy": "support-rate-limit"
       }
     ],
-    "short": "3 tool calls denied in support"
+    "short": "3 tool calls denied in support",
+    "traffic": {
+      "callsLastMinute": 29,
+      "deniedLastMinute": 1
+    }
   },
   "incident": {
     "health": "incident",
@@ -110,7 +120,8 @@
       "gatewaysDown": 1,
       "gatewaysTotal": 2,
       "agents": 14,
-      "calls": 2096
+      "calls": 2096,
+      "agentsWithErrors": 2
     },
     "alerts": [
       {
@@ -192,6 +203,10 @@
         "policy": "support-prompt-guard"
       }
     ],
-    "short": "Gateway bypass in finance"
+    "short": "Gateway bypass in finance",
+    "traffic": {
+      "callsLastMinute": 34,
+      "deniedLastMinute": 3
+    }
   }
 }

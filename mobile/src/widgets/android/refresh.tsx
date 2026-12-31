@@ -13,18 +13,30 @@ const render = (name: Name, snapshot: Snapshot) => {
   return { light: <View snapshot={snapshot} dark={false} />, dark: <View snapshot={snapshot} dark /> }
 }
 
-/** Called by the app whenever it has a new snapshot. */
+/** Called whenever there is a new snapshot: by the open app, and by the background refresh. */
 export async function refreshAndroidWidgets(snapshot: Snapshot) {
   for (const name of Object.keys(VIEWS) as Name[]) {
     await requestWidgetUpdate({ widgetName: name, renderWidget: () => render(name, snapshot), widgetNotFound: () => {} })
   }
 }
 
-/** Called by Android when a widget is added, resized or due its periodic update. */
+async function stored(): Promise<Snapshot> {
+  try {
+    const v = await AsyncStorage.getItem(WIDGET_SNAPSHOT_KEY)
+    if (v) return JSON.parse(v) as Snapshot
+  } catch { /* fall through */ }
+  return sample('healthy')
+}
+
+/** Called by Android when a widget is added, resized or due its own periodic update. */
 export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   if (props.widgetAction === 'WIDGET_DELETED') return
-  const stored = await AsyncStorage.getItem(WIDGET_SNAPSHOT_KEY)
-  const snapshot: Snapshot = stored ? JSON.parse(stored) : sample('healthy')
   const name = props.widgetInfo.widgetName as Name
-  if (VIEWS[name]) props.renderWidget(render(name, snapshot))
+  if (!VIEWS[name]) return
+  // Draw what is already known straight away, then ask the server on the launcher's timer.
+  props.renderWidget(render(name, await stored()))
+  if (props.widgetAction === 'WIDGET_UPDATE') {
+    const { backgroundSync } = await import('../../sync')
+    props.renderWidget(render(name, await backgroundSync()))
+  }
 }

@@ -6,7 +6,7 @@
 set -euo pipefail
 out="${1:?usage: shots-android.sh <out dir>}"
 ADB="${ANDROID_HOME:?set ANDROID_HOME}/platform-tools/adb"
-PKG=com.example.agenttraffic
+PKG="${APP_BUNDLE_ID:-app.agenttraffic.mobile}"
 mkdir -p "$out"
 
 open() { "$ADB" shell am start -W -a android.intent.action.VIEW -d "'agenttraffic:///$1'" "$PKG" >/dev/null 2>&1; sleep "${2:-2.5}"; }

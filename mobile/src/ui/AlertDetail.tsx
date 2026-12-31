@@ -1,7 +1,9 @@
 import { Linking, Text, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { ago, webLink, type Alert } from '../shared/model'
 import { useStore } from '../state'
 import { Button, Glass, Label, Pill } from './kit'
+import { slide, useCalm } from './motion'
 import { font, useTheme } from './theme'
 
 function Field({ name, value, last }: { name: string; value?: string; last?: boolean }) {
@@ -17,10 +19,13 @@ function Field({ name, value, last }: { name: string; value?: string; last?: boo
 
 export function AlertDetail({ alert }: { alert: Alert }) {
   const p = useTheme()
-  const { serverUrl } = useStore()
+  const calm = useCalm()
+  const { serverUrl, sampleData } = useStore()
   const when = new Date(alert.at)
+  const canOpen = !!serverUrl && !sampleData
+  const fields = [['Agent', alert.agent], ['Namespace', alert.namespace], ['Gateway', alert.gateway], ['Target', alert.target], ['Policy', alert.policy]].filter(([, v]) => v) as [string, string][]
   return (
-    <View style={{ gap: 12 }}>
+    <Animated.View entering={slide(calm)} style={{ gap: 12 }}>
       <Glass>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <Pill label={alert.resolved ? 'Resolved' : alert.severity === 'incident' ? 'Incident' : 'Warning'} health={alert.severity} quiet={alert.resolved} />
@@ -32,17 +37,17 @@ export function AlertDetail({ alert }: { alert: Alert }) {
         <Label style={{ marginTop: 14, marginBottom: 4 }}>Reason</Label>
         <Text style={{ fontFamily: font.regular, fontSize: 16, lineHeight: 23, color: p.ink2 }}>{alert.reason}</Text>
       </Glass>
-      <Glass style={{ paddingVertical: 6 }}>
-        <Field name="Agent" value={alert.agent} />
-        <Field name="Namespace" value={alert.namespace} />
-        <Field name="Gateway" value={alert.gateway} />
-        <Field name="Target" value={alert.target} />
-        <Field name="Policy" value={alert.policy} last />
-      </Glass>
-      <Button primary label="Open in web app" disabled={!serverUrl} onPress={() => Linking.openURL(webLink(serverUrl, alert))} />
-      {!serverUrl ? (
-        <Text style={{ fontFamily: font.medium, fontSize: 13.5, color: p.muted, textAlign: 'center' }}>Add a server URL in Settings to open alerts in the web app.</Text>
+      {fields.length ? (
+        <Glass style={{ paddingVertical: 6 }}>
+          {fields.map(([name, value], i) => <Field key={name} name={name} value={value} last={i === fields.length - 1} />)}
+        </Glass>
       ) : null}
-    </View>
+      <Button primary label="Open in web app" disabled={!canOpen} onPress={() => Linking.openURL(webLink(serverUrl, alert))} />
+      {!canOpen ? (
+        <Text style={{ fontFamily: font.medium, fontSize: 13.5, color: p.muted, textAlign: 'center' }}>
+          {sampleData ? 'This is a sample alert. Connect to a server in Settings to open real ones in the web app.' : 'Add a server URL in Settings to open alerts in the web app.'}
+        </Text>
+      ) : null}
+    </Animated.View>
   )
 }

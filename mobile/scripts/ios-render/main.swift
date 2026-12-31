@@ -2,13 +2,17 @@
 // macOS, from the same Swift files the widget target compiles. Used because
 // nothing can place a widget on the simulator's Home or Lock Screen unattended.
 //
-//   render <samples.json> <out dir>
+//   render <samples.json> <out dir>              every sample state
+//   render live <server url> <token> <out dir> <tag>
+//       asks a running server with the widget's own fetch and decode code
+//       (TrafficFetcher), then draws what the widget would draw: widgets-live-<tag>.png
 import AppKit
 import SwiftUI
 
 let args = CommandLine.arguments
-let samples = TrafficSnapshot.samples(try! Data(contentsOf: URL(fileURLWithPath: args[1])))
-let out = URL(fileURLWithPath: args[2])
+let live = args.count > 1 && args[1] == "live"
+let samples = live ? [:] : TrafficSnapshot.samples(try! Data(contentsOf: URL(fileURLWithPath: args[1])))
+let out = URL(fileURLWithPath: live ? args[4] : args[2])
 let now = Date()
 
 // iPhone 17 Pro class (393 to 402pt wide): Apple's published widget sizes.
@@ -81,11 +85,11 @@ struct Banner: View {
                     .overlay(Image(systemName: "point.3.connected.trianglepath.dotted").font(.system(size: 17, weight: .bold)).foregroundStyle(Color(hex: 0xc4a1fd)))
                 VStack(alignment: .leading, spacing: 1) {
                     HStack {
-                        Text("\(a.title): \(a.agent)").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        Text("\(a.title): \(a.subject)").font(.system(size: 15, weight: .semibold)).lineLimit(1)
                         Spacer()
                         Text("now").font(.system(size: 13)).opacity(0.55)
                     }
-                    Text("\(a.namespace) · none (direct egress)").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    Text("\(a.namespace ?? "") · none (direct egress)").font(.system(size: 15, weight: .semibold)).lineLimit(1)
                     Text(reason).font(.system(size: 15)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -125,4 +129,30 @@ struct Banner: View {
     }
 }
 
-@main struct Render { @MainActor static func main() { run() } }
+@MainActor func runLive() async {
+    do {
+        let s = try await TrafficFetcher.fetch(server: args[2], token: args[3])
+        print("fetched: \(s.health.rawValue), \(s.problems) open problems, \(s.alerts.count) alerts")
+        for scheme in [ColorScheme.light, .dark] {
+            let home = VStack(spacing: 22) {
+                HStack(spacing: 22) {
+                    HomeTile(size: small, health: s.health, content: TrafficSmallView(snapshot: s))
+                    Spacer()
+                }
+                HomeTile(size: medium, health: s.health, content: TrafficMediumView(snapshot: s, now: now))
+            }
+            .padding(27).frame(width: 393).background(Wallpaper(scheme: scheme)).environment(\.colorScheme, scheme)
+            save(home, "widgets-live-\(args[5])-\(scheme == .dark ? "dark" : "light")")
+        }
+        save(LockScreen(snapshot: s).environment(\.colorScheme, .dark), "widgets-live-lock-\(args[5])")
+    } catch {
+        print("fetch failed: \(error)")
+        exit(1)
+    }
+}
+
+@main struct Render {
+    @MainActor static func main() async {
+        if live { await runLive() } else { run() }
+    }
+}

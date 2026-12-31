@@ -70,7 +70,8 @@ export function TrafficMedium({ snapshot: s, dark }: { snapshot: Snapshot; dark:
       <FlexWidget style={{ width: 'match_parent', borderTopWidth: 1, borderTopColor: hex(p.line), paddingTop: 9, flexDirection: 'row', alignItems: 'center', flexGap: 6 }}>
         <TextWidget text={a?.resolved ? 'Last alert' : 'Latest'} style={{ fontSize: 13, fontFamily: 'Inter_700Bold', color: hex(p.muted) }} />
         <FlexWidget style={{ flex: 1 }}>
-          <TextWidget text={a ? `${a.title} · ${a.agent}` : 'No alerts yet'} maxLines={1} truncate="END" style={{ fontSize: 14, fontFamily: 'Inter_600SemiBold', color: hex(p.ink) }} />
+          <TextWidget
+            text={a ? [a.title, a.agent || a.gateway].filter(Boolean).join(' · ') : 'No alerts yet'} maxLines={1} truncate="END" style={{ fontSize: 14, fontFamily: 'Inter_600SemiBold', color: hex(p.ink) }} />
         </FlexWidget>
         <TextWidget text={a ? clock(a.at) : ''} style={{ fontSize: 13, fontFamily: 'Inter_500Medium', color: hex(p.muted) }} />
       </FlexWidget>
