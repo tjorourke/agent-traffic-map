@@ -56,7 +56,7 @@ const linked = ['trace', 'span'].filter(k => Q.get(k)).map(k => `&${k}=${encodeU
 if (asked || Q.has('party') || financeLink) { mode = 'party'; derive(S.fleet); show(view); started(); }
 else {
   setTheme(S.theme, false);
-  loadLive(true).then(started);
+  loadLive(true).then(() => { if (REPLAY && !M) { mode = 'party'; derive(S.fleet); show(view); } started(); });
 }
 if (embedOn()) syncEmbed(linked);
 if (financeLink) startFinance();

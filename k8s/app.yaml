@@ -38,6 +38,11 @@ spec:
             - name: CLUSTER_NAME
               valueFrom:
                 fieldRef: {fieldPath: "metadata.annotations['agent-flow-ui/context']"}
+            # The bearer token GET /api/status asks for. deploy.sh makes the Secret once;
+            # without it the server makes a token itself and keeps it in /data/status-token.
+            - name: STATUS_TOKEN
+              valueFrom:
+                secretKeyRef: {name: agent-flow-ui-status-token, key: token, optional: true}
           # CLICKHOUSE_URL, _DATABASE, _USER and _PASSWORD. Optional: without the
           # Secret the app runs and reports ClickHouse as not configured.
           envFrom:

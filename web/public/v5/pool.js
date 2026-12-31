@@ -75,7 +75,7 @@ function poolCardBody() {
         <div class="muted" style="font-size:11.5px;white-space:nowrap"><b style="color:var(--ink)">${fmtN(isLive() ? running : used)}</b> ${isLive() ? 'agents running' : 'running'} · <b style="color:var(--ink)">${fmtN(sus)}</b> ${isLive() ? 'suspended' : 'suspended actors'}</div></div></div>
     <div class="row" style="gap:8px;margin-top:1px"><div style="flex:1">${historyChart(ws, 'card', 360, 15)}</div><span class="faint" style="font-size:10.5px;white-space:nowrap">${rangeName()}</span></div>`;
 }
-const poolCard = () => `<div class="abs glass poolcard" data-open="pool:all" tabindex="0" role="button" aria-label="Worker pool" style="left:1417px;top:166px;width:471px;height:150px;padding:8px 14px 0">${poolCardBody()}</div>`;
+const poolCard = () => `<div class="abs glass poolcard" data-open="pool:all" tabindex="0" role="button" aria-label="Worker pool" style="left:calc(1417px + 5 * var(--dx,0px) / 6);top:166px;width:calc(471px + var(--dx,0px) / 6);height:150px;padding:8px 14px 0">${poolCardBody()}</div>`;
 
 const crumbs = l => `<nav class="crumbs" aria-label="Breadcrumb">${l.map(([t, key], i) => `${i ? '<span aria-hidden="true">›</span>' : ''}${key ? `<button class="crumb" data-open="${key}">${t}</button>` : `<b aria-current="page">${t}</b>`}`).join('')}</nav>`;
 const events = pool => {

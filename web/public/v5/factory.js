@@ -605,7 +605,7 @@
   }
   // Floors of the overview, top to bottom: the header, the headline figures, then the panels.
   function floor(d) {
-    const rows = [...FX.group(focusables(), e => { const y = e.getBoundingClientRect().y / innerHeight; return y < .08 ? 0 : y < .29 ? 1 : y < .65 ? 2 : 3; })].sort((a, b) => a[0] - b[0]);
+    const rows = [...FX.group(focusables(), e => { const y = e.getBoundingClientRect().y / innerHeight * (1 + DY / 1080); return y < .08 ? 0 : y < .29 ? 1 : y < .65 ? 2 : 3; })].sort((a, b) => a[0] - b[0]);
     if (!rows.length) return;
     const at = rows.findIndex(([, l]) => l.includes(document.activeElement));
     rows[(at + d + rows.length) % rows.length][1][0].focus();

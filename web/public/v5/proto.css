@@ -518,6 +518,10 @@ a.authchip{padding-left:11px;font-weight:600}
 .authchip.busy{opacity:.75;pointer-events:none}
 .authmenu .who{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
 .authmenu .who small{color:var(--muted);font-size:11.5px}
+.phonepanel{display:flex;flex-direction:column;gap:8px;width:236px;max-width:100%}
+.phonepanel[hidden]{display:none}
+.phonepanel .phoneqr{width:236px;max-width:100%;aspect-ratio:1;border-radius:10px;background:#fff;image-rendering:pixelated}
+.phonepanel small{color:var(--muted);font-size:11.5px;line-height:1.4}
 .authmenu button{font:600 13px Inter,sans-serif;padding:8px 12px;border-radius:9px;border:1px solid var(--hair);background:var(--glass2);color:var(--ink);text-align:center}
 .authmenu button:hover,.authmenu button:focus-visible{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 /* On a phone the chip is the avatar alone. */
@@ -707,6 +711,10 @@ a.authchip{padding-left:11px;font-weight:600}
   .narrow .utilities .seg.mini>*{padding:6px 8px;font-size:12px}
   .narrow a.authchip{padding:0 10px}
   .narrow a.authchip .ic{display:none}
+  /* All five pages fit across a phone, so Advisor is not hidden off the right edge: the tabs lose their icons and share the width. */
+  .narrow #page nav.seg{width:100%}
+  .narrow #page nav.seg>*,.narrow.embedded #page nav.seg>*{flex:1 1 auto;justify-content:center;padding:6px 5px}
+  .narrow #page nav.seg>* svg{display:none}
   .narrow #page>.page-actions{display:contents}
   .narrow #page>.page-actions>*{order:5;flex:0 0 auto}
   .narrow #page>.page-actions>[data-toolbar]{flex:0 0 100%}
@@ -722,14 +730,14 @@ a.authchip{padding-left:11px;font-weight:600}
 .narrow .toposcroll{height:auto;max-height:78vh;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;margin-top:4px}
 .narrow .toposcroll.pinching{touch-action:none}
 .narrow .toposcroll>svg{max-width:none}
-.topostrip{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:8px 12px 2px;scrollbar-width:none;white-space:nowrap;position:relative;z-index:3}
-.topostrip::-webkit-scrollbar{display:none}
+/* The switches and the legend wrap on to as many lines as they need, so nothing runs off the side of the panel. */
+.topostrip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px 2px;white-space:nowrap;position:relative;z-index:3}
 .topostrip>*{flex:none}
 .topostrip .seg{background:var(--solid);border:1px solid var(--hair);flex-wrap:nowrap!important}
 .topostrip .seg>button{font-size:11.5px;padding:4px 9px}
 .topostrip .seg .ic{width:13px;height:13px}
 .topostrip .topoexpand{font-size:11.5px;padding:4px 9px;background:var(--solid)}
-.topostrip .topolegend{flex-wrap:nowrap!important;gap:10px!important;font-size:11px!important}
+.topostrip .topolegend{flex:0 1 auto;min-width:0;flex-wrap:wrap!important;gap:3px 10px!important;font-size:11px!important}
 .topostrip .topolegend>.row{gap:5px}
 .narrow .topoctl{margin:4px 12px 0;gap:2px 10px}
 .narrow .topoctl .toponote{flex-basis:auto;white-space:normal}
@@ -738,3 +746,25 @@ a.authchip{padding-left:11px;font-weight:600}
 .tzctl #tzpct{font-size:11px;font-weight:600;min-width:28px;text-align:center}
 @media (max-width:599px){.narrow .topo .histtoggle{font-size:11px;padding:4px 8px}.narrow .topo>.row>h2{font-size:15px}}
 #status.sr{padding:0;border:0;min-width:0;left:0;top:0}
+/* Narrow screens. The Worker pool card's pool counts go under the title when they do not fit beside it. */
+.narrow .poolcard>.row.sp{height:auto!important;flex-wrap:wrap;gap:4px 8px}
+.narrow .poolchips{flex-wrap:wrap;justify-content:flex-start}
+/* A search result grows with its text instead of letting it run over the next row. */
+.narrow #cmdlist button{height:auto;min-height:58px;padding:8px 12px}
+/* A row of filters that wraps is a rounded box, not a pill whose ends cut into its first and last rows. */
+.narrow #advtypes{border-radius:18px!important}
+/* Replay on a narrow screen: the More button stays at the right of the first row, after the name, as on the other pages. */
+.narrow.embedded #page .moreslot{order:1;margin-left:auto}
+/* The LLM card's three figures on a narrow screen: side by side while they fit, each with its label under it on the left. */
+.narrow .llmstats{flex-wrap:wrap;align-items:flex-start;gap:10px 24px!important}
+.narrow .llmstats>div{text-align:left!important;flex:1 1 90px;min-width:0}
+/* The bar charts were drawn at their desktop width and cut off by a narrow card: they are squeezed to its width instead. */
+.narrow .modal svg.eq{width:100%;display:block}
+
+.replaybar{margin:8px 18px 0;padding:7px 10px;border-radius:11px;border:1px solid var(--hair);background:var(--glass2);gap:10px;flex-wrap:wrap}
+.replaybar select.pill{background:var(--solid);color:var(--ink);padding:4px 8px}
+.narrow .replaybar{margin:8px 12px 0;padding:8px}
+
+.kagentbox rect{fill:color-mix(in srgb,var(--glass2) 45%,transparent);stroke:color-mix(in srgb,var(--accent) 32%,var(--hair))}
+#topo .faded{opacity:.14!important;transition:opacity .18s}
+.agpills .agclear{color:var(--accent);border-color:var(--accent);font-weight:600}

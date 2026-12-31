@@ -1,6 +1,7 @@
 // Browser checks for the Explore drawer (the Factory tools) against a running app.
 // Usage: node e2e/factory.mjs <base url> <batch 1-5> [screenshot dir]
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { signInAdmin } from './admin.mjs'
@@ -29,7 +30,7 @@ page.on('console', m => { if (m.type() !== 'error') return; if (/404/.test(m.tex
 // POSTs are then sent on without the Origin header, as a same-origin page's would pass.
 const proxied = (await context.request.post(base + 'api/factory/ask', { headers: { 'Content-Type': 'application/json', Origin: new URL(base).origin, 'X-CSRF-Token': csrf }, data: { question: '' } }).catch(() => null))?.status() === 403
 if (proxied) await context.route(u => u.href.startsWith(base + 'api/'), r => { const { origin, ...headers } = r.request().headers(); return r.request().method() === 'GET' ? r.fallback() : r.continue({ headers }) })
-const wait = ms => page.waitForTimeout(ms)
+const wait = ms => waitSettled(page, ms)
 const shot = async name => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
 const go = async (q = '') => { await page.goto(base + q); await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await wait(900) }
 const bodyText = () => page.locator('#fxbody').innerText()
@@ -100,7 +101,7 @@ if (batch === 1) {
   const copy = `${shots || '/tmp'}/snapshot.html`
   await (await import('node:fs/promises')).copyFile(snap.path, copy)
   await offline.goto(pathToFileURL(copy).href); await offline.waitForFunction(() => window.ready, null, { timeout: 30000 })
-  await offline.evaluate(() => window.FACTORY.open('waterfall')); await offline.waitForTimeout(1200)
+  await offline.evaluate(() => window.FACTORY.open('waterfall')); await waitSettled(offline, 1200)
   ok('snapshot opens without the server', /Frozen snapshot/.test(await offline.locator('#fxbody').innerText()) && !requests.length && !offlineErrors.length, [...offlineErrors, ...requests].slice(0, 3).join(' | '))
   if (shots) await offline.screenshot({ path: `${shots}/snapshot-offline.png` })
   await offline.close()

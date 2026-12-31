@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 import { preview } from 'vite'
 
 const SHOTS = process.argv[2]
@@ -24,7 +25,7 @@ async function open({ width = 1600, height = 900, theme = 'light', skin = '', a1
   await page.goto(`${base}classic.html?embed=1&mode=party&view=exploded${skin ? `&skin=${skin}` : ''}`)
   await page.waitForSelector('.stack.front .tile.agent')
   if (motion === 'reduce') await page.getByRole('button', { name: 'Pause' }).click()
-  await page.waitForTimeout(700)
+  await waitSettled(page, 700)
   return page
 }
 // Each plane's box against the slab the SVG draws for the same floor.
@@ -77,7 +78,7 @@ for (const theme of ['light', 'dark']) {
       await page.mouse.down()
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 50, { steps: 6 })
       await page.mouse.up()
-      await page.waitForTimeout(600)
+      await waitSettled(page, 600)
       // The stage refits after a drag, so the measure is the gap to the floor below.
       const q = await planes(page)
       const [was, now] = [p[1].top - p[2].top, q[1].top - q[2].top]
@@ -86,7 +87,7 @@ for (const theme of ['light', 'dark']) {
       const panel = await page.locator('.floor-controls').evaluate((el) => getComputedStyle(el).backdropFilter)
       ok(`${when}: Floor controls is a glass panel`, /blur/.test(panel))
       await page.getByRole('button', { name: 'Reset heights' }).click()
-      await page.waitForTimeout(900)
+      await waitSettled(page, 900)
       const r = await planes(page)
       ok(`${when}: Reset heights puts it back`, Math.abs(r[2].top - p[2].top) < 2 && Math.abs(r[1].top - p[1].top) < 2)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/glass-check-${theme}-controls.png` })

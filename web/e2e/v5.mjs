@@ -1,6 +1,8 @@
 // Browser checks for the v5 views, Live (real data) and Party (simulated).
 // Usage: node e2e/v5.mjs [base url] [screenshot dir]
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
+import { waitSettled } from './settled.mjs'
 const base = process.argv[2] || 'http://localhost:5173/'
 const shots = process.argv[3] || ''
 const fails = [], passes = []
@@ -10,7 +12,7 @@ const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
 const errors = []
 page.on('pageerror', e => errors.push(e.message))
 page.on('console', m => m.type() === 'error' && errors.push(m.text()))
-const settle = () => page.waitForTimeout(700)
+const settle = () => waitSettled(page, 700)
 const shot = async name => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
 const openKey = async key => { await page.evaluate(k => { closeAll(); closeSettings(true); openModal(k, null) }, key); await settle() }
 const top = () => page.evaluate(() => stack.length ? stack[stack.length - 1].el.querySelector('.modal').innerText : '')
@@ -129,21 +131,21 @@ for (const mode of ['live', 'party']) {
   // Agents panel: the type-ahead search, its chips, and namespace grouping.
   const agq = page.locator('.agents [data-ta="agpanel"] input[data-taq]'), agopt = page.locator('.agents .talist [role=group][aria-label="Agents"] [data-taopt]')
   ok(P('the old agent search box is gone'), await page.locator('[data-agq]').count() === 0 && await agq.count() === 1)
-  await agq.fill(k.agent.slice(0, 5)); await page.waitForTimeout(250)
+  await agq.fill(k.agent.slice(0, 5)); await waitSettled(page, 250)
   ok(P('agent search'), await page.locator('.agentrow').count() >= 1 && await page.evaluate(q => AG.q === q, k.agent.slice(0, 5)))
   ok(P('agent search offers matches as you type'), await page.locator('.agents .talist').isVisible() && await agopt.count() >= 1)
-  await agopt.first().click(); await page.waitForTimeout(250)
+  await agopt.first().click(); await waitSettled(page, 250)
   const picked1 = await page.evaluate(() => ({ sel: AG.sel.map(x => x.type + ':' + x.id), q: AG.q, rows: [...document.querySelectorAll('.agents .agentrow')].map(r => r.dataset.id) }))
   ok(P('a picked match becomes a chip and filters the list to it'), await page.locator('.agents .tachip').count() === 1 && picked1.sel.length === 1 && picked1.sel[0].startsWith('agent:') && picked1.q === '' && picked1.rows.length === 1 && 'agent:' + picked1.rows[0] === picked1.sel[0], JSON.stringify(picked1))
-  await page.locator('.agents [data-taclear]').click(); await page.waitForTimeout(250)
+  await page.locator('.agents [data-taclear]').click(); await waitSettled(page, 250)
   ok(P('clear empties the search'), await page.locator('.agents .tachip').count() === 0 && await page.evaluate(() => !AG.q && !AG.sel.length) && await agq.inputValue() === '')
   await page.evaluate(() => document.activeElement?.blur())
   // The list is grouped by namespace to begin with; the button switches it off and on again.
   const grp = page.locator('[data-aggroup]')
   ok(P('namespace grouping'), await grp.getAttribute('aria-pressed') === 'true' && await page.locator('.agents .grouprow[data-group]').count() >= 1)
-  await grp.click(); await page.waitForTimeout(250)
+  await grp.click(); await waitSettled(page, 250)
   ok(P('By namespace switches the grouping off'), await grp.getAttribute('aria-pressed') === 'false' && await page.locator('.agents .grouprow').count() === 0 && await page.locator('.agents .agentrow').count() >= 1)
-  await grp.click(); await page.waitForTimeout(250)
+  await grp.click(); await waitSettled(page, 250)
   ok(P('and on again'), await grp.getAttribute('aria-pressed') === 'true' && await page.locator('.agents .grouprow[data-group]').count() >= 1)
 
   // Settings.
@@ -185,7 +187,7 @@ for (const mode of ['live', 'party']) {
     ok(P('trace has both services'), await page.evaluate(() => new Set(M.traces[0]?.spans.map(s => s.service)).size) >= 2)
     await modalOk(P('unavailable list'), 'gaps')
     await page.evaluate(() => closeAll())
-    for (const r of ['1h', '24h', '7d']) { await page.locator(`[data-range="${r}"]`).click(); await page.waitForTimeout(2500); ok(P('range ' + r), await page.evaluate(x => M.range === x, r)) }
+    for (const r of ['1h', '24h', '7d']) { await page.locator(`[data-range="${r}"]`).click(); await waitSettled(page, 2500); ok(P('range ' + r), await page.evaluate(x => M.range === x, r)) }
   }
 }
 
@@ -204,16 +206,16 @@ await page.unroute('**/api/v5*')
 await page.goto(base); await page.waitForFunction(() => window.ready)
 await page.locator('button[data-mode="party"]').click(); await settle()
 ok('switch to Party', (await page.locator('#status').innerText()).includes('Simulated'))
-await page.locator('button[data-mode="live"]').click(); await page.waitForTimeout(2500)
+await page.locator('button[data-mode="live"]').click(); await waitSettled(page, 2500)
 ok('switch back to Live', (await page.locator('#status').innerText()).includes('Live data'))
-await page.locator('button[data-mode="replay"]').click(); await page.waitForTimeout(1500)
+await page.locator('button[data-mode="replay"]').click(); await waitSettled(page, 1500)
 ok('Replay stays on the home page, under its header', !page.url().includes('classic.html') && new URL(page.url()).searchParams.get('mode') === 'replay' && await page.locator('#embed').count() === 1 && await page.locator('#page nav.seg').isVisible() && await page.locator('button[data-mode="replay"]').getAttribute('aria-pressed') === 'true', page.url())
-await page.locator('button[data-mode="live"]').click(); await page.waitForTimeout(2500)
+await page.locator('button[data-mode="live"]').click(); await waitSettled(page, 2500)
 ok('Live closes Replay and the overview is back', await page.locator('#embed').count() === 0 && await page.locator('#topo').isVisible())
 
 // Scale.
 for (const fleet of ['50', '1k', '10k']) {
-  await page.goto(`${base}?fleet=${fleet}`); await page.waitForFunction(() => window.ready, null, { timeout: 60000 }); await page.waitForTimeout(1500)
+  await page.goto(`${base}?fleet=${fleet}`); await page.waitForFunction(() => window.ready, null, { timeout: 60000 }); await waitSettled(page, 1500)
   await clean(`party ${fleet}: no broken text`); await self(`party ${fleet}`)
   ok(`party ${fleet}: virtualised agents`, await page.locator('.agents .vl .agentrow, .agents .vl .grouprow').count() < 40)
   // Up to 60 agents are drawn one by one (the canvas scrolls); past that the Topology is always by namespace.

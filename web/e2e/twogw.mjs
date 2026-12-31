@@ -1,6 +1,7 @@
 // Browser checks for the single simulated gateway: each line is drawn through the gateway that handled it.
 // Usage: node e2e/twogw.mjs [base url] [screenshot dir]
 import { chromium } from 'playwright'
+import { waitSettled } from './settled.mjs'
 const base = process.argv[2] || 'http://localhost:5173/'
 const shots = process.argv[3] || ''
 const fails = [], passes = []
@@ -9,7 +10,7 @@ const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
 const errors = []
 page.on('pageerror', e => errors.push(e.message))
-const settle = () => page.waitForTimeout(700)
+const settle = () => waitSettled(page, 700)
 const load = async q => { await page.goto(base + q); await page.waitForFunction(() => window.ready, null, { timeout: 30000 }); await settle() }
 // The gateway boxes, and for each drawn line the gateway it belongs to and the points it passes through.
 const geometry = () => page.evaluate(() => {

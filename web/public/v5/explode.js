@@ -27,7 +27,7 @@ const xpEase = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 /* A point on a floor (u across, v towards the viewer, h up) as it lands on the canvas. */
 function xpProject(u, v, h) {
   const a = XP.yaw * Math.PI / 180, b = XP.tilt * Math.PI / 180;
-  return [XP_CX + u * Math.cos(a) - v * Math.sin(a), XP_CY + (u * Math.sin(a) + v * Math.cos(a)) * Math.cos(b) - h * Math.sin(b)];
+  return [XP_CX + u * Math.cos(a) - v * Math.sin(a), XP_CY + TOPO.GROW / 2 + (u * Math.sin(a) + v * Math.cos(a)) * Math.cos(b) - h * Math.sin(b)];
 }
 const xpRect = g => { const r = g.querySelector('rect'); return r ? { x: +r.getAttribute('x'), y: +r.getAttribute('y'), w: +r.getAttribute('width'), h: +r.getAttribute('height'), r } : null; };
 
@@ -51,7 +51,7 @@ function xpScan() {
 function xpLayout(S) {
   const rows = (list, floor) => {
     if (!list.length) return 80;
-    const k = list[0].h > 30 ? .86 : .94, w = list[0].w * k, h = Math.max(...list.map(o => o.h)) * k;
+    const k = list.length >= 6 && list[0].h > 30 ? .74 : list[0].h > 30 ? .86 : .94, w = list[0].w * k, h = Math.max(...list.map(o => o.h)) * k;
     const cols = Math.max(1, Math.min(list.length, Math.floor((XP_W - 30) / (w + 14)))), n = Math.ceil(list.length / cols);
     const pu = Math.min(w + 40, (XP_W - 30) / cols), pv = (h + 11) / XP_LAYOUT_COS;
     list.forEach((o, i) => { const c = i % cols, r = Math.floor(i / cols), inRow = r === n - 1 ? list.length - r * cols : cols; o.k = k; o.floor = floor; o.u = (c - (inRow - 1) / 2) * pu; o.v = (r - (n - 1) / 2) * pv; });
@@ -93,7 +93,7 @@ const xpGwAt = (S, y) => S.gws.find(b => y >= b.y - 2 && y <= b.y + b.h + 2) || 
 /* The rails that carry a line round the gateway: bypass on the left, direct egress on the right. */
 function xpRail(S, kind) {
   const boxes = S.gws.map(xpBox), left = Math.min(...boxes.map(b => b.x0), XP_CX - 200), right = Math.max(...boxes.map(b => b.x1), XP_CX + 200);
-  const top = Math.min(...boxes.map(b => b.y0), XP_CY - 50), bottom = Math.max(...boxes.map(b => b.y1), XP_CY + 50);
+  const top = Math.min(...boxes.map(b => b.y0), XP_CY + TOPO.GROW / 2 - 50), bottom = Math.max(...boxes.map(b => b.y1), XP_CY + TOPO.GROW / 2 + 50);
   return { x: kind === 'bypass' ? left - 58 : right + 58, y0: top + 4, y1: bottom - 4, mid: (top + bottom) / 2 };
 }
 const xpKind = y => y < 34 ? 'egress' : 'bypass';
@@ -169,15 +169,17 @@ function xpApply(t) {
   if (S.note) S.note.style.opacity = String(1 - e);
   xpFloors(S, e, t);
   if (typeof lodSample === 'function' && lodOn()) lodSample();
+  // With motion off nothing else moves the travelling dots on to the lines' new shapes.
+  if (manual || motion() === 'off') topoTick(now);
 }
 /* The three floors: each grows out of its column into a slab. */
 function xpFloors(S, e, t) {
   if (!S.floors) return;
   if (!t) { S.floors.innerHTML = ''; return; }
   const cols = [[8, 222], [484, 704], [968, 1190]];
-  S.floors.innerHTML = `<rect class="xpbg" x="0" y="0" width="1194" height="704" fill="transparent"/>` + [2, 1, 0].map(i => {
+  S.floors.innerHTML = `<rect class="xpbg" x="0" y="0" width="1194" height="${704 + TOPO.GROW}" fill="transparent"/>` + [2, 1, 0].map(i => {
     const d = S.depth[i] / 2, w = XP_W / 2, h = XP.lift[i];
-    const to = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => xpProject(u, v, h)), from = [[cols[i][0], 58], [cols[i][1], 58], [cols[i][1], 632], [cols[i][0], 632]];
+    const to = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => xpProject(u, v, h)), from = [[cols[i][0], 58], [cols[i][1], 58], [cols[i][1], 632 + TOPO.GROW], [cols[i][0], 632 + TOPO.GROW]];
     const q = from.map((p, k) => xpLerp(p, to[k], e)), lab = xpLerp([cols[i][0] + 8, 52], [to[3][0] + 6, to[3][1] + 17], e);
     return `<g class="xpfloor" data-floor="${i}" style="opacity:${Math.min(1, e * 1.4).toFixed(2)}"><polygon points="${q.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/><text x="${lab[0].toFixed(1)}" y="${lab[1].toFixed(1)}">${XP_FLOORS[i]}</text></g>`;
   }).join('');

@@ -74,35 +74,54 @@ window.SAMPLE={
       "name": "invoice-triage",
       "namespace": "payments",
       "boundary": "prod",
-      "runtime": "kagent"
+      "runtime": "kagent",
+      "issuer": "https://cluster-a.idp.example.com",
+      "instance": "cluster-a"
     },
     {
       "id": "refund-assistant",
       "name": "refund-assistant",
       "namespace": "payments",
       "boundary": "prod",
-      "runtime": "kagent"
+      "runtime": "kagent",
+      "issuer": "https://cluster-a.idp.example.com",
+      "instance": "cluster-a"
     },
     {
       "id": "credit-analyst",
       "name": "credit-analyst",
       "namespace": "risk",
       "boundary": "prod",
-      "runtime": "LangGraph"
+      "runtime": "LangGraph",
+      "issuer": "https://cluster-a.idp.example.com",
+      "instance": "cluster-a"
     },
     {
       "id": "fraud-screener",
       "name": "fraud-screener",
       "namespace": "risk",
       "boundary": "prod",
-      "runtime": "Agent Substrate"
+      "runtime": "Agent Substrate",
+      "issuer": "https://cluster-b.idp.example.com",
+      "instance": "cluster-b"
     },
     {
       "id": "ticket-router",
       "name": "ticket-router",
       "namespace": "support",
       "boundary": "prod",
-      "runtime": "CrewAI"
+      "runtime": "CrewAI",
+      "issuer": "https://cluster-b.idp.example.com",
+      "instance": "cluster-b"
+    },
+    {
+      "id": "invoice-triage@cluster-b",
+      "name": "invoice-triage",
+      "namespace": "payments",
+      "boundary": "prod",
+      "runtime": "kagent",
+      "issuer": "https://cluster-b.idp.example.com",
+      "instance": "cluster-b"
     }
   ],
   "destinations": [
@@ -139,6 +158,18 @@ window.SAMPLE={
       "name": "github-mcp",
       "type": "mcp",
       "boundary": "saas"
+    },
+    {
+      "id": "egress-tax.example.net",
+      "name": "tax.example.net",
+      "type": "egress",
+      "boundary": "external"
+    },
+    {
+      "id": "egress-paste.example.net",
+      "name": "paste.example.net",
+      "type": "egress",
+      "boundary": "external"
     }
   ],
   "expectations": [
@@ -363,6 +394,7 @@ window.SAMPLE={
       "to": "github-mcp",
       "item": "add_comment",
       "calls": 3,
+      "cred": "none",
       "via": [
         "gw-a"
       ]
@@ -376,6 +408,41 @@ window.SAMPLE={
         "gw-a"
       ],
       "ask": "fast"
+    },
+    {
+      "agent": "ticket-router",
+      "to": "egress-tax.example.net",
+      "kind": "egress",
+      "item": "tax.example.net",
+      "calls": 5,
+      "via": [],
+      "cred": "injected",
+      "credSource": "Secret"
+    },
+    {
+      "agent": "fraud-screener",
+      "to": "egress-paste.example.net",
+      "kind": "egress",
+      "item": "paste.example.net",
+      "calls": 3,
+      "via": [],
+      "cred": "none",
+      "denied": {
+        "at": "egress",
+        "policy": "atenet-egress"
+      }
+    },
+    {
+      "agent": "invoice-triage@cluster-b",
+      "to": "llm-b",
+      "item": "model-small",
+      "calls": 6,
+      "via": [
+        "gw-a"
+      ],
+      "ask": "fast",
+      "cred": "injected",
+      "credSource": "actor JWT"
     }
   ],
   "tools": {
@@ -507,7 +574,7 @@ window.makeSubstrate = (agents, n) => {
   const place = (agent, wk) => { const i = wk.slots.indexOf(null); wk.slots[i] = agent; return i; };
   const W = Object.fromEntries(workers.map(w => [w.id, w]));
   // The five sample agents have fixed homes. ticket-router is suspended, with a snapshot.
-  const fixed = { 'invoice-triage': ['general', 0], 'refund-assistant': ['general', 1], 'credit-analyst': ['sandbox', 0], 'fraud-screener': ['sandbox', 1], 'ticket-router': ['general', 1] };
+  const fixed = { 'invoice-triage': ['general', 0], 'refund-assistant': ['general', 1], 'credit-analyst': ['sandbox', 0], 'fraud-screener': ['sandbox', 1], 'ticket-router': ['general', 1], 'invoice-triage@cluster-b': ['general', 0] };
   for (const a of agents) {
     const f = fixed[a.id], wk = f ? pools.find(p => p.id.startsWith(f[0])).workers[f[1]] : null;
     actors[a.id] = { worker: wk ? wk.id : workers[Math.floor(R() * workers.length)].id, slot: null, running: false, since: 2 + Math.floor(R() * 170), resumeMs: 90 + Math.floor(R() * 320) };

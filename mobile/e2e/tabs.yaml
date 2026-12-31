@@ -1,0 +1,111 @@
+# The header, the cog and the four tabs, on sample data. Run it against a Release
+# build in a simulator, folded and unfolded alike:
+#   maestro --device <simulator udid> test -e APP_ID=<bundle id> mobile/e2e/tabs.yaml
+# Only testIDs are asserted: the screens animate, and Maestro reads text slowly then.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: "app-title"
+- assertVisible:
+    id: "open-settings"
+- assertVisible:
+    id: "tab-status"
+    selected: true
+- takeScreenshot: tabs-1-status
+# Status scrolls as one piece: at the bottom, the pool summary is on screen and the Play button has gone off the top.
+- scrollUntilVisible:
+    element:
+      id: "pool-summary"
+    direction: DOWN
+    visibilityPercentage: 100
+- takeScreenshot: tabs-2-status-scrolled
+- tapOn:
+    id: "pool-summary"
+- assertVisible:
+    id: "tab-workers"
+    selected: true
+- assertVisible:
+    id: "pool-dial"
+- takeScreenshot: tabs-3-workers
+- tapOn:
+    id: "tab-agents"
+- assertVisible:
+    id: "agents-search"
+- assertVisible:
+    id: "app-title"
+- takeScreenshot: tabs-4-agents
+- tapOn:
+    id: "agents-filter-idle"
+- assertVisible:
+    id: "agent-ticket-router"
+- assertNotVisible:
+    id: "agent-invoice-triage"
+- tapOn:
+    id: "agents-filter-all"
+- tapOn:
+    id: "agents-search"
+- inputText: "invoice"
+- assertVisible:
+    id: "agent-invoice-triage"
+- assertNotVisible:
+    id: "agent-ticket-router"
+# Return puts the keyboard away. (hideKeyboard does it by touching the screen, which can open a row.)
+- pressKey: Enter
+- tapOn:
+    id: "agent-invoice-triage"
+- assertVisible:
+    id: "agent-detail"
+- assertVisible:
+    id: "tab-agents"
+    selected: true
+- takeScreenshot: tabs-5-agent
+# Unfolded, the agent opens beside the list and there is nothing to go back from.
+- tapOn:
+    id: "back"
+    optional: true
+- assertVisible:
+    id: "agents-search"
+- tapOn:
+    id: "tab-alerts"
+- assertVisible:
+    id: "tab-alerts"
+    selected: true
+- takeScreenshot: tabs-6-alerts
+# The cog opens Settings from any tab, and takes you back.
+- tapOn:
+    id: "open-settings"
+- assertVisible:
+    id: "server-url"
+- assertVisible:
+    id: "app-title"
+- takeScreenshot: tabs-7-settings
+- tapOn:
+    id: "open-settings"
+- assertVisible:
+    id: "tab-status"
+    selected: true
+# An alert's own screen: the back button is on screen, and the note at the foot can be scrolled clear of the tab bar.
+- openLink: "agenttraffic:///alert/i1?state=incident"
+- tapOn:
+    text: "Open"
+    optional: true
+- assertVisible:
+    id: "back"
+- scrollUntilVisible:
+    element:
+      id: "alert-note"
+    direction: DOWN
+    visibilityPercentage: 100
+- takeScreenshot: tabs-8-alert
+# The back button scrolls with the rest of the screen, so it has gone off the top by now.
+- scrollUntilVisible:
+    element:
+      id: "back"
+    direction: UP
+- tapOn:
+    id: "back"
+- assertVisible:
+    id: "tab-alerts"
+    selected: true

@@ -1,0 +1,30 @@
+# The Settings form takes a tap and typing, at any width. Run it against a
+# Release build in a simulator:
+#   maestro --device <simulator udid> test -e APP_ID=<bundle id> mobile/e2e/settings.yaml
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "open-settings"
+- assertVisible:
+    id: "server-url"
+- tapOn:
+    id: "server-url"
+- inputText: "agent-traffic.example.com"
+- assertVisible: "agent-traffic.example.com"
+- tapOn:
+    id: "token"
+- inputText: "tok-FAKE-not-real"
+- assertVisible:
+    id: "connect"
+    enabled: true
+- takeScreenshot: settings-typed
+- assertVisible:
+    id: "paste-token"
+- tapOn:
+    id: "scan-qr"
+- assertVisible: "Scan QR code"
+# iOS must not take the form for a sign-in and offer to keep the token as a password.
+- assertNotVisible: "Save Password?"
+- takeScreenshot: scan

@@ -46,7 +46,7 @@ function authChip() {
   const first = AUTH.name.split(/[\s@]/)[0], role = AUTH.admin ? 'admin: may change gateways and egress policies' : 'read only';
   // The chip is a menu button. On a narrow screen only the avatar shows; the name, the role and Sign out are in the menu.
   return `<button type="button" class="pill glass authchip on" id="auth" data-authmenu aria-haspopup="menu" aria-expanded="false" aria-label="Signed in as ${esc(AUTH.name)}, ${role}. Account menu" title="Signed in as ${esc(AUTH.name)}"><i class="avatar" aria-hidden="true">${esc(initials(AUTH.name))}</i><span class="who"><b>${esc(first.length > 10 ? first.slice(0, 9) + '…' : first)}</b></span><span class="role">${AUTH.admin ? badge('admin', 'var(--ok)') : badge('read only')}</span></button>
-    <div id="authmenu" class="authmenu" role="menu" aria-label="Account" hidden><div class="who"><b>${esc(AUTH.name)}</b><small>${esc(role)}</small></div><button type="button" role="menuitem" data-signout>Sign out</button></div>`;
+    <div id="authmenu" class="authmenu" role="menu" aria-label="Account" hidden><div class="who"><b>${esc(AUTH.name)}</b><small>${esc(role)}</small></div>${typeof phoneMenuItem === 'function' ? phoneMenuItem() : ''}<button type="button" role="menuitem" data-signout>Sign out</button></div>`;
 }
 function authMenu(open) {
   const m = document.getElementById('authmenu'), b = document.getElementById('auth'); if (!m || !b) return;
@@ -55,6 +55,8 @@ function authMenu(open) {
 }
 function paintAuth() {
   const slot = document.getElementById('authslot');
+  // Redrawing the chip closes its menu, so a QR code that was showing is dropped with it.
+  if (typeof PHONE === 'object') { PHONE.open = false; PHONE.data = null; }
   if (slot) slot.innerHTML = authChip();
   drawGateways();
 }

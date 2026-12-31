@@ -1,0 +1,197 @@
+{
+  "healthy": {
+    "health": "healthy",
+    "reason": "Five finance agents are calling models and tools through the gateway",
+    "windowMinutes": 60,
+    "counts": {
+      "denied": 0,
+      "bypass": 0,
+      "budgetHits": 0,
+      "gatewaysDown": 0,
+      "gatewaysTotal": 2,
+      "agents": 5,
+      "calls": 1284,
+      "agentsWithErrors": 0
+    },
+    "alerts": [
+      {
+        "id": "h1",
+        "minutesAgo": 312,
+        "severity": "warning",
+        "kind": "budget",
+        "resolved": true,
+        "title": "Token budget reached",
+        "reason": "refund-assistant used its hourly token budget. Calls resumed when the window reset.",
+        "agent": "refund-assistant",
+        "namespace": "payments",
+        "gateway": "agentgateway",
+        "target": "LLM provider B / model-small",
+        "policy": "token-budget"
+      }
+    ],
+    "short": "All traffic via the gateway",
+    "traffic": {
+      "callsLastMinute": 46,
+      "deniedLastMinute": 0
+    }
+  },
+  "warning": {
+    "health": "warning",
+    "reason": "Prompt injection blocked in support, and refund-assistant hit its budget",
+    "windowMinutes": 60,
+    "counts": {
+      "denied": 3,
+      "bypass": 0,
+      "budgetHits": 2,
+      "gatewaysDown": 0,
+      "gatewaysTotal": 2,
+      "agents": 5,
+      "calls": 1731,
+      "agentsWithErrors": 2
+    },
+    "alerts": [
+      {
+        "id": "w1",
+        "minutesAgo": 4,
+        "severity": "warning",
+        "kind": "denied",
+        "title": "Prompt injection blocked",
+        "reason": "A support ticket told ticket-router to ignore its instructions. Prompt guard stopped the request before it reached the model.",
+        "agent": "ticket-router",
+        "namespace": "support",
+        "gateway": "agentgateway",
+        "target": "LLM provider B / model-small",
+        "policy": "prompt-guard"
+      },
+      {
+        "id": "w2",
+        "minutesAgo": 11,
+        "severity": "warning",
+        "kind": "budget",
+        "title": "Token budget reached",
+        "reason": "refund-assistant used its hourly token budget, so the gateway is refusing its model calls until the window resets.",
+        "agent": "refund-assistant",
+        "namespace": "payments",
+        "gateway": "agentgateway",
+        "target": "LLM provider B / model-small",
+        "policy": "token-budget"
+      },
+      {
+        "id": "w3",
+        "minutesAgo": 26,
+        "severity": "warning",
+        "kind": "denied",
+        "title": "Tool call denied",
+        "reason": "ticket-router asked for delete_ticket on helpdesk-mcp. The tool rules on that route only allow read and comment tools.",
+        "agent": "ticket-router",
+        "namespace": "support",
+        "gateway": "agentgateway",
+        "target": "helpdesk-mcp / delete_ticket",
+        "policy": "support-tool-rules"
+      },
+      {
+        "id": "w4",
+        "minutesAgo": 41,
+        "severity": "warning",
+        "kind": "budget",
+        "title": "Rate limit reached",
+        "reason": "invoice-triage went over 60 requests a minute to LLM provider A and was held for the rest of the minute.",
+        "agent": "invoice-triage",
+        "namespace": "payments",
+        "gateway": "agentgateway",
+        "target": "LLM provider A / model-large",
+        "policy": "payments-rate-limit"
+      }
+    ],
+    "short": "Prompt guard and budget hit",
+    "traffic": {
+      "callsLastMinute": 52,
+      "deniedLastMinute": 3
+    }
+  },
+  "incident": {
+    "health": "incident",
+    "reason": "credit-analyst is calling a model without the gateway",
+    "windowMinutes": 60,
+    "counts": {
+      "denied": 7,
+      "bypass": 2,
+      "budgetHits": 4,
+      "gatewaysDown": 1,
+      "gatewaysTotal": 2,
+      "agents": 5,
+      "calls": 2096,
+      "agentsWithErrors": 3
+    },
+    "alerts": [
+      {
+        "id": "i1",
+        "minutesAgo": 2,
+        "severity": "incident",
+        "kind": "bypass",
+        "title": "Gateway bypass",
+        "reason": "credit-analyst called LLM provider A directly instead of going through agentgateway, so no JWT check, prompt guard or token budget applied.",
+        "agent": "credit-analyst",
+        "namespace": "risk",
+        "gateway": "agentgateway",
+        "target": "LLM provider A / model-large",
+        "policy": "egress-gateway-only"
+      },
+      {
+        "id": "i2",
+        "minutesAgo": 6,
+        "severity": "incident",
+        "kind": "denied",
+        "title": "Egress denied",
+        "reason": "fraud-screener tried to connect to paste.example.net, which no EgressPolicy allows. atenet-egress refused the connection.",
+        "agent": "fraud-screener",
+        "namespace": "risk",
+        "gateway": "agentgateway",
+        "target": "paste.example.net",
+        "policy": "atenet-egress"
+      },
+      {
+        "id": "i3",
+        "minutesAgo": 9,
+        "severity": "incident",
+        "kind": "gateway",
+        "title": "Gateway unreachable",
+        "reason": "The standby agentgateway instance stopped answering health checks. Traffic is running on the remaining instance.",
+        "agent": "",
+        "namespace": "agentgateway-system",
+        "gateway": "agentgateway-standby"
+      },
+      {
+        "id": "i4",
+        "minutesAgo": 15,
+        "severity": "warning",
+        "kind": "denied",
+        "title": "Prompt injection blocked",
+        "reason": "A support ticket told ticket-router to ignore its instructions. Prompt guard stopped the request.",
+        "agent": "ticket-router",
+        "namespace": "support",
+        "gateway": "agentgateway",
+        "target": "LLM provider B / model-small",
+        "policy": "prompt-guard"
+      },
+      {
+        "id": "i5",
+        "minutesAgo": 22,
+        "severity": "warning",
+        "kind": "budget",
+        "title": "Token budget reached",
+        "reason": "refund-assistant used its hourly token budget, so the gateway is refusing its model calls until the window resets.",
+        "agent": "refund-assistant",
+        "namespace": "payments",
+        "gateway": "agentgateway",
+        "target": "LLM provider B / model-small",
+        "policy": "token-budget"
+      }
+    ],
+    "short": "credit-analyst bypassed gateway",
+    "traffic": {
+      "callsLastMinute": 64,
+      "deniedLastMinute": 7
+    }
+  }
+}

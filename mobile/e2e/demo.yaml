@@ -1,0 +1,88 @@
+# The finance demo, start to finish, in a simulator (Release build):
+#   maestro --device <simulator udid> test -e APP_ID=<bundle id> mobile/e2e/demo.yaml
+# It plays the opening at 1x, runs the rest at 2x (so each wait is short), tries
+# Pause and Play, then stops the demo and checks that what was shown before is back.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: allow
+- assertNotVisible:
+    id: "play-demo"
+- assertVisible: "Sample data"
+- takeScreenshot: demo-0-before
+- tapOn:
+    id: "open-settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-play-demo"
+    direction: DOWN
+- tapOn:
+    id: "settings-play-demo"
+- assertVisible:
+    id: "demo-bar"
+- assertVisible: "Steady traffic"
+- assertVisible: "All healthy"
+- assertNotVisible:
+    id: "play-demo"
+- takeScreenshot: demo-1-healthy
+- extendedWaitUntil:
+    visible: "Budget at 80%"
+    timeout: 20000
+- assertVisible: "Warning"
+- takeScreenshot: demo-2-budget-80
+- tapOn:
+    id: "demo-speed-2"
+- extendedWaitUntil:
+    visible: "Budget hit, throttled"
+    timeout: 20000
+- takeScreenshot: demo-3-budget-hit
+# Pause holds the step; Play carries on.
+- tapOn:
+    id: "demo-toggle"
+- assertVisible: "Play"
+- tapOn:
+    id: "demo-toggle"
+- assertVisible: "Pause"
+- extendedWaitUntil:
+    visible: "Gateway bypassed"
+    timeout: 30000
+- assertVisible: "Incident"
+- takeScreenshot: demo-4-bypass
+# The badge and controls follow to the other screens. No text is asserted there:
+# Maestro reads this screen slowly while the story moves on.
+- tapOn:
+    id: "tab-alerts"
+- assertVisible:
+    id: "demo-badge"
+- takeScreenshot: demo-5-alerts
+# The story fills the new tabs too: its five agents, and the pool they run in.
+- tapOn:
+    id: "tab-agents"
+- assertVisible:
+    id: "agent-credit-analyst"
+- assertVisible:
+    id: "demo-badge"
+- takeScreenshot: demo-5-agents
+- tapOn:
+    id: "tab-workers"
+- assertVisible:
+    id: "pool-dial"
+- takeScreenshot: demo-5-workers
+- tapOn:
+    id: "tab-status"
+- extendedWaitUntil:
+    visible: "Demo finished"
+    timeout: 90000
+- assertVisible: "All healthy"
+- takeScreenshot: demo-6-recovered
+- assertVisible: "Play again"
+- tapOn:
+    id: "demo-stop"
+- assertNotVisible:
+    id: "demo-bar"
+- assertNotVisible:
+    id: "play-demo"
+- assertVisible: "Sample data"
+- takeScreenshot: demo-7-stopped
