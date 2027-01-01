@@ -54,7 +54,7 @@ const fits = page => page.evaluate(() => { const p = document.querySelector('.to
   ok('the figures agree', t.self.length === 0, t.self.join('; '))
   if (idle) {
     ok('idle Live draws no line, no moving dot and no count on a line', t.ln === 0 && t.dots === 0 && t.pills === 0, JSON.stringify(t))
-    ok('idle Live says "No live traffic right now"', t.quiet && /No live traffic right now/.test(t.quietText), t.quietText)
+    ok('idle Live does not show a no-traffic card', !t.quiet && !(await page.locator('#topo').textContent()).includes('No live traffic right now') && await page.locator('.topo [data-history]').isVisible(), JSON.stringify(t))
     await shot(page, 'live-idle-no-lines-1440')
   }
   await page.click('[data-history]'); await waitSettled(page, 300)

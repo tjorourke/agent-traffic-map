@@ -230,20 +230,18 @@ const checkNoOverlap = async (page, label) => {
       }
     }
     const gw = svg.querySelector('.gwbox rect');
-    const quiet = svg.querySelector('#topoquiet rect');
     const gwR = gw ? gw.getBoundingClientRect() : null;
     const svgR = svg.getBoundingClientRect();
-    const quietOverlap = gwR && quiet ? (() => { const q = quiet.getBoundingClientRect(); return Math.min(gwR.right, q.right) > Math.max(gwR.left, q.left) && Math.min(gwR.bottom, q.bottom) > Math.max(gwR.top, q.top); })() : false;
     const gb = gw ? gw.getBBox() : null;
     const topLabels = [...svg.querySelectorAll('.linepill')].filter(e => e.hasAttribute('data-at') || /^(bypass|egress blocked)/.test(e.textContent.trim())).length;
     const top = TOPO.GY[0] + (topLabels ? 14 + (topLabels - 1) * 24 : 0);
     const bottom = TOPO.GY[1] + TOPO.EXT;
     const centred = !!gb && Math.abs((gb.y + gb.height / 2) - (top + bottom) / 2) <= 2 && Math.abs((gb.x + gb.width / 2) - (TOPO.G1[0] + TOPO.G1[1]) / 2) <= 2;
-    return { textCount: texts.length, overlaps, gwRatio: gwR ? +(gwR.height / svgR.height).toFixed(2) : 0, gwHeight: gb ? gb.height : 0, centred, quietOverlap, credKeys: svg.querySelectorAll('.credkey').length };
+    return { textCount: texts.length, overlaps, gwRatio: gwR ? +(gwR.height / svgR.height).toFixed(2) : 0, gwHeight: gb ? gb.height : 0, centred, noLiveCard: !svg.querySelector('#topoquiet') && !svg.textContent.includes('No live traffic right now'), credKeys: svg.querySelectorAll('.credkey').length };
   });
   ok(!res.err && res.overlaps.length === 0, `${label}: no text overlaps in Topology`, res.overlaps?.slice(0, 3).join('; ') || res.err);
   ok(res.gwHeight >= 118 && res.gwRatio < 0.62 && res.centred, `${label}: gateway box is compact and centred (ratio ${res.gwRatio})`);
-  ok(!res.quietOverlap, `${label}: quiet note does not overlap gateway box`);
+  ok(res.noLiveCard, `${label}: no quiet live-traffic card in Topology`);
   return res;
 };
 
