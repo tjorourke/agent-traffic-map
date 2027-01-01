@@ -89,8 +89,8 @@ export function Columns({ left, right }: { left: ReactNode; right: ReactNode }) 
 }
 
 /** A screen: the backdrop, a page title, and its content. The whole of it scrolls as one. Pull down to refresh. */
-export function Screen({ title, sub, right, back, health, children }: {
-  title: string; sub?: string; right?: ReactNode; health?: Health; children: ReactNode
+export function Screen({ title, sub, right, titleAction, back, health, children }: {
+  title: string; sub?: string; right?: ReactNode; titleAction?: ReactNode; health?: Health; children: ReactNode
   /** A drilled-into screen: where its back button goes. */
   back?: { label: string; onPress: () => void }
 }) {
@@ -132,7 +132,13 @@ export function Screen({ title, sub, right, back, health, children }: {
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 14, gap: 10 }}>
           <View style={{ flexShrink: 1 }}>
-            <Text accessibilityRole="header" style={{ fontFamily: font.bold, fontSize: 28, letterSpacing: -0.6, color: p.ink }}>{title}</Text>
+            {titleAction ? (
+              // Beside the title, on the left, clear of the clock and status indicator on either iPhone Duo screen.
+              <View testID="title-with-action" style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 14, rowGap: 6 }}>
+                <Text accessibilityRole="header" style={{ fontFamily: font.bold, fontSize: 28, letterSpacing: -0.6, color: p.ink }}>{title}</Text>
+                {titleAction}
+              </View>
+            ) : <Text accessibilityRole="header" style={{ fontFamily: font.bold, fontSize: 28, letterSpacing: -0.6, color: p.ink }}>{title}</Text>}
             {sub ? <Text style={{ fontFamily: font.medium, fontSize: 14, color: p.muted, marginTop: 2 }}>{sub}</Text> : null}
           </View>
           {right}
