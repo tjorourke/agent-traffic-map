@@ -79,7 +79,6 @@ g[data-open]:hover text{text-decoration:underline;text-underline-offset:3px}
 .histtoggle{font-size:11.5px;padding:4px 10px;gap:5px;white-space:nowrap;background:var(--solid);border:1px solid var(--hair);border-radius:99px;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center}
 .histtoggle.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .dark .histtoggle.on{color:#1b1440}
-#topoquiet{pointer-events:none}
 .topolegend>.row{white-space:nowrap}
 .sel .ln,.sel .pk,.sel .end{opacity:.13}
 .sel .ln.hi{opacity:1;--w:2.8px;stroke-width:2.8px;filter:drop-shadow(0 0 5px currentColor)}

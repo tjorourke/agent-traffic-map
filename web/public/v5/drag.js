@@ -100,8 +100,6 @@ const TD = (() => {
       else mark(el, gwAt(y));
     }
     for (const el of svg.querySelectorAll(':scope > .gwpoltip')) mark(el, 'gateway:' + el.dataset.gwpoltip, 'foreign');
-    const quiet = svg.querySelector(':scope > #topoquiet');
-    if (quiet) mark(quiet, [...S.groups.keys()].filter(k => k.startsWith('gateway:')).pop());
 
     // Keep the Open links beside a moved agent inside the canvas as well.
     for (const g of S.groups.values()) {

@@ -556,11 +556,8 @@ function topology() {
   // What the canvas says about itself: how many agents are drawn, and why an agent has no line.
   const idle = filtered && TA.length && TA.every(a => !routesOf(a.id).length);
   const note = lod ? '' : filtered ? `${TA.length === 1 ? esc(TA[0].name) : `${fmtN(TA.length)} of ${fmtN(AGENTS.length)} agents`} · filter on` : `${plural(TA.length, 'agent')}${long ? ' · scroll for more' : ''}`;
-  // Live with nothing happening: the boxes stay, and the canvas says so rather than drawing old traffic.
+  // Live with nothing happening: the boxes stay, and old traffic is not drawn.
   const liveLn = nowOnly ? (lod ? lodTrunksLive() : liveN) : 0;
-  const lastGwBox = L.boxes[L.boxes.length - 1]; const qb = { x: (G1[0] + G1[1]) / 2, y: lastGwBox ? Math.min(H - 134, lastGwBox.y1 + 42) : 340 };
-  const qlines = HIST ? [`No request in the last ${LIVE_SECS} seconds.`, 'The faded lines are the', `paths of the ${M.span}.`] : [`No request in the last ${LIVE_SECS} seconds.`, 'Show traffic history draws', `the paths of the ${M.span}.`];
-  const quiet = nowOnly && !liveLn && !idle ? `<g id="topoquiet" role="status"><rect x="${qb.x - 94}" y="${qb.y - 24}" width="188" height="92" rx="12" style="fill:var(--solid);stroke:var(--hair);opacity:.94"/><text x="${qb.x}" y="${qb.y}" text-anchor="middle" font-size="13.5" font-weight="700" style="fill:var(--ink)">No live traffic right now</text>${qlines.map((t, k) => `<text x="${qb.x}" y="${qb.y + 20 + k * 15}" text-anchor="middle" font-size="11" style="fill:var(--muted)">${t}</text>`).join('')}</g>` : '';
   const lnote = linesNote(liveLn);
   const forced = topoForced() && !topoFilter();
   const ctl = `<div class="topoctl"><div class="seg mini topogroup" role="group" aria-label="Draw the Topology by">${[['agents', 'Agents', forced ? `More than ${TOPO_FORCE} agents are always grouped by namespace` : 'One box per agent'], ['ns', 'Namespaces', 'One box per namespace. Open a namespace to see its agents']].map(([k, n, tip]) => `<button type="button" data-topogroup="${k}" class="${(k === 'ns') === lod ? 'on' : ''}" aria-pressed="${(k === 'ns') === lod}" title="${tip}"${k === 'agents' && forced ? ' disabled' : ''}${filtered ? ' disabled' : ''}>${n}</button>`).join('')}</div>${lod ? `<button type="button" class="pill topoexpand" data-topoexpand="${plan.allOpen ? 'none' : 'all'}">${plan.allOpen ? 'Collapse all' : 'Expand all'}</button>` : ''}
@@ -598,7 +595,6 @@ function topology() {
     ${idle ? `<text id="topoidle" x="18" y="${Math.round(colEnd + 26)}" font-size="12" style="fill:var(--muted)">${TA.length === 1 ? 'This agent' : 'These agents'} made no request in the ${M.span}, so there is no line to draw.</text>` : ''}
     ${L.list.map(destNode).join('')}
     ${!lod && CTX && AY[CTX] != null ? openPill(CTX, AX + 6, AY[CTX], Math.min(22, Math.max(16, nh))) + (typeof kagentPill === 'function' ? kagentPill(CTX, AX + 60, AY[CTX], Math.min(22, Math.max(16, nh))) : '') : ''}
-    ${quiet}
     ${gwPolicyTips}
     <g id="topofoot"${EXT ? ` transform="translate(0,${EXT})"` : ''}>${gaps}</g>
   </svg></div>
