@@ -173,7 +173,7 @@ function useNarrow() {
 
 export default function App() {
   const [theme, setTheme] = useState(() => (['light', 'dark'].includes(params.get('theme')) ? params.get('theme') : storedTheme()))
-  const [view, setView] = useState(params.get('view') === 'exploded' ? 'exploded' : 'flow')
+  const [view, setView] = useState('flow')
   const [mode, setMode] = useState(['party', 'replay'].includes(params.get('mode')) ? params.get('mode') : 'live')
   const [selected, setSelected] = useState(null)
   const [focusName, setFocusName] = useState(hashAgent)
@@ -840,7 +840,7 @@ export default function App() {
       const now = heard.current
       if (t) setTheme(t === 'dark' ? 'dark' : 'light')
       if (m && m !== now.mode && ['live', 'party', 'replay'].includes(m)) now.switchMode(m)
-      if (v && v !== now.view) (v === 'exploded' ? now.explode : now.flatten)()
+      if (v && v !== now.view) now.flatten()
     }
     window.addEventListener('message', hear)
     return () => window.removeEventListener('message', hear)

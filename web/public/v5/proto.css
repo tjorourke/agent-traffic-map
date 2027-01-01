@@ -539,36 +539,7 @@ a.authchip{padding-left:11px;font-weight:600}
 .opt.primary{border-color:var(--accent)}
 .opt[disabled]{opacity:.5;cursor:not-allowed}
 
-/* ---------- Exploded: the Topology's own boxes and lines on three floors (explode.js) ---------- */
-.topoview{border:1px solid var(--hair);background:var(--glass2);padding:3px;margin-left:4px}
-.topoview>button{padding:4px 11px;font-size:12px;gap:5px}
-.topoview>button .ic{width:13px;height:13px}
-.topoview>button.on{background:var(--accent);color:#fff;box-shadow:none}
-.dark .topoview>button.on{color:#1b1440}
-.xpfloor polygon{fill:color-mix(in srgb,var(--accent) 7%,var(--glass2));stroke:color-mix(in srgb,var(--accent) 34%,var(--hair));stroke-width:1.2;stroke-linejoin:round;filter:drop-shadow(0 10px 14px rgba(38,28,100,.13))}
-.xpfloor text{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;fill:var(--muted);pointer-events:none}
-#topo.xpfull .xpfloor{cursor:ns-resize}
-#topo.xpfull .xpfloor:hover polygon{stroke:var(--accent);stroke-width:1.6}
-#topo.xpfull .xpbg{cursor:grab}
-#topo.xpdrag,#topo.xpdrag *{cursor:grabbing!important;user-select:none}
-#topo.xp{touch-action:none}
-#topo.xp .ln{opacity:.9}
-#topo.xp .xpgroup > rect,#topo.xp .xpgroup > text{display:none}
-.xpinstance{pointer-events:none}
-#topo.xpfull > g[data-open]:not(.linepill):not(.openpill) > rect:first-child,
-#topo.xpfull > g.gwbox > rect:first-child,
-#topo.xpfull #lodnodes > .nsnode > rect:first-child{fill:var(--solid)!important}
-.topo.exploded .toposcroll{overflow-y:auto;scrollbar-width:thin}
-.topo.exploded .toposcroll:not(.zoomed){height:auto!important;max-height:none!important;overflow:hidden!important}
-:root:not(.narrow) .topo.exploded .toposcroll:not(.zoomed){min-height:0!important}
-.topo .xpbar:not([hidden]){position:static;margin:6px 16px 10px;justify-content:flex-end}
 
-.xpbar{position:absolute;left:18px;right:18px;bottom:12px;display:flex;align-items:center;gap:10px;pointer-events:none}
-.xpbar[hidden]{display:none}
-.xpbar>*{pointer-events:auto}
-.xpbar .pnote{flex:1;min-width:0}
-.xpbar [data-xpreset]{flex:none;gap:5px;background:var(--solid)}
-.narrow .xpbar{position:static;margin:6px 10px 10px;flex-wrap:wrap}
 
 /* ---------- notes at the top of a page or tab, and the ? panel (help.js) ---------- */
 .pnote{display:flex;align-items:baseline;gap:9px;font-size:12.5px;line-height:1.4;color:var(--ink);background:var(--glass);border:1px solid var(--hair);border-radius:11px;padding:4px 12px 4px 5px;width:fit-content;max-width:100%}
@@ -649,14 +620,12 @@ a.authchip{padding-left:11px;font-weight:600}
 .narrow .authmenu{right:0;left:auto;max-width:calc(100vw - 24px)}
 /* The header row of the Topology panel (legend, Flow / Exploded) stays above the drawing, so it can always be clicked. */
 .topo>.row{position:relative;z-index:3}
-.xpbar{z-index:3}
 /* "Open in kagent" on an agent card: small, at the end of the runtime line. */
 .agentrow .sub .rt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agentrow .extlink{flex:none;height:18px;padding:0 7px;font-size:10.5px;font-weight:600;border-radius:99px;border:1px solid var(--hair);background:var(--glass2);gap:4px!important}
 .agentrow .extlink:hover,.agentrow .extlink:focus-visible{border-color:var(--accent);color:var(--accent)!important}
 .agentrow .extlink svg{width:10px;height:10px}
 .narrow .topolegend{flex-wrap:wrap;gap:8px 14px!important;justify-content:flex-start}
-.narrow #page .topoview{flex-wrap:nowrap;flex:none;white-space:nowrap}
 .narrow .topo>.row>h2{flex:none}
 
 /* ---------- one mode indicator ---------- */
@@ -794,11 +763,3 @@ a.authchip{padding-left:11px;font-weight:600}
 .narrow .topoinstances{margin:8px 12px 0;gap:6px}
 .narrow .topoinstance{flex:1 1 140px;padding:6px 8px;font-size:11px}
 
-.xpinstance{pointer-events:none}
-.xpinstance .xpchip,.xpinstance .xpfoldhit{pointer-events:auto;cursor:pointer;stroke:none;fill:transparent}
-.xpinstance[role=button]{cursor:pointer}
-#topo.xpfocus .xpfloor{cursor:zoom-out}
-#topo.xpfull .xpfloor{cursor:pointer}
-.topo.exploded .toposcroll.xpzoomed:not(.zoomed),.topo.exploded .toposcroll.xpzoomed{overflow:auto!important;max-height:78vh!important}
-#xpbar [data-xpback][hidden]{display:none}
-#topo.xpfocus{touch-action:pan-x pan-y}

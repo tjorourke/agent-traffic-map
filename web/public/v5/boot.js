@@ -50,7 +50,7 @@ const started = () => {
 };
 // A link to Replay, the Exploded view or the finance story opens it here. Links to the old classic page land here too.
 REPLAY = Q.get('mode') === 'replay'; // ?trace= and ?span= without mode=replay open the whole-trace panel (wholetrace.js)
-// ?view=exploded is the Topology's own Exploded view now (explode.js reads it); it no longer opens the stage app.
+// An old ?view=exploded link opens Flow; the parameter is dropped from the address.
 const financeLink = Q.get('mode') === 'party' || Q.get('story') === 'finance';
 const linked = ['trace', 'span'].filter(k => Q.get(k)).map(k => `&${k}=${encodeURIComponent(Q.get(k))}`).join('') + (location.hash.startsWith('#agent=') ? location.hash : '');
 if (asked || Q.has('party') || financeLink) { mode = 'party'; derive(S.fleet); show(view); started(); }
@@ -60,3 +60,5 @@ else {
 }
 if (embedOn()) syncEmbed(linked);
 if (financeLink) startFinance();
+// Exploded view is gone: drop ?view= from the address once the page has decided what to show.
+if (Q.has('view')) { const u = new URL(location.href); u.searchParams.delete('view'); history.replaceState(null, '', u.pathname + u.search + u.hash); }

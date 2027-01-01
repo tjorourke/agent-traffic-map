@@ -275,7 +275,7 @@ function repaintTopo() {
   el.outerHTML = html;
   lodPts = [];
   if (lodOn()) mountLOD();
-  xpMount(); tzMount();
+  tzMount();
   if (!lodOn()) raise(picked);
   const sc = page.querySelector('.toposcroll'); if (sc) sc.scrollTop = top;
   if (had) page.querySelector(had)?.focus({ preventScroll: true });
@@ -313,7 +313,6 @@ function lodRaise(ids) {
       return `<path class="${hi}" data-a="${id}" data-key="${edgeKey(id, d, false)}" d="${p}" fill="none" style="stroke:${a.c};color:${a.c};--w:1.8px" stroke-width="1.8"/>${hitLine(edgeKey(id, d, false), p, a.c, edgeLabel(id, d, false, callsOf(r.filter(x => !x.bypass))), 'offgw')}${den && den.at !== 'egress' ? `<path d="M${g1 - 26},${ly - 4}l8,8m0,-8l-8,8" style="stroke:var(--red)" stroke-width="2" fill="none"/>` : ''}`;
     }).join('');
   }).join('');
-  xpRefresh();
 }
 function paintTopoLOD() {
   if (lodPlanNow && lodPlanNow.agents.length) return; // open namespaces keep their place until the next full draw
@@ -333,7 +332,7 @@ function mountPage() {
   anim.push(t => { if (lodPts.length) lodTick(t); });
   lodPts = [];
   if (lodOn()) mountLOD();
-  xpMount(); tzMount();
+  tzMount();
   // Only the rows on screen animate.
   let last = -1;
   if (!isLive()) anim.push(t => { const f = Math.floor(t * 12); if (f === last) return; last = f; box.querySelectorAll('svg.sp').forEach(s => s.firstElementChild.setAttribute('points', rowSpark(A[s.dataset.a], t))); });
@@ -420,7 +419,7 @@ function tzMount() {
   if (!topo.querySelector('.topostrip')) {
     const strip = document.createElement('div'); strip.className = 'topostrip';
     const head = topo.querySelector(':scope > .row'), legend = topo.querySelector('.topolegend'), ctl = topo.querySelector('.topoctl');
-    for (const el of [legend?.querySelector('.topoview'), ctl?.querySelector('.topogroup'), ctl?.querySelector('.topoexpand')]) if (el) strip.appendChild(el);
+    for (const el of [ctl?.querySelector('.topogroup'), ctl?.querySelector('.topoexpand')]) if (el) strip.appendChild(el);
     if (legend) { const hist = legend.querySelector('.histtoggle'); if (hist) head.appendChild(hist); legend.classList.add('instrip'); strip.appendChild(legend); }
     const zoom = document.createElement('div'); zoom.className = 'seg mini tzctl'; zoom.setAttribute('role', 'group'); zoom.setAttribute('aria-label', 'Zoom the map');
     zoom.innerHTML = '<button type="button" data-tz="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-tz="fit" aria-label="Fit the map to the screen" title="Fit to the screen"><span id="tzpct">Fit</span></button><button type="button" data-tz="in" aria-label="Zoom in" title="Zoom in">+</button>';

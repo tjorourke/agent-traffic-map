@@ -86,9 +86,6 @@ The signed-in chip shows an avatar with initials, and on a wide screen the first
 read only). Clicking it opens a menu with the full name, the role and **Sign out**. Under 1000px wide only the
 avatar shows. Signed out it is a **Sign in** link, and with sign-in not set up it is not there at all.
 
-**Exploded** is no longer a header button or a separate view. It is a switch on the Topology panel, described
-under [Flow and Exploded in the Topology](#flow-and-exploded-in-the-topology).
-
 On the Overview, one click selects an agent. The selected agent has a small **Open** pill beside its box in the
 Topology, as well as **Open** on its row in the Agents panel and **Open details** beside the filter chip; each
 opens the agent's card, and so do a double click and Enter.
@@ -102,21 +99,8 @@ recent requests on it, each with a link that opens its trace in Replay when the 
 also makes that agent the page's filter. For a bypass the card says what was called directly and lists the
 policies on the skipped gateway that never ran. A label that stands for several paths, and a trunk in the
 Topology drawn by namespace, opens the list of those paths. The lines in an agent's own card work
-the same way. Exploded moves the same lines, so they open the same cards there. The lines inside Replay are not
+the same way. The lines inside Replay are not
 clickable yet.
-
-### Flow and Exploded in the Topology
-
-The Topology panel has a **Flow / Exploded** switch at its top right, beside the legend. **Flow** is the flat
-map. **Exploded** redraws the same Topology in place as three floors: agents on top, agentgateway in the middle
-and destinations below. Nothing is drawn twice and nothing is loaded: the boxes and lines that are already on
-screen move to their place on a floor, in about 760 ms (160 ms when the system asks for reduced motion, and at
-once with animation off).
-
-Drag the background to turn and tilt the view, and drag a floor to raise or lower it; a floor stops short of
-its neighbours, so the order never changes. **Reset view** puts the angle and the floors back. **Flow** or
-**Esc** returns to the flat map. The address carries `?view=exploded`, so a link opens it, and an old link with
-that parameter still works. The code is `web/public/v5/explode.js`.
 
 ### The Agents panel
 

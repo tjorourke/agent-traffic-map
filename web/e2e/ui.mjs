@@ -314,17 +314,7 @@ async function agents() {
 try {
   await skins()
   console.log('ok  skins')
-  for (const view of ['flow', 'exploded']) { await animation(view); console.log(`ok  animation, ${view}`) }
-  {
-    const page = await floors('', { width: 1600, height: 1000 })
-    await shot(page, 'floors-dragged')
-    await page.context().close()
-    console.log('ok  floors, 1600px')
-  }
-  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-    await (await floors('', size)).context().close()
-    console.log(`ok  floors, ${size.width}px`)
-  }
+  await animation('flow'); console.log('ok  animation, flow')
   for (const check of [usage, hardening, upstream, agents]) { await check(); console.log(`ok  ${check.name}`) }
   assert.deepEqual(errors, [])
 } finally {
