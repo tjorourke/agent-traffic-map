@@ -634,6 +634,8 @@ function xpFocusHide(S, t) {
     set(c.el, f != null || !!(t && a?.group?.folded));
   }
   for (const tip of S.tips) set(tip.el, f != null && f !== 1);
+  // The quiet and idle notices sit below the Destinations layer, so they are hidden while one layer is zoomed.
+  for (const n of S.notices) set(n.el, f != null);
 }
 
 /* Size the drawing to the exploded contents, retaining the width used by the zoom controls. */
@@ -699,7 +701,13 @@ function xpViewport(S, e, t) {
       const cards = XP.focus === 0 ? S.agents.filter(o => !o.group?.folded) : XP.focus === 2 ? S.dests : [];
       const unit = cards.length ? Math.min(...cards.map(o => o.h * o.k)) : 38;
       const scale = fit * 1194 / v[2];
-      const want = Math.min(Math.max(scale, 30 / unit), scale * 2.6);
+      // Compact live agent cards are short, so also size by their label text: keep the smallest label at least 12px tall.
+      const texts = cards.map(o => o.g.querySelector('text')).filter(Boolean).map(t => t.getBoundingClientRect().height).filter(h => h > 0);
+      const drawn = parseFloat(svg.style.width) || 0;
+      const perUnit = drawn && v[2] ? drawn / v[2] : scale;
+      const textUnit = texts.length ? Math.min(...texts) / perUnit : 0;
+      const byText = textUnit > 0 ? 12.5 / textUnit : 0;
+      const want = Math.min(Math.max(scale, 30 / unit, byText), scale * 6);
       z = want * v[2] / 1194;
     }
     svg.style.width = Math.round(1194 * z) + 'px';
@@ -919,7 +927,11 @@ function xpReset() { XP.yaw = XP_HOME.yaw; XP.tilt = XP_HOME.tilt; XP.lift = [..
   document.addEventListener('pointerdown', e => {
     if (!XP.on || XP.t < 1 || e.button > 0) return;
     const svg = e.target.closest?.('#topo'); if (!svg) return;
-    const floor = e.target.closest('.xpfloor'), bg = e.target.classList?.contains('xpbg') || e.target === svg;
+    // Touch hit-testing can report the background rect even when a floor polygon is drawn under the finger,
+    // so read the floor from what is painted at the pointer instead of from the event target.
+    const under = document.elementFromPoint(e.clientX, e.clientY) || e.target;
+    const floor = under.closest('.xpfloor') || e.target.closest('.xpfloor');
+    const bg = under.classList?.contains('xpbg') || under === svg || e.target.classList?.contains('xpbg') || e.target === svg;
     if (!floor && !bg) return;
     const fi = floor ? +floor.dataset.floor : (bg && XP.focus != null ? XP.focus : -1);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, floor: fi, yaw: XP.yaw, tilt: XP.tilt, lift: [...XP.lift], k: scale(svg), moved: false, svg };
@@ -953,7 +965,7 @@ function xpReset() { XP.yaw = XP_HOME.yaw; XP.tilt = XP_HOME.tilt; XP.lift = [..
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   // A drag is not a click on empty space, so it must not clear the selection.
   // The click that follows a tap on a floor only zooms; it must not also open what lies under the finger.
-  document.addEventListener('click', e => { if (XP.dragged || XP.floorTap) { XP.floorTap = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('click', e => { if (XP.dragged || XP.floorTap) { XP.floorTap = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   document.addEventListener('click', e => {
     const b = e.target.closest?.('[data-topoview]'); if (b) { e.stopPropagation(); return setExploded(b.dataset.topoview === 'exploded'); }
     if (e.target.closest?.('[data-xpreset]')) { e.stopPropagation(); xpReset(); }
