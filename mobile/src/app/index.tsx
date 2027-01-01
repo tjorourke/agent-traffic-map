@@ -10,6 +10,7 @@ import { RollingNumber } from '../ui/RollingNumber'
 import { StateBand, StateRing } from '../ui/StateRing'
 import { TrafficLane } from '../ui/TrafficLane'
 import { InstanceSummary } from '../ui/InstanceGroups'
+import { DataToggle } from '../ui/DataToggle'
 import { font, useTheme, useWide } from '../ui/theme'
 import { useNow } from '../ui/useNow'
 
@@ -36,7 +37,7 @@ export default function Status() {
   const wide = useWide()
   const now = useNow()
   const { snapshot: s, sampleData, error, updatedAt, beat, serverUrl, story } = useStore()
-  if (!s) return <Screen title="Status"><Waiting /></Screen>
+  if (!s) return <Screen title="Status" titleAction={<DataToggle />}><Waiting /></Screen>
 
   const t = tone(p, s.health)
   const open = s.alerts.filter((a) => !a.resolved)
@@ -140,9 +141,14 @@ export default function Status() {
 
   const instances = s.fleet?.agents ? <InstanceSummary agents={s.fleet.agents} /> : null
 
-  const mode = s.mode === 'demo' ? <DemoBadge /> : <Pill label={MODE_LABEL[s.mode]} dot={s.mode === 'live' ? tone(p, 'healthy').band : undefined} />
+  const mode = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      <DataToggle />
+      {s.mode === 'demo' ? <DemoBadge /> : s.mode === 'simulated' || s.mode === 'replay' ? <Pill label={MODE_LABEL[s.mode]} /> : null}
+    </View>
+  )
   return (
-    <Screen title="Status" health={s.health} right={mode}
+    <Screen title="Status" health={s.health} titleAction={mode}
       sub={story ? 'Made-up data · no server is being asked' : sampleData ? `Sample data · finance story · last ${s.windowMinutes} min` : `Last ${s.windowMinutes} min · updated ${ago(new Date(updatedAt).toISOString(), now)}`}>
       {wide ? (
         <Columns

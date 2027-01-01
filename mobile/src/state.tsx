@@ -35,6 +35,7 @@ interface Store {
   /** True when the figures are the app's own samples. */
   sampleData: boolean
   demo: Demo
+  lastSample?: Health
   setDemo: (d: Demo) => void
   serverUrl: string
   token: string
@@ -78,6 +79,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [beat, setBeat] = useState(0)
   // A choice made before the saved settings have loaded (a link opened the app) wins over them.
   const early = useRef<Partial<Settings>>({})
+  const lastSampleRef = useRef<Health | undefined>(undefined)
   const [clock, setClock] = useState<DemoClock | null>(null)
   const [step, setStep] = useState(0)
   const playing = clock !== null
@@ -87,6 +89,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch((): Settings => ({ serverUrl: '', token: '', demo: 'healthy' }))
       .then(async (s) => {
         const merged = { ...s, ...early.current }
+        if (early.current.demo && early.current.demo !== 'off') merged.lastSample = early.current.demo
+        else if (early.current.demo === 'off') merged.lastSample = early.current.lastSample ?? s.lastSample ?? 'warning'
+        lastSampleRef.current = merged.lastSample ?? (merged.demo !== 'off' ? merged.demo : 'warning')
         if (!usesSample(merged)) setLive(await loadLast())
         setSettings(merged)
       })
@@ -205,27 +210,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setDemo = useCallback((demo: Demo) => {
     stopStory()
+    if (demo !== 'off') lastSampleRef.current = demo
+    const lastSample = lastSampleRef.current
     early.current.demo = demo
-    setSettings((s) => (s ? { ...s, demo } : s))
+    if (lastSample) early.current.lastSample = lastSample
+    setSettings((s) => (s ? { ...s, demo, lastSample: lastSample ?? s.lastSample } : s))
     setUpdatedAt(Date.now())
-    saveDemo(demo)
+    saveDemo(demo, lastSample)
   }, [stopStory])
 
   const connect = useCallback((c: Connection) => {
     stopStory()
     const next = { serverUrl: c.serverUrl.trim(), token: c.token.trim() }
     const demo: Demo = next.serverUrl && next.token ? 'off' : 'healthy'
-    early.current = { ...next, demo }
+    if (demo !== 'off') lastSampleRef.current = demo
+    const lastSample = lastSampleRef.current
+    early.current = { ...early.current, ...next, demo, lastSample }
     // Another server's alerts and cursor mean nothing to this one.
     setLive(null)
     clearLast()
-    setSettings({ ...next, demo })
+    setSettings({ ...next, demo, lastSample })
     saveConnection(next)
-    saveDemo(demo)
+    saveDemo(demo, lastSample)
   }, [stopStory])
 
   const value = useMemo<Store>(() => ({
-    snapshot, sampleData, demo: settings?.demo ?? 'healthy', setDemo,
+    snapshot, sampleData, demo: settings?.demo ?? 'healthy', lastSample: settings?.lastSample ?? 'warning', setDemo,
     serverUrl: settings?.serverUrl ?? '', token: settings?.token ?? '', connect,
     refreshing, error, updatedAt, beat, refresh,
     story, playStory, toggleStory, restartStory, setStorySpeed, stopStory,

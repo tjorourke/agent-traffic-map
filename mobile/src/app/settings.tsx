@@ -63,7 +63,7 @@ export default function Settings() {
     <Glass style={{ gap: 8 }}>
       <Pressable onPress={() => urlField.current?.focus()} accessible={false}><Label>Server URL</Label></Pressable>
       <TextInput ref={urlField} value={url} onChangeText={setUrl} placeholder="https://agent-traffic.example.com" placeholderTextColor={p.lineStrong} {...plain} keyboardType="url" textContentType="URL" inputMode="url" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => tokField.current?.focus()} accessibilityLabel="Server URL" testID="server-url" style={input} />
-      <Text style={hint}>The address of your Agent Traffic Map web app. The phone reads its status from the same server.</Text>
+      <Text style={hint}>The address of your kagent Traffic Map web app. The phone reads its status from the same server.</Text>
       <Pressable onPress={() => tokField.current?.focus()} accessible={false}><Label style={{ marginTop: 10 }}>Token</Label></Pressable>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
         <TextInput ref={tokField} value={tokShown ? tok : '•'.repeat(Math.min(tok.length, 24))} onChangeText={(t) => { if (tokShown) setTok(t) }} onFocus={() => setTokShown(true)} onBlur={() => setTokShown(false)} placeholder="Paste the status token" placeholderTextColor={p.lineStrong} {...plain} textContentType="none" keyboardType={Platform.OS === 'ios' ? 'ascii-capable' : 'visible-password'} returnKeyType="done" accessibilityLabel="Token" testID="token" style={[input, { flex: 1 }]} />

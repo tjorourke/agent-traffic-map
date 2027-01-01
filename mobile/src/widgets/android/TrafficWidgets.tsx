@@ -28,7 +28,7 @@ function Shell({ p, health, children }: { p: Palette; health: Health; children: 
 }
 
 const Caption = ({ p }: { p: Palette }) => (
-  <TextWidget text="AGENT TRAFFIC" style={{ fontSize: 11, fontFamily: 'Inter_700Bold', letterSpacing: 0.06, color: hex(p.muted) }} />
+  <TextWidget text="KAGENT TRAFFIC" style={{ fontSize: 11, fontFamily: 'Inter_700Bold', letterSpacing: 0.06, color: hex(p.muted) }} />
 )
 
 export function TrafficSmall({ snapshot: s, dark }: { snapshot: Snapshot; dark: boolean }) {

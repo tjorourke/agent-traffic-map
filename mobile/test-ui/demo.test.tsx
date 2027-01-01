@@ -47,7 +47,7 @@ describe('Play finance demo', () => {
     await render(<Status />)
     expect(screen.queryByTestId('play-demo')).toBeNull()
     expect(screen.queryByTestId('demo-badge')).toBeNull()
-    expect(screen.getByText('Sample data')).toBeTruthy()
+    expect(screen.getByTestId('data-sample').props.accessibilityState.selected).toBe(true)
   })
 
   test('is not offered over a server\'s real figures', async () => {

@@ -84,7 +84,7 @@ struct TrafficSmallView: View {
     var body: some View {
         let p = TrafficPalette.of(scheme)
         VStack(alignment: .leading, spacing: 0) {
-            Text("AGENT TRAFFIC").font(.system(size: 10, weight: .bold)).kerning(0.6).foregroundStyle(p.muted)
+            Text("KAGENT TRAFFIC").font(.system(size: 10, weight: .bold)).kerning(0.6).foregroundStyle(p.muted)
             Spacer(minLength: 4)
             StateSymbol(health: snapshot.health, size: 34, color: p.band(snapshot.health))
             Spacer(minLength: 4)
@@ -132,7 +132,7 @@ struct TrafficMediumView: View {
             HStack(spacing: 4) {
                 StateHeader(health: snapshot.health, size: 19)
                 Spacer()
-                Text("AGENT TRAFFIC").font(.system(size: 10, weight: .bold)).kerning(0.6).foregroundStyle(p.muted)
+                Text("KAGENT TRAFFIC").font(.system(size: 10, weight: .bold)).kerning(0.6).foregroundStyle(p.muted)
                 if let accessory { accessory }
             }
             Spacer(minLength: 6)
