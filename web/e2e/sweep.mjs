@@ -266,10 +266,9 @@ const sweepOne = async (width, theme) => {
     await page.goto(url()); await up(); const c = page.locator(`[data-open="${k}"]`).first(); if (!(await c.count())) return
     await c.click(); await waitSettled(page, 800); if (!(await state()).modals) return note(n, 'dead', `${k} opened nothing`); await check(n); await back(n, 'modals')
   })
-  step('exploded', async n => {
+  step('old-exploded-link', async n => {
     await page.goto(url('&view=exploded')); await up(); await waitSettled(page, 1200); await check(n)
-    await page.keyboard.press('Escape'); await waitSettled(page, 900)
-    if (await page.evaluate(() => typeof XP !== 'undefined' && XP.on)) note(n, 'no-way-back', 'Escape did not leave Exploded')
+    if (await page.evaluate(() => !!document.querySelector('[data-topoview], #xpfloors') || new URL(location.href).searchParams.has('view'))) note(n, 'exploded-left', 'an old ?view=exploded link did not fall back to Flow')
   })
   step('modes', async n => {
     await page.goto(url()); await up()

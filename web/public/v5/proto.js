@@ -570,9 +570,8 @@ function topology() {
     <div class="row muted topolegend" style="gap:9px;font-size:12px">
       <span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted)" stroke-width="2"/></svg>via gateway</span>
       <span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--amber)" stroke-width="2" stroke-dasharray="6 4"/></svg>gateway bypass</span>
-      ${egressRoutes.length ? '<span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--red)" stroke-width="2" stroke-dasharray="6 4"/></svg>egress blocked</span>' : ''}<span class="row" title="Credential injected by atenet-egress (or backend auth at agentgateway)"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/><path d="M7.2 6H13M10.5 6V8.5M12.5 6V8" style="stroke:var(--accent)" stroke-width="1.4" stroke-linecap="round"/></svg>cred injected</span><span class="row" title="Call with no credential injected"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/><path d="M7.2 6H12" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/></svg>not injected</span><span class="row"><b style="color:var(--red)">×</b>denied</span>${lod ? '<span class="row"><i class="key" style="background:var(--accent)"></i>running<i class="key" style="background:var(--red)"></i>with denials<i class="key" style="background:var(--faint);opacity:.35"></i>suspended</span>' : ''}${nowOnly && !lod ? `<span class="row" id="livekey"><svg width="26" height="10"><path d="M0 5H26" style="stroke:var(--muted)" stroke-width="2"/><circle cx="13" cy="5" r="3.4" style="fill:var(--accent)"/></svg>live now (${LIVE_SECS} s)</span>${HIST ? `<span class="row" id="histkey"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted);opacity:.45" stroke-width="2"/></svg>history (${M.span.replace(/^last (?=\d)/, '')})</span>` : ''}` : ''}<span id="litchip"></span>${histToggle()}${topoToggle()}</div></div>
+      ${egressRoutes.length ? '<span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--red)" stroke-width="2" stroke-dasharray="6 4"/></svg>egress blocked</span>' : ''}<span class="row" title="Credential injected by atenet-egress (or backend auth at agentgateway)"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/><path d="M7.2 6H13M10.5 6V8.5M12.5 6V8" style="stroke:var(--accent)" stroke-width="1.4" stroke-linecap="round"/></svg>cred injected</span><span class="row" title="Call with no credential injected"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/><path d="M7.2 6H12" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/></svg>not injected</span><span class="row"><b style="color:var(--red)">×</b>denied</span>${lod ? '<span class="row"><i class="key" style="background:var(--accent)"></i>running<i class="key" style="background:var(--red)"></i>with denials<i class="key" style="background:var(--faint);opacity:.35"></i>suspended</span>' : ''}${nowOnly && !lod ? `<span class="row" id="livekey"><svg width="26" height="10"><path d="M0 5H26" style="stroke:var(--muted)" stroke-width="2"/><circle cx="13" cy="5" r="3.4" style="fill:var(--accent)"/></svg>live now (${LIVE_SECS} s)</span>${HIST ? `<span class="row" id="histkey"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted);opacity:.45" stroke-width="2"/></svg>history (${M.span.replace(/^last (?=\d)/, '')})</span>` : ''}` : ''}<span id="litchip"></span>${histToggle()}</div></div>
   ${replayBar()}${ctl}${!live && (lod || long) ? instanceSummary() : ''}<div class="toposcroll" tabindex="-1"><svg id="topo" width="1194" height="${Math.round(672 * H / 704)}" viewBox="0 0 1194 ${H}" data-agents="${TA.length}" data-lines="${nowOnly ? (HIST ? 'live+history' : 'live') : 'window'}" data-live="${liveLn}" data-mode="${lod ? 'ns' : filtered ? 'filter' : 'agents'}">
-    <g id="xpfloors"></g>
     ${kagentBoxes.map(b => {
       if (b.outside) {
         return '<g class="outsidebox"><title>People and API clients; not part of a kagent instance</title><rect x="10" y="' + b.y0 + '" width="210" height="' + (b.y1 - b.y0) + '" rx="14" stroke-width="1.1"/><text x="20" y="' + (b.y0 + 17) + '" font-size="10.5" font-weight="600" style="fill:var(--ink)">External callers</text><text x="20" y="' + (b.y1 - 8) + '" font-size="9.5" style="fill:var(--muted)">people and API clients</text></g>';
@@ -603,7 +602,7 @@ function topology() {
     ${gwPolicyTips}
     <g id="topofoot"${EXT ? ` transform="translate(0,${EXT})"` : ''}>${gaps}</g>
   </svg></div>
-  <div id="xpbar" class="xpbar" hidden><button type="button" class="pill" data-xpreset title="Put the floors and the angle back" aria-label="Reset view">${ic('undo', 'width:13px;height:13px')}Reset view</button></div></div>`;
+  </div>`;
 }
 const fleetSeg = () => `<div class="seg glass fleet" role="group" aria-label="Fleet size"><span class="segl">Fleet</span>${FLEETS.map(n => `<button data-fleet="${n}" class="${n === FLEET ? 'on' : ''}" aria-pressed="${n === FLEET}">${fleetName(n)}</button>`).join('')}</div>`;
 const rangeSeg = () => `<div class="seg glass" role="group" aria-label="${isLive() ? 'Time range' : 'Time range for worker pool history'}">${RANGES.map(([k, n]) => `<button data-range="${k}" class="${k === (isLive() ? dataRange : range) ? 'on' : ''}" aria-pressed="${k === (isLive() ? dataRange : range)}">${n}</button>`).join('')}</div>`;
@@ -1055,7 +1054,7 @@ function paintMode() {
 /* The address says what is open, so a link or a reload comes back to it. */
 function writeEmbedURL() {
   const u = new URL(location.href), set = (k, v) => v ? u.searchParams.set(k, v) : u.searchParams.delete(k);
-  set('view', XP.on && !embedOn() ? 'exploded' : ''); set('mode', REPLAY ? 'replay' : STAGEVIEW === 'flow' ? 'party' : '');
+  set('view', ''); set('mode', REPLAY ? 'replay' : STAGEVIEW === 'flow' ? 'party' : '');
   set('trace', REPLAY ? embedLink.trace : ''); set('span', REPLAY ? embedLink.span : '');
   if (u.href !== location.href) history.replaceState(null, '', u.pathname + u.search + u.hash);
 }
@@ -1082,7 +1081,6 @@ function syncEmbed(first = '') {
   placeEmbed(); writeEmbedURL();
 }
 const leaveEmbed = () => { window.endFinance?.(); if (embedOn()) { REPLAY = false; STAGEVIEW = ''; syncEmbed(); } };
-function toggleExploded() { setExploded(!XP.on); }
 /* The stage app says when it changed view or mode by itself, as Replay last trace does. */
 addEventListener('message', e => {
   if (!embedEl || e.source !== embedEl.contentWindow || e.origin !== location.origin || e.data?.afui !== 'state') return;
@@ -1701,12 +1699,10 @@ function run() { cancelAnimationFrame(raf); t0 = null; if (motion() !== 'off' &&
 reduced.addEventListener('change', () => { applySettings(); run(); });
 
 window.addEventListener('finance-topology', e => {
-  const exploded = e.detail === 'exploded';
   leaveReplay();
   enterParty(5);
   if (view !== 'overview') show('overview');
   if (TG.grouped && !topoForced()) { TG.grouped = false; tgSave(); repaintTopo(); }
-  setExploded(exploded, true);
   document.querySelector('.topo')?.scrollIntoView({ block: 'start' });
 });
 function startFinance() {

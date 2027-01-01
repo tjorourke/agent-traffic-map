@@ -95,20 +95,10 @@ for (const [w, h] of [...WIDE, ...SLIM]) {
     if (key) ok(m.modal && m.modal.y >= 0 && m.modal.b <= h + .5 && m.modal.x >= 0 && m.modal.r <= w + .5 && Math.abs((m.modal.y + m.modal.b) / 2 - h / 2) <= Math.max(2, 60 * m.k), `${name}: the card is whole and in the middle of the window`, JSON.stringify(m.modal))
   }
 
+
   if (!slim) {
-    // Exploded keeps inside the taller canvas.
-    await page.evaluate(() => { closeAll(); if (view !== 'overview') show('overview'); setExploded(true, true) })
-    await waitSettled(page, 500); await shot('exploded')
-    const x = await page.evaluate(() => { const s = document.querySelector('.toposcroll').getBoundingClientRect(); return [...document.querySelectorAll('#topo .xpfloor polygon')].map(p => p.getBoundingClientRect()).filter(b => b.top < s.top - 1 || b.bottom > s.bottom + 1).length })
-    ok(x === 0, 'exploded: the three floors are inside the Topology panel', `${x} outside`)
-    // This run has motion off, and the page has been drawn again several times: every travelling dot must be on
-    // its line, none left at the drawing's top left corner (where it showed as a half disc under the title).
-    const dots = () => page.evaluate(() => { const all = [...document.querySelectorAll('#topo g.pk')]; return [all.length, all.filter(g => !g.getAttribute('transform') && getComputedStyle(g).display !== 'none').length, all.filter(g => { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(g.getAttribute('transform') || ''), el = document.getElementById('ln' + g.id.slice(1).split('_')[0]); if (!m || !el) return false; const n = el.getTotalLength(); let best = 1e9; for (let i = 0; i <= 400; i++) { const q = el.getPointAtLength(n * i / 400); best = Math.min(best, Math.hypot(q.x - m[1], q.y - m[2])) } return best > 6 }).length] })
-    const dx = await dots()
-    ok(dx[0] > 0 && dx[1] === 0 && dx[2] === 0, 'exploded: every travelling dot is on its line, none at the corner', dx.join(' '))
-    await page.evaluate(() => setExploded(false, true))
-    const df = await dots()
-    ok(df[0] > 0 && df[1] === 0 && df[2] === 0, 'flat again: every travelling dot is on its line', df.join(' '))
+    await page.evaluate(() => { closeAll(); if (view !== 'overview') show('overview') })
+    await waitSettled(page, 500)
     // A resize redraws the page at the new height and keeps an open card whole and centred.
     await page.evaluate(() => openModal('kpi:requests', null)); await waitSettled(page, 500)
     await resizeTo(page, w, Math.round(w / 1.3))

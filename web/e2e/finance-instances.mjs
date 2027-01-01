@@ -27,11 +27,10 @@ const expected = {
   'cluster-b': ['fraud-screener', 'ticket-router', 'invoice-triage@cluster-b']
 };
 
-async function topology(page, name, view) {
-  const failures = await page.evaluate(({ expected, view }) => {
+async function topology(page, name) {
+  const failures = await page.evaluate(({ expected }) => {
     const fail = [], svg = document.querySelector('#topo');
     if (!svg || mode !== 'party') return ['simulated Topology is missing'];
-    if (XP.on !== (view === 'exploded')) return ['wrong Topology view'];
     const visible = e => {
       if (!e) return false;
       const r = e.getBoundingClientRect();
@@ -45,7 +44,7 @@ async function topology(page, name, view) {
     for (const [instance, ids] of Object.entries(expected)) {
       const g = [...svg.querySelectorAll('.kagentbox')].find(e => e.dataset.instance === instance);
       if (!g) { fail.push(instance + ' missing'); continue; }
-      const shape = view === 'exploded' ? g.querySelector('.xpinstance polygon') : g.querySelector(':scope > rect');
+      const shape = g.querySelector(':scope > rect');
       if (!visible(shape)) { fail.push(instance + ' hidden'); continue; }
       const labels = [...shape.parentElement.querySelectorAll(':scope > text')].filter(visible).map(t => (t.firstChild?.textContent || '').trim());
       if (!labels.includes(instance)) fail.push(instance + ' label missing');
@@ -56,11 +55,10 @@ async function topology(page, name, view) {
       };
       if (!contains(shape)) fail.push(instance + ' outside the Topology panel');
       for (const id of ids) {
-        const item = XP.items?.agents.find(o => o.g.dataset.open === 'agent:' + id);
-        const card = item?.g;
+        const card = svg.querySelector('g[data-open="agent:' + id + '"]');
         if (A[id]?.instance !== instance) fail.push(id + ' is not assigned to ' + instance);
         if (!visible(card)) { fail.push(id + ' missing'); continue; }
-        const r = item.r.getBoundingClientRect();
+        const r = card.getBoundingClientRect();
         const corners = [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.right - 1, r.bottom - 1], [r.left + 1, r.bottom - 1]];
         const inside = corners.every(([x, y]) => {
           const p = svg.createSVGPoint(); p.x = x; p.y = y;
@@ -71,8 +69,8 @@ async function topology(page, name, view) {
     }
     if (!A['invoice-triage']?.nameClash || !A['invoice-triage@cluster-b']?.nameClash) fail.push('duplicate invoice-triage is not flagged');
     return fail;
-  }, { expected, view });
-  ok(!failures.length, name + ' ' + view + ': both instances, their agents and the name clash render', failures.join('; '));
+  }, { expected });
+  ok(!failures.length, name + ': both instances, their agents and the name clash render', failures.join('; '));
 }
 
 try {
@@ -92,15 +90,10 @@ try {
     await page.goto(base + '?oncall=0&fleet=5');
     await page.waitForFunction(() => window.ready && mode === 'party', null, { timeout: 30000 });
     await waitSettled(page, 250);
-    await topology(page, name + ' Simulated', 'flow');
+    await topology(page, name + ' Simulated');
     await shot('flow', '.topo');
-    await page.locator('.topo [data-topoview="exploded"]').click();
-    await page.waitForFunction(() => XP.on && XP.t === 1);
-    await waitSettled(page, 150);
-    await topology(page, name + ' Simulated', 'exploded');
-    await shot('exploded', '.topo');
 
-    for (const view of ['flow', 'exploded']) {
+    for (const view of ['flow']) {
       await page.evaluate(() => startFinance());
       await page.locator('#finance').waitFor();
       const story = await page.evaluate(() => [...document.querySelectorAll('#finance [data-finance-instance]')].map(g => ({
@@ -116,20 +109,19 @@ try {
         b.agents.includes('invoice-auditor@cluster-b') && b.agents.includes('cash-forecaster') &&
         !b.agents.includes('treasury-payments') && a.names.includes('invoice-auditor') && b.names.includes('invoice-auditor') &&
         new Set([...a.agents, ...b.agents]).size === a.agents.length + b.agents.length;
-      ok(!!valid, name + ' Finance story: both instances and the name clash render before opening ' + view, JSON.stringify(story));
+      ok(!!valid, name + ' Finance story: both instances and the name clash render', JSON.stringify(story));
       if (view === 'flow') await shot('story', '#finance [data-finance-instance="cluster-a"]');
       await page.locator('#finance [data-story-view="' + view + '"]').click();
-      await page.waitForFunction(v => !document.getElementById('finance') && XP.on === (v === 'exploded') && XP.t === (v === 'exploded' ? 1 : 0), view);
+      await page.waitForFunction(() => !document.getElementById('finance'));
       await waitSettled(page, 150);
-      await topology(page, name + ' from Finance story', view);
+      await topology(page, name + ' from Finance story');
     }
 
     // Larger fleets and namespace grouping still name both instances above the drawing.
     for (const [fleet, grouped] of [[50, false], [1000, false], [5, true]]) {
       await page.goto(base + '?oncall=0&party&fleet=' + fleet + '&topo=' + (grouped ? 'ns' : 'agents'));
       await page.waitForFunction(() => window.ready, null, { timeout: 30000 });
-      for (const view of ['flow', 'exploded']) {
-        await page.evaluate(v => setExploded(v === 'exploded', true), view);
+      {
         await waitSettled(page, 100);
         const summary = await page.evaluate(() => [...document.querySelectorAll('.topo [data-summary-instance]')].map(e => ({
           instance: e.dataset.summaryInstance, text: e.innerText, visible: e.getClientRects().length > 0,
@@ -140,7 +132,7 @@ try {
           return g?.visible && g.text.includes(instance) && g.text.includes('name clash') && g.agents > 0 &&
             ids.every(id => g.text.includes(id.split('@')[0]));
         });
-        ok(passed, name + ' fleet ' + fleet + (grouped ? ' namespaces ' : ' ') + view + ': instance summary', JSON.stringify(summary));
+        ok(passed, name + ' fleet ' + fleet + (grouped ? ' namespaces ' : ' ') + ': instance summary', JSON.stringify(summary));
       }
     }
     ok(!errors.length, name + ': no page errors', errors.join('; '));

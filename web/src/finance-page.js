@@ -11,7 +11,7 @@ window.showFinance = () => {
   section.id = 'finance'
   section.innerHTML = `<header class="row sp"><div><h1>Finance story</h1><p class="muted">Simulated traffic · ${AGENTS.length} agents sharing ${steps[0].sim.slots.length} sandbox slots</p></div>
     <div class="row"><button class="fx-btn" data-step="-1">Previous</button><button class="fx-btn primary" data-play></button>
-    <button class="fx-btn" data-step="1">Next</button><button class="fx-btn" data-story-view="flow">Simulated Flow</button><button class="fx-btn" data-story-view="exploded">Simulated Exploded</button>
+    <button class="fx-btn" data-step="1">Next</button><button class="fx-btn" data-story-view="flow">Simulated Flow</button>
     <button class="fx-btn" data-finish>Back to Overview</button></div></header>
     <div class="story-layout"><article class="glass"><div class="cap">Sandbox activity</div><h2 data-capacity></h2><div class="slot-meter"></div><div class="story-agents"></div></article>
     <div class="story-centre"><article class="glass story-current"></article><article class="glass story-details"></article></div>

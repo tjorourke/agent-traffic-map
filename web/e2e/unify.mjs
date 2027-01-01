@@ -82,27 +82,14 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   const switcher = '[data-skin-pick], .seg.skins, [aria-label="Design"]'
   ok(await page.locator(switcher).count() === 0 && !/Confident light/.test(await page.locator('#stage').innerText()), 'the home page has no design switcher')
 
-  // ---- 3. the Flow / Exploded switch, inside the Topology card
-  const explode = page.locator('#page .topo [data-topoview="exploded"]'), flow = page.locator('#page .topo [data-topoview="flow"]')
-  const xp = () => page.evaluate(() => ({ on: XP.on, t: XP.t }))
-  ok(await page.locator('#page [data-exploded], #page .tb button:has-text("Exploded")').count() === 0, 'the header has no Exploded button')
-  ok(await explode.count() === 1 && await flow.count() === 1 && (await explode.innerText()).trim() === 'Exploded' && await explode.getAttribute('aria-pressed') === 'false' && await flow.getAttribute('aria-pressed') === 'true', 'the Topology card has a Flow / Exploded switch, on Flow')
-  await press(explode)
-  await page.waitForFunction(() => XP.on && XP.t === 1, null, { timeout: 5000 }).catch(() => {}); await waitSettled(page, 300)
+  // ---- 3. Exploded view is gone: no Flow / Exploded switch, and the Topology stays flat
+  ok(await page.locator('[data-topoview], #xpfloors, #xpbar, [data-xpreset]').count() === 0 && !(await page.locator('#page').innerText()).includes('Exploded'), 'there is no Flow / Exploded switch, no floors and no Reset view button')
+  ok(await page.locator('#topo').isVisible(), 'the flat Topology is shown')
+
   const inPage = async what => {
-    ok(onHome() && await page.locator("#embed").count() === 0 && await page.locator("#topo").isVisible() && await page.locator("#replaybar").isVisible(), `${what} uses the same v5 page shell with no iframe`);
-    ok(await page.locator("#page nav.seg").isVisible() && await page.locator("#page button[data-mode='replay']").isVisible(), `${what}: the home page header is still on screen`);
+    ok(onHome() && await page.locator("#embed").count() === 0 && await page.locator("#topo").isVisible() && await page.locator("#replaybar").isVisible(), what + " uses the same v5 page shell with no iframe");
+    ok(await page.locator("#page nav.seg").isVisible() && await page.locator("#page button[data-mode='replay']").isVisible(), what + ": the home page header is still on screen");
   };
-  ok(onHome() && await page.locator('#embed').count() === 0 && await page.locator('#topo').count() === 1 && await page.locator('#topo').isVisible(), 'Exploded is the same Topology drawing, in place, with no frame')
-  ok(await explode.getAttribute('aria-pressed') === 'true' && await flow.isVisible() && new URL(page.url()).searchParams.get('view') === 'exploded', 'the switch is on Exploded and the address says view=exploded')
-  ok(await page.locator('#xpfloors polygon').count() === 3, 'the three floors are drawn')
-  ok(await page.locator('#page nav.seg').isVisible() && await page.locator('#page button[data-mode="replay"]').isVisible(), 'Exploded: the home page\'s header is still on screen')
-  await shot('3-exploded')
-  await press(flow); await page.waitForFunction(() => XP.t === 0, null, { timeout: 5000 }).catch(() => {}); await waitSettled(page, 300)
-  s = await xp()
-  ok(!s.on && s.t === 0 && await page.locator('#xpfloors polygon').count() === 0 && await page.locator('#topo').isVisible() && !new URL(page.url()).searchParams.has('view'), 'the Flow switch brings the flat map back', JSON.stringify(s))
-  await press(explode); await page.waitForFunction(() => XP.t === 1, null, { timeout: 5000 }).catch(() => {})
-  ok(await page.locator('[data-xpreset]').isVisible(), 'Exploded shows a Reset view button')
 
   // ---- 4. Replay stays in the home page
   await press(page.locator('#page button[data-mode="replay"]'))
@@ -138,9 +125,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
 
   // ---- 5. links, old and new
   await page.goto(home('&view=exploded')); await up()
-  ok(onHome() && await page.evaluate(() => XP.on && XP.t === 1 && !document.querySelector('#embed')) && await page.locator('#page .topo [data-topoview="exploded"]').getAttribute('aria-pressed') === 'true', 'a ?view=exploded link opens the Exploded view in the Topology card')
-  await page.keyboard.press('Escape'); await page.waitForFunction(() => XP.t === 0, null, { timeout: 5000 }).catch(() => {})
-  ok(await page.evaluate(() => !XP.on) && !new URL(page.url()).searchParams.has('view'), 'Esc goes back to Flow')
+  ok(onHome() && await page.locator('#topo').isVisible() && await page.locator('#embed').count() === 0 && await page.locator('[data-topoview], #xpfloors').count() === 0 && !new URL(page.url()).searchParams.has('view'), 'an old ?view=exploded link opens Flow and drops the parameter')
   await page.goto(`${base}classic.html?mode=replay&skin=a&oncall=0`); await up()
   await page.locator('#replaybar').waitFor({ timeout: 30000 })
   ok(onHome() && !new URL(page.url()).searchParams.has('skin') && await page.locator('#page nav.seg').isVisible(), `an old classic.html link lands on the home page, in Replay, with the skin dropped: ${page.url().replace(base, '/')}`)
