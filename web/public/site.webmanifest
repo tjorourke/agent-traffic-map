@@ -1,6 +1,6 @@
 {
-  "name": "Agent Traffic Map",
-  "short_name": "Traffic Map",
+  "name": "kagent Traffic Map",
+  "short_name": "kagent Traffic",
   "description": "Live map of agent traffic through the gateway.",
   "start_url": "/",
   "display": "standalone",

@@ -64,9 +64,9 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   await page.goto(home()); await up()
 
   // ---- the title
-  ok(await page.title() === 'Agent Traffic Map', `the browser tab says Agent Traffic Map (${await page.title()})`)
+  ok(await page.title() === 'kagent Traffic Map', `the browser tab says kagent Traffic Map (${await page.title()})`)
   const head = await page.locator('#page .tb b').first().textContent()
-  ok(head === 'Agent Traffic Map', `the header says Agent Traffic Map (${head})`)
+  ok(head === 'kagent Traffic Map', `the header says kagent Traffic Map (${head})`)
   ok(!(await page.evaluate(() => document.body.innerText)).includes('Solo Agent Factory'), 'the old name is nowhere on the page')
 
   // ---- every line has a hit area

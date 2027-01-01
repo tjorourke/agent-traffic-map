@@ -1,4 +1,4 @@
-# Agent Traffic Map: guide
+# kagent Traffic Map: guide
 
 The full reference for deploying and using the app. The [README](../README.md) has the short version.
 

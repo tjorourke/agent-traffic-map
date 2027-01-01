@@ -313,6 +313,7 @@ function lodRaise(ids) {
       return `<path class="${hi}" data-a="${id}" data-key="${edgeKey(id, d, false)}" d="${p}" fill="none" style="stroke:${a.c};color:${a.c};--w:1.8px" stroke-width="1.8"/>${hitLine(edgeKey(id, d, false), p, a.c, edgeLabel(id, d, false, callsOf(r.filter(x => !x.bypass))), 'offgw')}${den && den.at !== 'egress' ? `<path d="M${g1 - 26},${ly - 4}l8,8m0,-8l-8,8" style="stroke:var(--red)" stroke-width="2" fill="none"/>` : ''}`;
     }).join('');
   }).join('');
+  if (typeof TD !== 'undefined') TD.refresh();
 }
 function paintTopoLOD() {
   if (lodPlanNow && lodPlanNow.agents.length) return; // open namespaces keep their place until the next full draw
@@ -408,6 +409,7 @@ function tzApply(sc, svg, z, cx, cy) {
   sc.classList.toggle('zoomed', !!TZ.z);
 }
 function tzMount() {
+  if (typeof TD !== "undefined") TD.mount();
   const topo = page.querySelector('.topo'), sc = topo?.querySelector('.toposcroll'), svg = document.getElementById('topo');
   if (!topo || !sc || !svg) return;
   if (!root.classList.contains('narrow')) {
