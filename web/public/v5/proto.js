@@ -152,9 +152,9 @@ const moreMenuHtml = () => `
       <button type="button" role="menuitem" data-help>${ic('doc')}Help</button>
       ${M && !isLive() && !REPLAY ? `<div class="morelab">Simulated fleet</div>${fleetSeg()}<button type="button" role="menuitem" data-story>${ic('chart')}Finance story (simulated)</button>` : ''}`;
 const topbar = on => `
-<div class="abs row tb brand" style="left:32px;top:22px;height:40px;gap:12px"><a href="/" class="home row" aria-label="Agent Traffic Map home">
+<div class="abs row tb brand" style="left:32px;top:22px;height:40px;gap:12px"><a href="/" class="home row" aria-label="kagent Traffic Map home">
   <svg width="30" height="30" viewBox="0 0 30 30"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop style="stop-color:var(--g1)"/><stop offset="1" style="stop-color:var(--g3)"/></linearGradient></defs><rect width="30" height="30" rx="9" fill="url(#lg)"/><path d="M8 20V12l7-4 7 4v8l-7 4z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><circle cx="15" cy="16" r="2.4" fill="#fff"/></svg>
-  <b style="font-size:17px">Agent Traffic Map</b></a>${M?.live && M.cluster ? `<span class="muted context-name" title="${esc(M.cluster)}">${esc(M.cluster)}</span>` : ''}
+  <b style="font-size:17px">kagent Traffic Map</b></a>${M?.live && M.cluster ? `<span class="muted context-name" title="${esc(M.cluster)}">${esc(M.cluster)}</span>` : ''}
 </div>
 <div class="abs tb" style="left:380px;right:900px;top:20px;text-align:center"><nav class="seg glass" aria-label="Pages">
   ${[['Overview', 'grid', 'data-view="overview"'], ['Agents', 'bot', 'data-open="kpi:requests"'], ['MCP', 'tool', 'data-open="kpi:mcp"'], ['LLM', 'spark', 'data-open="llm:all"'], ['Advisor', 'wand', 'data-view="advisor"']].map(([n, i, d]) => `<button ${d} class="${n === on && !embedOn() ? 'on' : ''}">${ic(i)}${n}</button>`).join('')}

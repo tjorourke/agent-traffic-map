@@ -1,4 +1,4 @@
-# Agent Traffic Map
+# kagent Traffic Map
 
 A web app that draws the traffic of AI agents in a Kubernetes cluster: which agent called which
 model, MCP server, other agent or external host, whether the call went through
