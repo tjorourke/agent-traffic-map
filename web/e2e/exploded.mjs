@@ -29,7 +29,7 @@ const SIZES = process.env.EXPLODED_SIZES
 
 async function open(page, exploded) {
   const q = new URLSearchParams();
-  if (!live) { q.set('oncall', '0'); if (!process.argv[2]) q.set('fleet', '5'); }
+  q.set('oncall', '0'); if (!live && !process.argv[2]) q.set('fleet', '5');
   if (exploded) q.set('view', 'exploded');
   await page.goto(base + '?' + q);
   await page.waitForFunction(() => window.ready, null, { timeout: 30000 });
@@ -294,7 +294,7 @@ try {
   const state = page => page.evaluate(() => ({
     focus: XP.focus, tilt: XP.tilt, yaw: XP.yaw,
     groups: XP.items.groups.map(g => ({ key: xpGroupKey(g), label: g.label, folded: !!g.folded, clash: g.clash, n: g.nodes.length,
-      chip: g.overlay?.querySelector('.xpchip') ? g.overlay.textContent.replace(/\s+/g, ' ').trim() : '' })),
+      chip: g.overlay?.querySelector('.xpchip') ? [...g.overlay.querySelectorAll('text')].map(t => t.textContent.trim()).join(' ') : '' })),
     hiddenAgents: XP.items.agents.filter(o => getComputedStyle(o.g).display === 'none').length,
     agents: XP.items.agents.length
   }));
@@ -354,7 +354,7 @@ try {
         }
         st = await state(page);
       }
-      ok(st.groups.every(g => g.folded && g.chip.startsWith(g.label + ' \u00b7 ' + g.n + (g.n === 1 ? ' agent' : ' agents')) && (!g.clash || g.chip.includes(g.clash))),
+      ok(st.groups.every(g => g.folded && g.chip.startsWith(g.label + ' \u00b7 ' + g.n + (g.key === 'outside' ? '' : g.n === 1 ? ' agent' : ' agents')) && (!g.clash || g.chip.includes(g.clash))),
         name + ': folded clusters are count chips with the name clash flag', JSON.stringify(st.groups));
       ok(st.hiddenAgents === st.agents, name + ': folded clusters hide their agent cards', st.hiddenAgents + ' of ' + st.agents);
       const starts = await page.evaluate(() => {
@@ -387,9 +387,12 @@ try {
       ok(st.groups.every(g => g.folded), name + ': tapping the open cluster header folds it again', JSON.stringify(st.groups));
 
       for (const i of [0, 1, 2]) {
+        await page.evaluate(() => { window.__xpResetClicks = 0; if (!window.__xpResetWatch) { window.__xpResetWatch = true; document.addEventListener('click', e => { if (e.target.closest?.('[data-xpreset]')) window.__xpResetClicks++; }, false); } });
         const hit = await tapFloor(page, i, touch);
         let z = await zoomLayout(page);
         ok(hit && z.focus === i && z.floors.length === 1 && z.floors[0] === String(i) && z.back, name + ': tapping layer ' + i + ' zooms into it', JSON.stringify(z));
+        const resetClicks = await page.evaluate(() => window.__xpResetClicks);
+        ok(resetClicks === 0 && z.focus === i, name + ': the click after tapping layer ' + i + ' does not reach Reset view', 'reset clicks ' + resetClicks + ' focus ' + z.focus);
         if (i === 0) {
           await check(page, name + ' Agents layer zoomed, clusters folded');
           await tap(page, page.locator('.xpinstance[data-xpfold="' + first.key + '"]'), touch);
