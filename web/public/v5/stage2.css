@@ -457,3 +457,50 @@ html.narrow #page>.agents>.agpills button{overflow-wrap:normal}
  html.narrow .timeline .tl-play .pill{padding-left:7px;padding-right:7px}
  html.narrow .timeline .tl-recorded{margin-left:0}
 }
+
+/* Time axis, zoom history and selection details */
+.timeline:not(.shut){gap:3px;padding:4px 8px}
+.timeline .tl-head{display:flex;align-items:center;gap:8px;min-width:0;min-height:25px;flex:none}
+.timeline .tl-head .tl-window{order:0;flex:1;min-width:0;margin:0;color:var(--ink);font-size:12px;font-weight:600;white-space:normal;line-height:1.25}
+.timeline .tl-head .tl-legend{order:1;margin:0;flex:none}
+.timeline .tl-head .tl-recorded{order:3;margin:0;flex:none}
+.timeline .tl-head .tl-zoom{display:flex;order:2;width:auto;flex:none;flex-wrap:nowrap;gap:4px}
+.timeline .tl-head .pill{display:inline-flex;align-items:center;justify-content:center;font-size:11px;padding:2px 8px;min-height:24px;color:var(--ink);cursor:pointer;border:1px solid var(--hair);background:var(--solid);touch-action:manipulation;-webkit-tap-highlight-color:transparent;white-space:nowrap}
+html.narrow .timeline .tl-head .pill{min-height:30px;padding:3px 10px;font-size:12px}
+.timeline .tl-head .tl-zbtn{width:28px;padding:0;font-size:16px;font-weight:600;line-height:1}
+html.narrow .timeline .tl-head .tl-zbtn{width:32px;padding:0;font-size:17px}
+.timeline .tl-head .pill:disabled{opacity:.45;cursor:default}
+.timeline .tl-head .pill:not(:disabled):active{outline:2px solid var(--ink);outline-offset:1px}
+.timeline .tl-head .pill:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.timeline .tl-main,.timeline .tl-controls{flex:none}
+.timeline .tl-main-body{flex:1;min-width:0;display:flex;flex-direction:column}
+.timeline .tl-axis{position:relative;height:18px;flex:none;width:100%;color:var(--ink);font-size:11px;line-height:14px;font-variant-numeric:tabular-nums;user-select:none}
+.timeline .tl-tick{position:absolute;top:0;width:0;height:18px;border-left:1px solid var(--muted)}
+.timeline .tl-tick>span{position:absolute;top:4px;white-space:nowrap;color:var(--ink);font-weight:500}
+.timeline .tl-tip,.timeline .tl-brush-label{position:absolute;bottom:calc(100% + 4px);left:24px;max-width:calc(100% - 8px);box-sizing:border-box;background:var(--solid);color:var(--ink);border:1px solid var(--hair);border-radius:7px;padding:5px 8px;font-size:12px;line-height:1.35;white-space:normal;pointer-events:none;z-index:20;box-shadow:0 4px 14px rgba(20,16,40,.2);overflow-wrap:anywhere}
+.timeline .tl-tip[hidden]{display:none}
+.timeline .tl-brush-label{display:flex;flex-wrap:wrap;gap:2px 14px;width:max-content;border-color:var(--accent);font-variant-numeric:tabular-nums;font-weight:600}
+.timeline .tl-below{bottom:auto;top:calc(100% + 4px)}
+.timeline{z-index:8}
+html.tl-open:not(.narrow) #page>.topo,html.tl-open:not(.narrow) #page>.agents,html.tl-open:not(.narrow) #page>.events{top:427px!important;height:calc(629px + var(--dy,0px))!important}
+html.tl-replay-open:not(.narrow) #page>.topo,html.tl-replay-open:not(.narrow) #page>.agents,html.tl-replay-open:not(.narrow) #page>.events{top:455px!important;height:calc(601px + var(--dy,0px))!important}
+html.narrow #page>.timeline:not(.shut){padding:6px 8px;gap:5px}
+html.narrow .timeline .tl-axis{height:19px;font-size:11px}
+@media(max-width:699px){
+ html.narrow .timeline .tl-head{flex-wrap:wrap;gap:5px}
+ html.narrow .timeline .tl-head .tl-window{flex:0 0 100%;font-size:12px}
+ html.narrow .timeline .tl-head .tl-legend{display:none}
+ html.narrow .timeline .tl-head .tl-recorded{margin-left:auto}
+ html.narrow .timeline .tl-brush-label{flex-direction:column;gap:0}
+}
+@media(max-width:359px){
+ html.narrow .timeline .tl-head .pill{padding:3px 6px}
+}
+html:root #page>.agents.ag-empty{height:auto!important;min-height:0!important}
+.timeline .tl-tick{border-left:0;height:18px}
+.timeline .tl-tick::before{content:"";position:absolute;left:0;top:0;width:1px;height:3px;background:var(--muted)}
+html #page>.timeline,.timeline{background:#f9f8ff}
+html.dark #page>.timeline,.dark .timeline{background:#1f1846}
+html #page>.timeline .tl-tip,html #page>.timeline .tl-brush-label{background:#fff;color:#141029;opacity:1}
+html.dark #page>.timeline .tl-tip,html.dark #page>.timeline .tl-brush-label{background:#1f1846;color:#fff;opacity:1}
+.timeline .tl-legend{font-size:10px}

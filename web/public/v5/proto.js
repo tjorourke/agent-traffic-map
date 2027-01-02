@@ -1351,7 +1351,7 @@ function openRecorded() {
 function setMode(m) {
   window.endFinance?.();
   if (m !== 'recorded' && m !== 'replay' && typeof ACT !== 'undefined') {
-    tlStop(); ACT.at = null; ACT.zoom = null; tlClearTopo();
+    tlStop(); ACT.at = null; ACT.zoom = null; ACT.zoomHistory = []; ACT.dragWindow = null; tlClearTopo();
   }
   if (m === 'recorded') return openRecorded();
   if (m !== 'replay') RECORDED = false;

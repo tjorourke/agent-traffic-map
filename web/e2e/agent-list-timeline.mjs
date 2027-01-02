@@ -271,6 +271,210 @@ try {
     } finally { await t.ctx.close(); }
   }
 
+
+  // Nested brush zoom, axis labels and bucket details in both themes.
+  for (const [w, h] of [[1440, 900], [1024, 720], [390, 844]]) {
+    for (const theme of ['light', 'dark']) {
+      const t = await open(w, h, theme);
+      const { page } = t;
+      try {
+        await page.locator('#timeline').evaluate(e => e.scrollIntoView({ block: 'center' }));
+        const cdp = t.touch ? await t.ctx.newCDPSession(page) : null;
+        const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, i) => ({ x: p[0], y: p[1], id: i + 1 })) });
+        const state = async () => page.evaluate(() => {
+          const l = document.querySelector('#timeline [data-tl-window]');
+          return { text: l.textContent, start: +l.dataset.start, end: +l.dataset.end, width: +l.dataset.end - +l.dataset.start };
+        });
+        const checkAxis = async unit => {
+          const a = await page.evaluate(() => {
+            const box = document.getElementById('timeline'), axis = box.querySelector('[data-tl-axis]');
+            const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            const rgba = color => {
+              ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1);
+              const d = [...ctx.getImageData(0, 0, 1, 1).data];
+              return [d[0], d[1], d[2], d[3] / 255];
+            };
+            const blend = (f, b) => [0, 1, 2].map(i => f[i] * f[3] + b[i] * (1 - f[3]));
+            const lum = c => c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+            const ticks = [...axis.querySelectorAll('.tl-tick > span')];
+            let contrast = 21;
+            for (const tick of ticks) {
+              const chain = [];
+              for (let e = tick; e; e = e.parentElement) chain.unshift(e);
+              let bg = document.documentElement.classList.contains('dark') ? [20, 16, 40] : [255, 255, 255];
+              for (const e of chain) bg = blend(rgba(getComputedStyle(e).backgroundColor), bg);
+              const fg = blend(rgba(getComputedStyle(tick).color), bg);
+              const x = lum(fg), y = lum(bg);
+              contrast = Math.min(contrast, (Math.max(x, y) + .05) / (Math.min(x, y) + .05));
+            }
+            const br = box.getBoundingClientRect(), lanes = box.querySelector('[data-tl-lanes]').getBoundingClientRect();
+            const label = box.querySelector('[data-tl-window]').getBoundingClientRect();
+            const ar = axis.getBoundingClientRect(), plot = box.querySelector('.tl-cells').getBoundingClientRect();
+            const content = [...box.querySelectorAll('.tl-head, .tl-head > *, .tl-zoom > *, .tl-main, .tl-controls, .tl-axis')].filter(e => e.getClientRects().length).map(e => {
+              const r = e.getBoundingClientRect();
+              return { name: e.className, inside: r.left >= br.left - 1 && r.right <= br.right + 1 && r.top >= br.top - 1 && r.bottom <= br.bottom + 1 };
+            });
+            return {
+              unit: axis.dataset.unit,
+              ticks: ticks.map(e => {
+                const r = e.getBoundingClientRect();
+                return { text: e.textContent, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+              }),
+              contrast, above: label.bottom <= lanes.top + 1, below: ar.top >= lanes.bottom - 1,
+              outside: content.filter(e => !e.inside).map(e => e.name),
+              plotLeft: plot.left, plotRight: plot.right
+            };
+          });
+          assert.equal(a.unit, unit, t.label + ': axis unit');
+          assert.ok(a.ticks.length >= 2, t.label + ': axis has readable ticks ' + JSON.stringify(a.ticks));
+          assert.ok(a.above && a.below, t.label + ': window label above and axis below the lanes');
+          assert.deepEqual(a.outside, [], t.label + ': timeline contents fit');
+          assert.ok(a.contrast >= 4.5, t.label + ': tick contrast ' + a.contrast);
+          a.ticks.forEach((tick, i) => {
+            if (unit === 'day') assert.match(tick.text, /^\d{1,2} [A-Z][a-z]{2}$/);
+            else if (unit === 'second') assert.match(tick.text, /^\d{2}:\d{2}:\d{2}$/);
+            else assert.match(tick.text, /^(\d{2}:\d{2}|\d{1,2} [A-Z][a-z]{2})$/);
+            assert.ok(tick.left >= a.plotLeft - 2 && tick.right <= a.plotRight + 2, t.label + ': tick within axis ' + JSON.stringify(tick));
+            if (i) assert.ok(tick.left >= a.ticks[i - 1].right + 1, t.label + ': tick labels do not overlap ' + JSON.stringify(a.ticks));
+          });
+          if (unit === 'hour') {
+            const times = a.ticks.filter(e => e.text.includes(':'));
+            assert.ok(times.every(e => e.text.endsWith(':00')), t.label + ': hourly ticks');
+          }
+          return a.ticks.map(e => e.text);
+        };
+        const drag = async (from, to, screenshotName = '') => {
+          await page.locator('#timeline').evaluate(e => e.scrollIntoView({ block: 'center' }));
+          const p = await page.locator('#timeline .tl-cells').first().boundingBox();
+          const y = p.y + p.height / 2;
+          const x = f => p.x + p.width * f;
+          if (t.touch) {
+            await touch('touchStart', [[x(from), y]]);
+            await page.waitForTimeout(400);
+            for (let i = 1; i <= 5; i++) {
+              await touch('touchMove', [[x(from + (to - from) * i / 5), y]]);
+              await page.waitForTimeout(20);
+            }
+          } else {
+            await page.mouse.move(x(from), y);
+            await page.mouse.down();
+            await page.mouse.move(x((from + to) / 2), y, { steps: 3 });
+          }
+          const brush = page.locator('[data-tl-brush]');
+          assert.equal(await brush.isVisible(), true, t.label + ': selection times shown while dragging');
+          assert.equal(await page.locator('#timeline .tl-selection').isVisible(), true);
+          if (!t.touch) {
+            const mid = await brush.textContent();
+            await page.mouse.move(x(to), y, { steps: 3 });
+            assert.notEqual(await brush.textContent(), mid, t.label + ': selection times update during the drag');
+          }
+          assert.match(await brush.textContent(), /Start:.*End:/);
+          const selected = await brush.evaluate(e => ({ start: +e.dataset.start, end: +e.dataset.end }));
+          assert.ok(selected.end > selected.start);
+          if (out && screenshotName) await page.screenshot({ path: join(out, t.label.replace(/ /g, '-') + '-' + screenshotName + '.png') });
+          if (t.touch) await touch('touchEnd', []); else await page.mouse.up();
+          assert.equal(await brush.count(), 0, t.label + ': selection clears after release');
+          return selected;
+        };
+        const fullLabel = /\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}.* to \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}/;
+        const initial = await state();
+        assert.match(initial.text, fullLabel, t.label + ': full start and end dates');
+        const days = await checkAxis('day');
+        assert.equal(await page.locator('[data-tl-back]').isDisabled(), true);
+        await shot(t, 'axis-days', '#timeline');
+
+        await drag(.88, 1, 'brush');
+        const one = await state();
+        assert.notEqual(one.text, initial.text, t.label + ': first drag changes the window label');
+        assert.ok(one.width < initial.width, t.label + ': first drag narrows the window');
+        assert.match(one.text, fullLabel);
+        const hours = await checkAxis('hour');
+        assert.notDeepEqual(hours, days);
+
+        await drag(.2, .33);
+        const two = await state();
+        assert.notEqual(two.text, one.text, t.label + ': second drag changes the window label');
+        assert.ok(two.width < one.width, t.label + ': second drag narrows the window again');
+        assert.ok(two.start >= one.start - 1 && two.end <= one.end + 1, t.label + ': second window is inside the first');
+        const minuteTicks = await checkAxis('minute');
+        assert.notDeepEqual(minuteTicks, hours);
+
+        await press(t, '[data-tl-back]');
+        const previous = await state();
+        assert.equal(previous.text, one.text, t.label + ': Back restores the previous window');
+        assert.equal(previous.start, one.start);
+        assert.equal(previous.end, one.end);
+
+        // Zoom further to check minutes and seconds.
+        await drag(.2, .33);
+        await checkAxis('minute');
+        await shot(t, 'axis-minutes', '#timeline');
+        while ((await state()).width > 120000) {
+          const before = await state();
+          await drag(.4, .5);
+          assert.ok((await state()).width < before.width, t.label + ': repeated drags keep narrowing');
+        }
+        await checkAxis('second');
+        await shot(t, 'axis-seconds', '#timeline');
+
+        await press(t, '[data-tl-reset]');
+        assert.equal(await page.evaluate(() => ACT.zoom), null);
+        // The simulated range buttons apply to worker pool history; switch to live data as in the checks above.
+        await page.evaluate(() => setMode('replay'));
+        await press(t, '[data-tl-live]');
+        await waitSettled(page, 500);
+        await press(t, '[data-range="24h"]');
+        await page.waitForFunction(() => {
+          const l = document.querySelector('#timeline [data-tl-lanes]');
+          return l && !ACT.zoom && Math.abs(+l.dataset.span * +l.dataset.n - 86400e3) < 1000;
+        });
+        await checkAxis('hour');
+        await shot(t, 'axis-hours', '#timeline');
+        await press(t, '[data-range="1h"]');
+        await page.waitForFunction(() => {
+          const l = document.querySelector('#timeline [data-tl-lanes]');
+          return l && !ACT.zoom && Math.abs(+l.dataset.span * +l.dataset.n - 3600e3) < 1000;
+        });
+        await checkAxis('minute');
+
+        // Bucket details on hover or tap.
+        await page.locator('#timeline').evaluate(e => e.scrollIntoView({ block: 'center' }));
+        const cell = page.locator('#timeline .tl-lane').first().locator('.tl-cells i').nth(20);
+        if (t.touch) await cell.tap(); else await cell.hover();
+        const tip = page.locator('[data-tl-tip]');
+        assert.equal(await tip.isVisible(), true, t.label + ': bucket details visible');
+        const tipText = await tip.innerText();
+        assert.match(tipText, /\d{2}:\d{2}:\d{2} to .*\d{2}:\d{2}:\d{2}/);
+        const index = 20;
+        const expected = await page.evaluate(i => {
+          const k = document.querySelector('[data-tl-lanes]')._kinds[i];
+          return 'Agents ' + k.agents + ' · MCP ' + k.mcp + ' · LLM ' + k.llm;
+        }, index);
+        if (!t.touch) assert.ok(tipText.includes(expected), t.label + ': bucket counts ' + tipText);
+        else assert.match(tipText, /\d+ events · Agents \d+ · MCP \d+ · LLM \d+/);
+        if (out) await page.screenshot({ path: join(out, t.label.replace(/ /g, '-') + '-bucket.png') });
+
+        await press(t, '[data-tl-in]');
+        const beforeEsc = await state();
+        await press(t, '[data-tl-in]');
+        if (!t.touch) {
+          await page.keyboard.press('Escape');
+          assert.equal((await state()).text, beforeEsc.text, t.label + ': Escape restores the previous window');
+          await page.keyboard.press('Escape');
+          assert.equal(await page.evaluate(() => ACT.zoom), null, t.label + ': Escape returns to the full range');
+        } else {
+          await press(t, '[data-tl-back]');
+          assert.equal((await state()).text, beforeEsc.text, t.label + ': Back restores the previous zoom button window');
+        }
+        await checkAxis('minute');
+        assert.deepEqual(t.errors, [], t.label + ': no script errors');
+        console.log('ok   ' + t.label + ': nested zoom, Back, time axis and bucket details');
+      } finally { await t.ctx.close(); }
+    }
+  }
+
+
   // At normal speed, playback still moves visibly within two seconds.
   {
     const t = await open(1440, 900, 'dark', 'fleet=5');

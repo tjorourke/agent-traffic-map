@@ -57,6 +57,22 @@ for (const [w, h] of [...WIDE, ...SLIM]) {
   const shot = n => out ? page.screenshot({ path: `${out}/${tag}-${n}.png` }) : null
   await page.goto(home); await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200)
   await page.evaluate(() => document.fonts.ready)
+  // A visible approval notification has its own space below the page. Dismissing it restores the whole window.
+  const notice = await page.evaluate(() => {
+    const toast = document.getElementById('approvals-toast')
+    if (!toast || toast.hidden) return null
+    const area = document.getElementById(document.documentElement.classList.contains('narrow') ? 'page' : 'stage')
+    return { top: toast.getBoundingClientRect().top, bottom: area.getBoundingClientRect().bottom }
+  })
+  if (notice) {
+    ok(notice.bottom <= notice.top + 1, 'the approval notification does not cover the page', JSON.stringify(notice))
+    await page.evaluate(() => {
+      const toast = document.getElementById('approvals-toast')
+      for (let i = 0; i < 20 && toast && !toast.hidden; i++) toast.querySelector('[data-approval-toast-dismiss]')?.click()
+    })
+    await waitSettled(page, 300)
+    ok(await page.locator('#approvals-toast').isHidden(), 'the approval notification can be dismissed')
+  }
 
   const views = [['overview', null], ['agents', 'kpi:requests'], ['mcp', 'kpi:mcp'], ['llm', 'llm:all'], ['advisor', null]]
   for (const [name, key] of views) {
