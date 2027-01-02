@@ -235,10 +235,49 @@ function tlaAlignName(g, name, available) {
   }
   set(cut(lo));
 }
+/* Compact rows grow to the right so the original agent name and count stay readable. */
+function tlaWiden(el, attr, delta) {
+  if (!el) return;
+  const key = '_tlaWiden' + attr;
+  if (delta) {
+    if (el[key] == null) el[key] = +el.getAttribute(attr);
+    const value = String(el[key] + delta);
+    if (el.getAttribute(attr) !== value) el.setAttribute(attr, value);
+  } else if (el[key] != null) {
+    el.setAttribute(attr, String(el[key]));
+    delete el[key];
+  }
+}
+function tlaWidenRow(g, delta) {
+  const rect = g.querySelector(':scope > rect');
+  if (!rect) return;
+  if (!delta && rect._tlaWidenwidth == null) return;
+  tlaWiden(rect, 'width', delta);
+  tlaWiden(g.querySelector(':scope > text.count'), 'x', delta);
+  for (const badge of g.querySelectorAll(':scope > .appr-node-pill')) {
+    if (delta) badge.setAttribute('transform', 'translate(' + delta + ',0)');
+    else badge.removeAttribute('transform');
+  }
+  const y = +rect.getAttribute('y'), h = +rect.getAttribute('height'), mid = y + h / 2;
+  const svg = g.closest('svg');
+  if (!svg || g.classList.contains('ingroup')) return;
+  const boxes = svg.querySelectorAll('g.kagentbox > rect:first-of-type, g.outsidebox > rect:first-of-type');
+  const chosen = [...boxes].find(box => {
+    const top = +box.getAttribute('y');
+    return top <= mid && mid <= top + +box.getAttribute('height');
+  });
+  if (chosen) tlaWiden(chosen, 'width', delta);
+  if (chosen && chosen.parentElement.classList.contains('kagentbox')) {
+    const label = [...chosen.parentElement.children].find(e => e.tagName.toLowerCase() === 'text' && e.getAttribute('text-anchor') === 'end');
+    tlaWiden(label, 'x', delta);
+  }
+}
+
 function tlaSpark(g, d) {
   let spark = g.querySelector(':scope > .tla-spark');
   const name = g.querySelector(':scope > text');
   if (tlaPhone()) {
+    tlaWidenRow(g, 0);
     spark?.remove();
     if (name && name._tlaFull != null) tlaAlignName(g, name, null);
     for (const t of [name, g.querySelector(':scope > text.count'), g.querySelector(':scope > circle'), g.querySelector(':scope > .workloadicon')]) if (t && t.dataset.tlaY != null) {
@@ -248,6 +287,7 @@ function tlaSpark(g, d) {
   }
   const rect = g.querySelector(':scope > rect');
   if (!rect) return;
+  tlaWidenRow(g, !g.classList.contains('agentcard') && +rect.getAttribute('height') < 29 ? 44 : 0);
   const x = +rect.getAttribute('x'), y = +rect.getAttribute('y'), w = +rect.getAttribute('width'), h = +rect.getAttribute('height');
   const id = g.dataset.open.slice(6), a = d.agents.get(id);
   const tall = g.classList.contains('agentcard');
@@ -318,7 +358,7 @@ function tlaSpark(g, d) {
     spark.dataset.count = String(a?.count || 0);
     spark.classList.toggle('tla-spark-empty', !a);
     spark._key = pathKey;
-    if (!tall && name && h < 29) tlaAlignName(g, name, sx - (+name.getAttribute('x')) - 3);
+    if (!tall && name && h < 29) tlaAlignName(g, name, null);
   }
 }
 function tlaRender() {
