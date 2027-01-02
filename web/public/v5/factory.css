@@ -253,3 +253,13 @@ html.oncall #stage,html.oncall #fxbar{display:none}
 }
 .fx-ask-table .fx-t td{white-space:nowrap;overflow-wrap:normal;word-break:normal}
 .fx-ask-table .fx-t th,.fx-ask-table .fx-t td{vertical-align:middle}
+@media(max-width:600px){
+  .fx-ask-table{width:100%;overflow:visible;background:var(--solid)}
+  .fx-ask-table .fx-t,.fx-ask-table .fx-t tbody{display:block;width:100%}
+  .fx-ask-table .fx-t thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .fx-ask-table .fx-t tbody tr{display:block;padding:4px 0}
+  .fx-ask-table .fx-t tbody tr+tr{border-top:4px solid var(--track)}
+  #askpanel .fx-ask-table .fx-t td{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px;padding:7px 10px;white-space:normal;overflow-wrap:normal;word-break:normal}
+  .fx-ask-table .fx-t td::before{content:attr(data-label);font-weight:600;color:var(--muted)}
+  .fx-ask-table .fx-t tr:last-child td:last-child{border-bottom:0}
+}
