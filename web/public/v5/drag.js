@@ -309,6 +309,7 @@ const TD = (() => {
     if (touches.size <= 1) { suppress = false; pinch = false; }
     if (e.pointerType === 'touch' && touches.size > 1) {
       if (active) {
+        clearTimeout(active.timer);
         if (active.moved) restore(active);
         active.S.svg.classList.remove('topodragging');
         active = null;
@@ -324,10 +325,23 @@ const TD = (() => {
     if (!g) return;
     const p = point(S, e), had = Object.prototype.hasOwnProperty.call(S.pos, g.id);
     active = { S, key: S.key, id: g.id, pointer: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, p: { x: p.x, y: p.y }, had, saved: had ? [...S.pos[g.id]] : null, base: had ? clamp(S, g, S.pos[g.id]) : [0, 0], moved: false, frame: 0 };
+    // A touch first scrolls the page. Holding the box for 300 ms starts a drag.
+    if (e.pointerType === 'touch') {
+      const a = active;
+      a.waiting = true;
+      a.timer = setTimeout(() => { a.timer = 0; if (active === a) a.waiting = false; }, 300);
+    }
   }, true);
 
   const update = e => {
     const a = active; if (!a) return;
+    if (a.waiting) {
+      if (Math.hypot(e.clientX - a.x, e.clientY - a.y) >= 8) {
+        clearTimeout(a.timer);
+        active = null;
+      }
+      return;
+    }
     if (!a.moved && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 5) return;
     const g = a.S.groups.get(a.id); if (!g) return;
     a.moved = true;
@@ -341,14 +355,15 @@ const TD = (() => {
   addEventListener('pointermove', e => {
     if (!active || e.pointerId !== active.pointer) return;
     update(e);
-    if (active.moved && e.cancelable) e.preventDefault();
+    if (active?.moved && e.cancelable) e.preventDefault();
   }, { capture: true, passive: false });
 
   const finish = e => {
     if (e.pointerType === 'touch') touches.delete(e.pointerId);
     const a = active;
     if (a && e.pointerId === a.pointer) {
-      if (e.type === 'pointerup') update(e);
+      clearTimeout(a.timer);
+      if (e.type === 'pointerup' && !a.waiting) update(e);
       if (a.frame) { cancelAnimationFrame(a.frame); a.frame = 0; }
       if (a.moved) {
         suppress = true;
@@ -373,6 +388,7 @@ const TD = (() => {
   addEventListener('pointercancel', finish, true);
   addEventListener('blur', () => {
     if (active) {
+      clearTimeout(active.timer);
       if (active.moved) restore(active);
       active.S.svg.classList.remove('topodragging');
       active = null;
@@ -380,11 +396,15 @@ const TD = (() => {
     touches.clear(); pinch = false;
   });
   addEventListener('touchmove', e => {
-    if (active && e.cancelable && (active.moved || e.touches.length === 1)) {
-      // The draggable element has touch-action: none; keep the page still while the finger moves.
+    if (active && !active.waiting && e.cancelable && (active.moved || e.touches.length === 1)) {
+      // After a long press the finger moves the box, so keep the page still.
       e.preventDefault();
     }
   }, { passive: false });
+
+  addEventListener('contextmenu', e => {
+    if (active && active.type === 'touch') e.preventDefault();
+  });
 
   for (const type of ['click', 'dblclick']) addEventListener(type, e => {
     if (!suppress || e.detail === 0) return;

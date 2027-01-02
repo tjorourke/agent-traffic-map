@@ -231,8 +231,26 @@ try {
   const cdp = await pc.newCDPSession(p);
   const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((q, i) => ({ x: q[0], y: q[1], id: i + 1 })) });
   const swipe = async (selector, dx, dy) => {
+    await dismissApprovalToasts(p);
     const g = await grab(p, selector, dx, dy);
+    // A moved cluster can put its approval markers over another box. Start on the intended box.
+    const free = await p.evaluate(([selector, x, y]) => {
+      const el = document.querySelector(selector), r = el.querySelector(':scope > rect');
+      const owns = (x, y) => {
+        const hit = document.elementFromPoint(x, y);
+        return !!hit && hit.closest('.topodrag') === el && !hit.closest('.appr-node-pill');
+      };
+      if (owns(x, y)) return { x, y };
+      const b = r.getBoundingClientRect();
+      for (const fy of [.15, .3, .5, .7, .85]) for (const fx of [.15, .3, .5, .7, .85]) {
+        const q = { x: b.left + b.width * fx, y: b.top + b.height * fy };
+        if (owns(q.x, q.y)) return q;
+      }
+      return { x, y };
+    }, [selector, g.x, g.y]);
+    g.x = free.x; g.y = free.y;
     await touch('touchStart', [[g.x, g.y]]);
+    await p.waitForTimeout(350);
     for (let i = 1; i <= 6; i++) await touch('touchMove', [[g.x + g.dx * i / 6, g.y + g.dy * i / 6]]);
     await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const during = await state(p);
@@ -242,9 +260,9 @@ try {
   };
   const pi = await state(p);
   let ps = await swipe(CL, 200, 60);
-  check(same(ps.clusters[0].pos, [200, 60]) && ps.clusters[0].agents.every(a => same(a.pos, [200, 60])) && attached(ps, pi), 'phone: one-finger drag moves a cluster, its agents and its edges', ps.clusters);
+  check(same(ps.clusters[0].pos, [200, 60]) && ps.clusters[0].agents.every(a => same(a.pos, [200, 60])) && attached(ps, pi), 'phone: holding and dragging moves a cluster, its agents and its edges', ps.clusters);
   ps = await swipe(GW, -30, -80);
-  check(same(ps.gw, [-30, -80]) && attached(ps, pi), 'phone: one-finger drag moves the gateway and its edges', ps.gw);
+  check(same(ps.gw, [-30, -80]) && attached(ps, pi), 'phone: holding and dragging moves the gateway and its edges', ps.gw);
   check(!ps.modals && !ps.picked.length, 'phone: dragging does not select a card');
   if (out) {
     await p.locator('#page .topo').scrollIntoViewIfNeeded();
@@ -278,6 +296,56 @@ try {
   check(ps.picked.includes('invoice-triage'), 'phone: a tap still selects the agent', ps.picked);
   check(!pe.length, 'phone: no script errors', pe);
   await pc.close();
+  // Tablet width, such as an unfolded phone: a swipe over a box scrolls the page.
+  const tc = await browser.newContext({ viewport: { width: 800, height: 1000 }, hasTouch: true, reducedMotion: 'reduce' });
+  const t = await tc.newPage();
+  const te = [];
+  t.on('pageerror', e => te.push(e.message));
+  await open(t);
+  const tcdp = await tc.newCDPSession(t);
+  const tt = (type, points) => tcdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((q, i) => ({ x: q[0], y: q[1], id: i + 1 })) });
+  const scrolls = () => t.evaluate(() => {
+    const pg = document.getElementById('page');
+    return { page: pg?.scrollTop || 0, window: document.scrollingElement.scrollTop || window.scrollY, topo: document.querySelector('.toposcroll')?.scrollTop || 0 };
+  });
+  check(await t.locator('#topo').isVisible(), 'tablet: the Topology diagram is shown at 800 px');
+  for (const [name, selector] of [['agent box', CL], ['gateway', GW]]) {
+    await t.evaluate(selector => {
+      const el = document.querySelector(selector), r = el.querySelector(':scope > rect');
+      const b = r.getBoundingClientRect();
+      window.scrollBy(0, b.top + Math.min(40, b.height / 2) - 300);
+      const sc = document.getElementById('page');
+      if (sc && /auto|scroll/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight + 1) {
+        sc.scrollTop += r.getBoundingClientRect().top + Math.min(40, b.height / 2) - 300;
+      }
+      return null;
+    }, selector);
+    await waitSettled(t, 200);
+    const g = await t.evaluate(selector => {
+      const el = document.querySelector(selector), b = el.querySelector(':scope > rect').getBoundingClientRect();
+      for (const fy of [.2, .4, .6, .8]) for (const fx of [.2, .4, .6, .8]) {
+        const x = b.left + b.width * fx, y = b.top + b.height * fy;
+        const hit = document.elementFromPoint(x, y);
+        if (x > 0 && x < innerWidth && y > 0 && y < innerHeight && (hit?.closest(selector) === el || (selector !== '#topo .gwbox' && hit?.closest('#topo > g.topodrag[data-open^="agent:"]'))) && !hit.closest('.appr-node-pill')) return { x, y };
+      }
+      return { x: b.left, y: b.top, missing: true };
+    }, selector);
+    check(!g.missing, 'tablet: the swipe starts on the ' + name, g);
+    const before = await state(t), b = await scrolls();
+    check(b.page > 0 || b.window > 0, 'tablet: the page is scrolled down before swiping from the ' + name, b);
+    await tt('touchStart', [[g.x, g.y]]);
+    for (let i = 1; i <= 10; i++) { await tt('touchMove', [[g.x, g.y + i * 12]]); await t.waitForTimeout(16); }
+    await tt('touchEnd', []);
+    await waitSettled(t, 350);
+    const a = await scrolls();
+    check(a.page + a.window < b.page + b.window, 'tablet: swiping down from the ' + name + ' scrolls the page up', { before: b, after: a });
+    const after = await state(t);
+    check(same(after.clusters[0].pos, before.clusters[0].pos) && same(after.gw, before.gw) && !Object.keys(after.saved).length, 'tablet: scrolling from the ' + name + ' does not move or save boxes', { clusters: after.clusters, gw: after.gw, saved: after.saved });
+  }
+
+  check(!te.length, 'tablet: no script errors', te);
+  await tc.close();
+
   console.log('ALL ' + checks + ' DRAG CHECKS PASSED');
 } finally {
   await browser.close();

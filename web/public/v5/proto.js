@@ -434,7 +434,7 @@ function phoneAgent(a) {
   const R = routesOf(a.id);
   const workload = String(a.id).startsWith('workload:') || a.id === 'not-an-agent';
   const st = workload ? 'Workload' : typeof agentState === 'function' ? agentState(a)[0] : a.running ? 'Running' : 'Suspended';
-  return '<div class="tm-card tm-agent" data-open="' + esc('agent:' + a.id) + '" tabindex="0" role="button" title="' + esc(a.name) + '"><span class="tm-name">' + esc(a.name) + '</span><span class="tm-sub">' + reqs(callsOf(R)) + ' · ' + esc(st) + '</span></div>';
+  return '<div class="tm-card tm-agent" data-open="' + esc('agent:' + a.id) + '" tabindex="0" role="button" title="' + esc(a.name) + '"><span class="tm-name">' + esc(a.name) + '</span><span class="tm-sub">' + reqs(callsOf(R)) + ' · ' + esc(st) + '</span>'  + (typeof pendingApprovalsForAgent === 'function' && pendingApprovalsForAgent(a).length ? '<button type="button" class="tm-issue" data-approval-review="' + esc(pendingApprovalsForAgent(a)[0].id) + '">Awaiting approval</button>' : '') + '</div>';
 }
 function phoneTopology(lod, TA, L) {
   const f = topoFilter(), ids = f ? new Set(f) : null;
