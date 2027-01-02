@@ -376,6 +376,9 @@ function lodTrunks() {
   }
   const byp = ROUTES.filter(r => r.bypass && !r.historicalGateway && shut(r)), o = byp.length && lodLayout.spot(byp[0].to);
   if (o) out.push({ R: byp, p: `M222,80 C290,80 262,44 372,44 L884,44 C940,44 930,${o.y - 14} 978,${o.y - 14}`, c: 'var(--amber)', w: 2, n: callsOf(byp), kind: 'bypass', dash: true, key: keyFor(byp, 'direct'), label: `Gateway bypass, ${reqs(callsOf(byp))}. Open` });
+  // During replay, draw only the namespace trunks used in the current bucket.
+  if (typeof tlScrubbed === 'function' && tlScrubbed() && !(typeof RECORDED !== 'undefined' && RECORDED))
+    return out.filter(o => callsOf(o.R) > 0);
   // Live draws the trunks with a request in the last seconds; the others are history, when that is asked for.
   if (liveLines()) { for (const o of out) o.hist = !o.R.some(recent); return HIST ? out : out.filter(o => !o.hist); }
   return out;
@@ -525,7 +528,7 @@ function pageClick(t) {
   const ns = t.closest('[data-ns]'); if (ns) { pickNamespace(ns.dataset.ns); return true; }
   if (t.closest('[data-unlit]')) { pick(null); return true; }
   // Clicking inside a list or a control must not clear the selection.
-  return !!t.closest('.agents,.events,input,select,.pnote,.xpbar,.topoctl');
+  return !!t.closest('.agents,.events,#timeline,input,select,.pnote,.xpbar,.topoctl');
 }
 function modalClick(t) {
   const up = t.closest('[data-resume]'), down = t.closest('[data-suspend]');

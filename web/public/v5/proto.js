@@ -180,7 +180,7 @@ const openBtn = (id, text = 'Open') => `<button type="button" class="openbtn" da
 /* The same step on the canvas: a pill beside the selected agent's box in the Topology. */
 const openPill = (id, x, y, h) => `<g class="openpill" data-agent-open="${id}" tabindex="0" role="button" aria-label="Open the details of ${esc(A[id]?.name || id)}"><rect x="${x}" y="${y - h / 2}" width="50" height="${h}" rx="${h / 2}"/><text x="${x + 25}" y="${y + 4}" text-anchor="middle" font-size="11.5" font-weight="600">Open</text></g>`;
 /* An agent's own card on the page: its row in the Agents panel or its box in the Topology. A click selects it. */
-const agentCard = el => !!el && el.matches('.agentrow, #topo [data-open^="agent:"]');
+const agentCard = el => !!el && (el.matches('.agentrow, #topo [data-open^="agent:"]') || (view === 'overview' && el.matches('.topomobile .tm-agent')));
 let ctxNote = '', ctxPending = false, unselect = 0;
 /* One click selects, a second click on the selected agent clears, a double click opens. The clear waits a
    moment so that a double click on the selected agent opens it without the page flashing back to everyone. */
@@ -208,7 +208,7 @@ function setContext(id, keep) {
 const title = (h, sub, right = '', noteKey = '') => `
 <div class="abs pagehead" style="left:32px;top:74px"><h1>${h}</h1><div class="muted pagesub" style="font-size:14px">${sub}</div></div>
 <div class="abs pagecrumbs" style="left:0;right:0;top:76px">${h === 'Advisor' ? advTrail() : pageTrail()}</div>
-${CTX ? `<div class="abs ctxbar" style="left:0;right:0;top:100px;text-align:center">${ctxChip()} ${BY && !routesOf(CTX).length ? `<span class="ctxidle" data-ctxidle>no requests in the ${M.span}</span> ` : ''}${openBtn(CTX, 'Open details')}${typeof kagentLink === 'function' ? ' ' + kagentLink(CTX) : ''}</div>` : ''}
+${CTX ? `<div class="abs ctxbar" style="left:0;right:0;top:100px;text-align:center">${typeof tlaMovesChip === 'function' && tlaMovesChip(noteKey) ? '' : ctxChip()} ${BY && !routesOf(CTX).length ? `<span class="ctxidle" data-ctxidle>no requests in the ${M.span}</span> ` : ''}${openBtn(CTX, 'Open details')}${typeof kagentLink === 'function' ? ' ' + kagentLink(CTX) : ''}</div>` : ''}
 <div class="abs row page-actions" style="right:32px;top:93px">${right}<div data-toolbar></div></div>`;
 
 /* Small status label sitting on a line. */

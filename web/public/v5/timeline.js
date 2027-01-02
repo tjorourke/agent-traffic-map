@@ -226,13 +226,18 @@ function timelinePanel() {
   document.documentElement.classList.toggle('tl-open', open);
   document.documentElement.classList.toggle('tl-shut', !open);
   document.documentElement.classList.toggle('tl-replay-open', !!(open && replay));
+  if (!open) document.documentElement.classList.remove('tla-expanded');
   return '<div class="abs glass timeline' + (open ? '' : ' shut') + (replay ? ' tl-replaying' : '') + '" id="timeline" style="left:calc(348px + var(--dx,0px) * .18);top:318px;width:calc(1196px + var(--dx,0px) * .57);height:' + h + 'px">' +
     (open ? '<div class="tl-head"><span class="tl-window" data-tl-window></span>' +
+      (typeof tlaFilterChip === 'function' ? tlaFilterChip() : '') +
       '<div class="tl-legend" aria-hidden="true"><i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><span>none low med high</span></div>' +
       (!RECORDED ? '<button type="button" class="pill tl-recorded" data-recorded title="Step through a recorded trace">Recorded trace</button>' : '') +
       (!RECORDED ? '<div class="tl-presets" role="group" aria-label="Timeline range">' +
         TL_PRESETS.map(([k, name]) => '<button type="button" class="pill" data-tl-preset="' + k + '" aria-pressed="false" title="' + (k === '30d' ? 'Last 30 days' : 'Last ' + tlDuration(tlMsOf(k))) + '">' + name + '</button>').join('') + '</div>' : '') +
+      '<div class="tl-meta">' +
       '<span class="tl-availability" data-tl-availability></span>' +
+      '<button type="button" class="tl-textbtn tl-agents-toggle" data-tla-toggle aria-expanded="false" aria-controls="tl-agent-lanes">▸ Show agents</button>' +
+      '</div>' +
       '<div class="tl-zoom" role="group" aria-label="Timeline zoom">' +
       '<button type="button" class="pill" data-tl-back aria-label="Back to previous timeline zoom" title="Back to previous zoom (Esc)">‹ Back</button>' +
       '<button type="button" class="pill tl-zbtn" data-tl-out aria-label="Zoom out" title="Zoom out">−</button>' +
@@ -449,7 +454,7 @@ function tlPlace(lanesEl, el, f, f2) {
 function paintTimeline() {
   const box = document.getElementById('timeline'); if (!box) return;
   const lanesEl = box.querySelector('[data-tl-lanes]'); if (!lanesEl) return;
-  const w = tlWindow(), evs = tlEvents();
+  const w = tlWindow(), evs = typeof tlaTimelineEvents === 'function' ? tlaTimelineEvents() : tlEvents();
   const start = w.start, end = w.end, n = tlBuckets(), span = (end - start) / n;
   const lanes = ACT.open ? ['agents', 'mcp', 'llm'] : ['all'];
   const counts = Object.fromEntries(lanes.map(l => [l, Array(n).fill(0)]));
@@ -479,6 +484,7 @@ function paintTimeline() {
   lanesEl.dataset.start = String(start); lanesEl.dataset.span = String(span); lanesEl.dataset.n = String(n);
   lanesEl._kinds = kindsAt; lanesEl._agents = agentsAt;
   tlControls();
+  if (typeof tlaPaintTimeline === 'function') { tlaPaintTimeline(); tlaSchedule(); }
   tlPaintCursor();
   tlPaintAxis();
   tlObserveAxis();
@@ -508,6 +514,7 @@ function tlAgentAliases(id) {
   return out.filter(Boolean);
 }
 function tlClearTopo() {
+  if (typeof tlaSchedule === 'function') tlaSchedule();
   document.querySelectorAll('#topo .tl-replay-dot').forEach(e => e.remove());
   document.querySelectorAll('#topo .tl-active, #topo .tl-inactive, #topo .tl-denied').forEach(e => e.classList.remove('tl-active', 'tl-inactive', 'tl-denied'));
   document.querySelectorAll('.tl-replay-card').forEach(e => e.classList.remove('tl-replay-card'));
@@ -528,6 +535,12 @@ function tlPaintTopo() {
     if (!e.agent) continue;
     if (!agents.has(e.agent)) agents.set(e.agent, []);
     agents.get(e.agent).push(e);
+    /* Workload events are drawn from the agent named by their route. */
+    const routeAgent = e.row && e.row.routeInfo ? e.row.routeInfo.agent : '';
+    if (routeAgent && routeAgent !== e.agent) {
+      if (!agents.has(routeAgent)) agents.set(routeAgent, []);
+      agents.get(routeAgent).push(e);
+    }
   }
   const byId = new Map();
   for (const a of AGENTS) {
@@ -606,6 +619,7 @@ function tlPaintTopo() {
   document.querySelectorAll('.topomobile [data-open^="agent:"]').forEach(card => {
     card.classList.toggle('tl-replay-card', byId.has(card.dataset.open.slice(6)));
   });
+  if (typeof tlaRender === 'function') tlaRender();
 }
 
 function tlScrub(at) {
@@ -786,6 +800,7 @@ document.addEventListener('click', e => {
     ACT.open = !ACT.open;
     try { localStorage.setItem(TL_KEY, ACT.open ? '1' : '0'); } catch { /* not saved */ }
     tlRebuild();
+    if (typeof tlaToggleChip === 'function') tlaToggleChip();
     return;
   }
   if (e.target.closest('[data-tl-live]')) { tlBackLive(); return; }
@@ -864,6 +879,10 @@ function tlBucket(lanes, clientX) {
   return { i, n, start: start + i * span, end: start + (i + 1) * span, k: { ...k }, top };
 }
 function tlShowBucket(bucket, pinned = false) {
+  if (typeof TLA !== 'undefined' && TLA.pop) {
+    if (!pinned) return;
+    tlaClosePop();
+  }
   const box = document.getElementById('timeline'), tip = box?.querySelector('[data-tl-tip]');
   const lanes = box?.querySelector('[data-tl-lanes]');
   if (!tip || !lanes) return;
@@ -883,6 +902,8 @@ function tlShowBucket(bucket, pinned = false) {
   tlPlaceFloating(tip, plot.left + (bucket.i + .5) / bucket.n * plot.width);
 }
 document.addEventListener('pointerdown', e => {
+  if (e.target instanceof Element && e.target.closest('[data-tl-tip].tla-pop')) return;
+  if (e.target instanceof Element && e.target.closest('[data-tla-filter], [data-tla-more]')) return;
   const lanes = e.target instanceof Element ? e.target.closest('[data-tl-lanes]') : null;
   const tip = document.querySelector('[data-tl-tip]');
   if (tip) { tip.hidden = true; delete tip.dataset.pinned; }
@@ -949,6 +970,7 @@ document.addEventListener('pointermove', e => {
     return;
   }
   if (!tip || !lanes || e.pointerType === 'touch') return;
+  if (typeof TLA !== 'undefined' && TLA.pop && !tip.hidden && tip.classList.contains('tla-pop')) return;
   if (tip.dataset.pinned === 'true') {
     if (Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) < 1) return;
   }
@@ -982,7 +1004,8 @@ document.addEventListener('pointerup', e => {
     const bucket = tlBucket(lanes, e.clientX);
     const at = g.window.start + tlFraction(lanes, e.clientX) * (g.window.end - g.window.start);
     tlScrub(at);
-    tlShowBucket(bucket, true);
+    if (typeof tlaOpenPop === 'function' && !RECORDED) tlaOpenPop(bucket);
+    else tlShowBucket(bucket, true);
   }
 });
 document.addEventListener('pointercancel', e => {

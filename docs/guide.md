@@ -230,6 +230,12 @@ that agent and opens its Activity tab (from the search box inside the **Agents**
 text. The namespace selector next to it applies the same way. Going to
 an agent the filters hide, such as an A2A callee in the Activity tab, clears them.
 
+### Timeline and agents
+
+During replay or scrubbing, agents with events at the playhead are outlined in the Topology and the Agents panel, and the other agents are dimmed. Each Topology agent row has a small activity line covering the same window as the timeline; phones hide these lines.
+
+Tap a timeline bar to list the agents in that interval with their event counts. Tap an agent in that list to scroll to and highlight it in the Topology and the Agents panel. Tapping an agent itself filters the timeline to that agent; remove the **Timeline** chip to show all agents. **Show agents** expands rows for the busiest agents in the visible window.
+
 ### Focus and drill-down
 
 Click an agent card or slot to focus it. The connectors, stages, chips and destinations it used are lit, the
