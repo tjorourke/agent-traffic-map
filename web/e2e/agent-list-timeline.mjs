@@ -1,7 +1,7 @@
 // Agent list defaults, compact empty state, approval notification spacing and timeline playback and zoom.
 // Usage: node e2e/agent-list-timeline.mjs [base url] [screenshot directory]
 import { fileURLToPath } from 'node:url';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -22,6 +22,18 @@ async function open(w, h, theme, query = 'fleet=1k') {
   const touch = w < 1100;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, colorScheme: theme, reducedMotion: 'reduce' });
   const page = await ctx.newPage(), errors = [];
+  // The offline checks must not depend on a live server when returning from Replay to Live.
+  if (server) {
+    await page.route(url => url.pathname === '/api/v5', async route => {
+      const v = JSON.parse(readFileSync(new URL('./idle-live-fixture.json', import.meta.url), 'utf8'));
+      v.range = new URL(route.request().url()).searchParams.get('range') || '7d';
+      const delta = Date.now() - Date.parse(v.generatedAt);
+      v.generatedAt = new Date().toISOString();
+      for (const r of v.routes) if (r.last) r.last = new Date(Date.parse(r.last) + delta).toISOString();
+      await route.fulfill({ json: v });
+    });
+    await page.route(url => url.pathname === '/api/snapshot', route => route.fulfill({ json: { events: [] } }));
+  }
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(base + '?oncall=0&' + query + '&theme=' + theme);
   await page.waitForFunction(() => window.ready && window.FACTORY && document.querySelector('.agents'), null, { timeout: 30000 });
