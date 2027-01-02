@@ -59,6 +59,7 @@ function paintAuth() {
   if (typeof PHONE === 'object') { PHONE.open = false; PHONE.data = null; }
   if (slot) slot.innerHTML = authChip();
   drawGateways();
+  if (typeof loadApprovals === 'function') loadApprovals(true);
 }
 async function signOut() {
   const r = await fetch('auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AUTH.csrf }, body: '{}' }).catch(() => null);

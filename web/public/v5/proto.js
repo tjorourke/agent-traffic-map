@@ -155,6 +155,7 @@ const topbar = on => `
   <span class="moreslot"><button type="button" class="search gear glass morebtn" data-more aria-haspopup="menu" aria-expanded="false" aria-label="More: theme, search, settings, help" title="More"><b aria-hidden="true">⋯</b></button>
     <div id="moremenu" class="authmenu moremenu" role="menu" aria-label="More" hidden></div></span>
   <span class="muted" id="clock" style="margin-left:4px;width:60px">${isLive() ? hhmmss(M.at) : M ? '14:32:08' : ''}</span>
+  <span id="approvalslot">${typeof approvalChip === 'function' ? approvalChip() : ''}</span>
   <span id="authslot">${typeof authChip === 'function' ? authChip() : ''}</span>
 </div>`;
 /* The agent filter, wherever it applies: on the page, on every card and in the Factory tools. */
@@ -408,7 +409,7 @@ function topology() {
     <rect x="${x0}" y="${y - nh / 2}" width="${212 - x0}" height="${nh}" rx="${Math.min(9, nh / 2)}" style="fill:var(--glass2);stroke:var(--hair)"/>
     <circle cx="${x0 + 12}" cy="${y}" r="3.5" style="fill:${a.running ? a.c : 'transparent'};stroke:${a.c}" stroke-width="1.5"/>
     <text x="${x0 + 22}" y="${y + 3.8}" font-size="${nh < 20 ? 10.5 : 11.5}" font-weight="600" style="fill:var(--ink)">${fit(a.name, x0 > 18 ? 20 : 22)}<title>${a.name}</title></text>
-    <text class="count" x="204" y="${y + 3.8}" text-anchor="end" font-size="10.5" style="fill:${a.denied ? 'var(--red)' : 'var(--muted)'}">${fmtN(c)}</text></g>`; };
+    <text class="count" x="204" y="${y + 3.8}" text-anchor="end" font-size="10.5" style="fill:${a.denied ? 'var(--red)' : 'var(--muted)'}">${fmtN(c)}</text>${typeof approvalBadgeMarkup === 'function' ? approvalBadgeMarkup(a, x0, y, nh) : ''}</g>`; };
   const tag = (x, y, t) => `<rect x="${x}" y="${y - 9}" width="36" height="18" rx="5" style="fill:var(--track)"/><text x="${x + 18}" y="${y + 4}" text-anchor="middle" font-size="10" font-weight="600" style="fill:var(--ink)">${t}</text>`;
   const gwCount = (id, x, y) => { const [a, b] = countLines(gwSeen(id)); return `<text class="count" x="${x}" y="${y}" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--ink)">${a}</text><text x="${x}" y="${y + 15}" text-anchor="middle" font-size="11" style="fill:var(--red)">${b}</text>`; };
   const gwBox = (g, x0, x1, y0, y1, compact) => {
@@ -498,7 +499,7 @@ function topology() {
     ${bypassN && showHist ? linePill(590, 44, `bypass · ${agentsIn(bypassRoutes).length === 1 ? agentsIn(bypassRoutes)[0].name : plural(agentsIn(bypassRoutes).length, 'agent')} · ${reqs(bypassN)}`, 'var(--amber)', keyFor(bypassRoutes, 'direct'), `Gateway bypass, ${reqs(bypassN)}. Open`) : ''}
     ${blockedN && showHist ? linePill(726, 24, `egress blocked · ${agentsIn(blockedOut).length === 1 ? agentsIn(blockedOut)[0].name : plural(agentsIn(blockedOut).length, 'agent')} · ${reqs(blockedN)}`, 'var(--red)', keyFor(blockedOut, 'egress'), `Egress blocked by atenet-egress, ${reqs(blockedN)}. Open`) : ''}
     ${pills}
-    ${lod ? `<g id="lodnodes">${lodNodes()}</g>${TA.map(a => small(a, 34)).join('')}${plan.more.map(m => `<text class="lodmore" x="46" y="${m.y + 3.5}" font-size="10.5" style="fill:var(--muted)">and ${fmtN(m.n)} more in the Agents panel</text>`).join('')}` : TA.length ? TA.map(a => tall ? node('agent:' + a.id, 18, AY[a.id], 194, 62, a.c, a.name, countLines(routesOf(a.id))[0], !a.running ? 'suspended · snapshot' : a.id === 'fraud-screener' ? 'egress: atenet-egress' : RUNTIME[a.id], a.denied) : small(a)).join('') : '<text x="18" y="110" font-size="12" style="fill:var(--muted)">No agent matches the filter</text>'}
+    ${lod ? `<g id="lodnodes">${lodNodes()}</g>${TA.map(a => small(a, 34)).join('')}${plan.more.map(m => `<text class="lodmore" x="46" y="${m.y + 3.5}" font-size="10.5" style="fill:var(--muted)">and ${fmtN(m.n)} more in the Agents panel</text>`).join('')}` : TA.length ? TA.map(a => tall ? node('agent:' + a.id, 18, AY[a.id], 194, 62, a.c, a.name, countLines(routesOf(a.id))[0], !a.running ? 'suspended · snapshot' : a.id === 'fraud-screener' ? 'egress: atenet-egress' : RUNTIME[a.id], a.denied, typeof approvalBadgeMarkup === 'function' ? approvalBadgeMarkup(a, 18, AY[a.id], 62) : '') : small(a)).join('') : '<text x="18" y="110" font-size="12" style="fill:var(--muted)">No agent matches the filter</text>'}
     ${idle ? `<text id="topoidle" x="18" y="${Math.round(colEnd + 26)}" font-size="12" style="fill:var(--muted)">${TA.length === 1 ? 'This agent' : 'These agents'} made no request in the ${M.span}, so there is no line to draw.</text>` : ''}
     ${L.list.map(destNode).join('')}
     ${!lod && CTX && AY[CTX] != null ? openPill(CTX, AX + 6, AY[CTX], Math.min(22, Math.max(16, nh))) + (typeof kagentPill === 'function' ? kagentPill(CTX, AX + 60, AY[CTX], Math.min(22, Math.max(16, nh))) : '') : ''}
@@ -1462,7 +1463,7 @@ function show(v) {
   view = v;
   anim.splice(0, pageAnims);
   const keep = anim.splice(0);
-  page.innerHTML = v === 'advisor' ? advisor() : overview();
+  page.innerHTML = v === 'advisor' ? advisor() : v === 'approvals' ? approvalsPage() : overview();
   mountPage();
   window.mountToolbar?.();
   pageAnims = anim.length;

@@ -324,6 +324,7 @@ function paintTopoLOD() {
 /* ---------- page wiring ---------- */
 function mountPage() {
   if (view === 'advisor') return mountAdvisor();
+  if (view === 'approvals') return typeof mountApprovalsPage === 'function' ? mountApprovalsPage() : undefined;
   const agents = page.querySelector('.agents'), box = agents.querySelector('.vl'), ev = document.getElementById('evlist');
   box.addEventListener('scroll', () => paintAgentRows());
   ev.addEventListener('scroll', () => paintEvents());
