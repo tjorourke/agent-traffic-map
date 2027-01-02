@@ -1350,6 +1350,9 @@ function openRecorded() {
 }
 function setMode(m) {
   window.endFinance?.();
+  if (m !== 'recorded' && m !== 'replay' && typeof ACT !== 'undefined') {
+    tlStop(); ACT.at = null; ACT.zoom = null; tlClearTopo();
+  }
   if (m === 'recorded') return openRecorded();
   if (m !== 'replay') RECORDED = false;
   if (m === 'replay') { REPLAY = true; replayStopTimer(); REPLAY_STATE.step = 0; view = 'overview'; show(view); if (typeof paintTimeline === 'function') paintTimeline(); return; }
@@ -1856,19 +1859,20 @@ stage.addEventListener('focusout', () => hotLine(null));
    1100 px the canvas would be scaled to under 58%, too small to read or to touch. */
 function fit() {
   const slim = innerWidth < 1100, was = root.classList.contains('narrow'), grew = DY, wider = DX;
+  const availableHeight = innerHeight - (typeof approvalToastReserved === 'function' ? approvalToastReserved() : 0);
   root.classList.toggle('narrow', slim);
   if (slim) {
     DY = DX = 0;
     root.style.setProperty('--vx', '0px'); root.style.setProperty('--vy', '0px'); root.style.setProperty('--dy', '0px'); root.style.setProperty('--dx', '0px');
     stage.style.transform = 'none'; stage.style.width = innerWidth + 'px'; stage.style.height = innerHeight + 'px';
   } else {
-    const k = Math.min(innerWidth / 1920, innerHeight / 1080), H = Math.max(1080, Math.round(innerHeight / k)), W = Math.max(1920, Math.round(innerWidth / k));
+    const k = Math.min(innerWidth / 1920, availableHeight / 1080), H = Math.max(1080, Math.round(availableHeight / k)), W = Math.max(1920, Math.round(innerWidth / k));
     DY = H - 1080; DX = W - 1920;
     stage.style.width = W + 'px'; stage.style.height = H + 'px';
     root.style.setProperty('--dy', DY + 'px'); root.style.setProperty('--dx', DX + 'px');
     root.style.setProperty('--vx', Math.max(0, Math.ceil((innerWidth / k - W) / 2)) + 'px');
-    root.style.setProperty('--vy', Math.max(0, Math.ceil((innerHeight / k - H) / 2)) + 'px');
-    stage.style.transform = `translate(${Math.max(0, (innerWidth - W * k) / 2)}px,${Math.max(0, (innerHeight - H * k) / 2)}px) scale(${k})`;
+    root.style.setProperty('--vy', Math.max(0, Math.ceil((availableHeight / k - H) / 2)) + 'px');
+    stage.style.transform = `translate(${Math.max(0, (innerWidth - W * k) / 2)}px,${Math.max(0, (availableHeight - H * k) / 2)}px) scale(${k})`;
   }
   // Widths measured by the virtual lists change between the two layouts.
   if (BY && was !== slim) { closeAll(); show(view); }

@@ -553,9 +553,13 @@
     if (q.get('frange')) F.range = q.get('frange');
     F.trace = q.get('wf') || ''; F.a = q.get('a') || ''; F.b = q.get('b') || ''; F.secret = q.get('secret') || ''; F.fix = q.get('fix') || '';
     if (q.get('agq')) AG.q = q.get('agq');
-    if (q.get('agf')) q.get('agf').split('|').forEach(x => AG.f.add(x));
+    if (q.get('agf') && agfRestoring) AG.f = new Set(agfParse(q.get('agf')));
     if (q.get('ags')) AG.sel = q.get('ags').split('|').map(x => ({ type: x.split(':')[0], id: x.split(':').slice(1).join(':') })).filter(x => x.type === 'ns' ? AGENTS.some(a => a.namespace === x.id) : A[x.id]);
     if (q.get('agq') || q.get('agf') || q.get('ags')) show(view);
+    if (agfRecoverURL() && view === 'overview') {
+      paintAgents(false); repaintTopo(); paintEvents(true);
+      if (typeof paintFilteredKpis === 'function') paintFilteredKpis();
+    }
     if (q.get('heat') === '1') F.heat = true;
     if (q.get('incident') === '1') { F.incident = true; }
     if (q.get('ctx')) setContext(q.get('ctx'), true);
