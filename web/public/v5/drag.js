@@ -123,6 +123,7 @@ const TD = (() => {
     const visible = [...svg.querySelectorAll('path.ln, path.trunk')];
     const byD = new Map();
     const describe = (el, d) => {
+      if (el.__gp0 == null) el.__gp0 = d;
       const q = parse(d); if (!q) return null;
       const P = q.pts, c = q.cmds;
       let source = null, gw = null, kinds = P.map(() => ''), direct = false;
@@ -260,6 +261,13 @@ const TD = (() => {
     let S = states.get(svg);
     if (!S) {
       S = collect(svg);
+      // Keep the untouched drawing before a saved drag is applied, for centring.
+      for (const el of svg.querySelectorAll('path.ln, path.trunk, path.lnhit, path.end, #offgw path')) {
+        if (el.__gp0 == null) el.__gp0 = el.getAttribute('d');
+      }
+      for (const el of svg.querySelectorAll('g.credkey')) {
+        if (el.__gp0 == null) el.__gp0 = el.getAttribute('transform') || '';
+      }
       states.set(svg, S);
       {
         const ctl = topo;
@@ -283,7 +291,7 @@ const TD = (() => {
   const schedule = () => {
     if (!active || active.frame) return;
     const a = active;
-    a.frame = requestAnimationFrame(() => { a.frame = 0; apply(a.S); if (!a.id.startsWith('gateway:') && typeof pinGateway === 'function') pinGateway(); });
+    a.frame = requestAnimationFrame(() => { a.frame = 0; if (typeof pinGateway === 'function' && !a.S.svg.classList.contains('xp') && a.S.svg.querySelector('g.gwbox')) pinGateway(); else apply(a.S); });
   };
   const clear = (S, id) => {
     delete S.pos[id];
@@ -403,6 +411,30 @@ const TD = (() => {
   return {
     mount,
     refresh() { const S = current(); if (S && Object.keys(S.pos).length) apply(S); },
+    rebase(svg) {
+      const S = states.get(svg); if (!S) return;
+      scan(S);
+      for (const l of S.lines) {
+        if (!l.el.isConnected) continue;
+        const d = l.el.getAttribute('d') || '';
+        if (d !== l.d) {
+          const q = parse(d);
+          if (q) { l.d = d; l.q = q; }
+        }
+      }
+      for (const m of S.marks) {
+        if (m.kind === 'foreign') { m.x = m.el.getAttribute('x'); m.y = m.el.getAttribute('y'); }
+        else if (m.el.matches('.credkey')) m.transform = m.el.getAttribute('transform');
+      }
+      if (S.clip) S.clip.d = S.clip.el.getAttribute('d');
+      for (const g of S.groups.values()) {
+        if (!g.id.startsWith('gateway:')) continue;
+        const r = rect(g.el.querySelector(':scope > rect'));
+        const dy = r.y - g.box.y;
+        if (dy) { g.box.y += dy; g.bounds.y += dy; g.box.x = r.x; }
+      }
+      if (Object.keys(S.pos).length || S.changed) apply(S);
+    },
     dragging: () => !!active,
     active: () => !!active?.moved
   };

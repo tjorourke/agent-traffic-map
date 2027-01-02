@@ -29,7 +29,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   page.on('pageerror', e => errors.push(e.message))
   page.on('framenavigated', f => { if (f === page.mainFrame()) visited.push(f.url()) })
   const shot = n => out ? page.screenshot({ path: `${out}/${name}-${n}.png` }) : null
-  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200) }
+  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200); if (name === 'phone' && await page.locator('.topomobile [data-phone-diagram]').count()) { ok(await page.locator('.topomobile').isVisible(), 'a phone shows the readable Topology list first'); await page.locator('.topomobile [data-phone-diagram]').tap(); await waitSettled(page, 300) } }
   const settle = async () => { await waitSettled(page, 450); await page.waitForFunction(() => !CTX || mode !== 'live' || (liveScoped && liveScoped.agentFilter === CTX), null, { timeout: 30000 }); await waitSettled(page, 600) }
   const st = () => page.evaluate(() => ({ ctx: CTX, modals: stack.length, key: stack[0]?.key || '' }))
   const press = async l => { await l.scrollIntoViewIfNeeded(); if (name === 'phone') await l.tap(); else await l.click() }

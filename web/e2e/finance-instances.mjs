@@ -90,6 +90,16 @@ try {
     await page.goto(base + '?oncall=0&fleet=5');
     await page.waitForFunction(() => window.ready && mode === 'party', null, { timeout: 30000 });
     await waitSettled(page, 250);
+    const phoneDiagram = async (label) => {
+      if (w >= 600) return;
+      const list = page.locator('.topo .topomobile');
+      ok(await list.isVisible(), label + ': the phone shows the readable Topology list');
+      const summary = await page.locator('.topo [data-summary-instance]').allInnerTexts();
+      ok(summary.length === 2 && Object.entries(expected).every(([instance, ids]) => summary.some(t => t.includes(instance) && t.includes('name clash') && ids.every(id => t.includes(id.split('@')[0])))), label + ': the readable list names both instances, their agents and the name clash', JSON.stringify(summary));
+      await page.locator('.topo [data-phone-diagram]').tap();
+      await waitSettled(page, 200);
+    };
+    await phoneDiagram(name + ' Simulated');
     await topology(page, name + ' Simulated');
     await shot('flow', '.topo');
 
@@ -114,7 +124,8 @@ try {
       await page.locator('#finance [data-story-view="' + view + '"]').click();
       await page.waitForFunction(() => !document.getElementById('finance'));
       await waitSettled(page, 150);
-      await topology(page, name + ' from Finance story');
+      if (w < 600 && await page.locator('.topo .topomobile').isVisible()) await phoneDiagram(name + ' from Finance story');
+    await topology(page, name + ' from Finance story');
     }
 
     // Larger fleets and namespace grouping still name both instances above the drawing.

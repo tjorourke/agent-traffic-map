@@ -31,7 +31,8 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   const shot = async n => { if (out) await page.screenshot({ path: `${out}/${name}-${n}.png` }) }
-  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200) }
+  // These checks use the diagram, which a phone opens from its default readable list.
+  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200); if (phone && await page.locator('.topomobile [data-phone-diagram]').count()) { await page.locator('.topomobile [data-phone-diagram]').tap(); await waitSettled(page, 300) } }
   const settle = async () => { await waitSettled(page, 450); await page.waitForFunction(() => !CTX || mode !== 'live' || (liveScoped && liveScoped.agentFilter === CTX), null, { timeout: 30000 }); await waitSettled(page, 700) }
   const st = () => page.evaluate(() => ({ ctx: CTX, modals: stack.length, key: stack[stack.length - 1]?.key || '' }))
   const closeAll = async () => { await page.evaluate(() => { closeAll(); setContext(null) }); await settle() }

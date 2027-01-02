@@ -89,17 +89,18 @@ type V5Denied struct {
 }
 
 type V5Route struct {
-	Agent   string         `json:"agent"`
-	To      string         `json:"to"`
-	Kind    string         `json:"kind"` // llm | mcp | a2a | egress
-	Item    string         `json:"item"`
-	Calls   int            `json:"calls"`
-	Via     []string       `json:"via"`
-	Denied  *V5Denied      `json:"denied,omitempty"`
-	Bypass  bool           `json:"bypass,omitempty"`
-	Errors  int            `json:"errors,omitempty"`
-	Last    time.Time      `json:"last"`
-	Sources []CallerSource `json:"sources,omitempty"`
+	Agent             string         `json:"agent"`
+	To                string         `json:"to"`
+	Kind              string         `json:"kind"` // llm | mcp | a2a | egress
+	Item              string         `json:"item"`
+	Calls             int            `json:"calls"`
+	Via               []string       `json:"via"`
+	Denied            *V5Denied      `json:"denied,omitempty"`
+	Bypass            bool           `json:"bypass,omitempty"`
+	Errors            int            `json:"errors,omitempty"`
+	Last              time.Time      `json:"last"`
+	Sources           []CallerSource `json:"sources,omitempty"`
+	HistoricalGateway bool           `json:"historicalGateway,omitempty"`
 }
 
 type V5Event struct {
@@ -131,17 +132,19 @@ type V5Policy struct {
 }
 
 type V5Gateway struct {
-	ID       string      `json:"id"`
-	Name     string      `json:"name"`
-	Kind     string      `json:"kind"` // in-cluster | external
-	Detail   string      `json:"detail"`
-	Carries  []string    `json:"carries"` // llm, mcp, a2a: what its routes serve
-	Policies []V5Policy  `json:"policies"`
-	Error    string      `json:"error,omitempty"`
-	Summary  *AGWSummary `json:"summary,omitempty"`
-	Traffic  string      `json:"trafficUrl,omitempty"`
-	Admin    string      `json:"adminUrl,omitempty"`
-	Secret   string      `json:"secretRef,omitempty"`
+	ID            string      `json:"id"`
+	Name          string      `json:"name"`
+	Kind          string      `json:"kind"` // in-cluster | external
+	Detail        string      `json:"detail"`
+	Carries       []string    `json:"carries"` // llm, mcp, a2a: what its routes serve
+	Policies      []V5Policy  `json:"policies"`
+	Error         string      `json:"error,omitempty"`
+	Summary       *AGWSummary `json:"summary,omitempty"`
+	Traffic       string      `json:"trafficUrl,omitempty"`
+	Admin         string      `json:"adminUrl,omitempty"`
+	Secret        string      `json:"secretRef,omitempty"`
+	HistoryCalls  int         `json:"historyCalls,omitempty"`
+	HistoryDenied int         `json:"historyDenied,omitempty"`
 	// UIURL is the gateway's own web UI, for a link. Empty when none is registered.
 	UIURL string `json:"uiUrl,omitempty"`
 }
@@ -1012,6 +1015,7 @@ func buildV5(in v5Input) V5 {
 	if unplaced > 0 {
 		gap(strconv.Itoa(unplaced)+" tool calls", "the agent's span names a tool that no MCP server in its spec offers, such as a built-in tool")
 	}
+	markHistoricalGateways(in, &out)
 	return out
 }
 

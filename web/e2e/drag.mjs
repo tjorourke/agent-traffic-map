@@ -193,7 +193,7 @@ try {
   await page.locator('[data-topo-reset]').click();
 
   // A small movement is still a click.
-  const agent = page.locator('#topo > g[data-open="agent:invoice-triage"] > rect');
+  const agent = page.locator('#topo > g[data-open="agent:invoice-triage"] > rect').first();
   await agent.scrollIntoViewIfNeeded();
   const ar = await agent.boundingBox();
   await page.mouse.move(ar.x + 40, ar.y + ar.height / 2);
@@ -215,6 +215,8 @@ try {
   const pe = [];
   p.on('pageerror', e => pe.push(e.message));
   await open(p);
+  await p.locator('[data-phone-diagram]').click();
+  await waitSettled(p, 150);
   const cdp = await pc.newCDPSession(p);
   const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((q, i) => ({ x: q[0], y: q[1], id: i + 1 })) });
   const swipe = async (selector, dx, dy) => {
@@ -256,7 +258,7 @@ try {
   await p.locator('[data-topo-reset]').tap();
   ps = await state(p);
   check(same(ps.clusters[0].pos, [0, 0]) && same(ps.gw, [0, 0]), 'phone: Reset layout restores the map');
-  const tapAgent = p.locator('#topo > g[data-open="agent:invoice-triage"] > rect');
+  const tapAgent = p.locator('#topo > g[data-open="agent:invoice-triage"] > rect').first();
   await tapAgent.scrollIntoViewIfNeeded();
   await tapAgent.tap();
   await waitSettled(p, 250);

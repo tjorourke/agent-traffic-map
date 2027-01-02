@@ -225,8 +225,11 @@ function liveModel(v) {
     else if (r.kind === 'egress') { const R = v.routes.filter(x => x.to === r.to), den = R.filter(x => x.denied).length; dests[r.to] = { name: r.item, sub: !den ? 'allowed by atenet-egress' : den === R.length ? 'blocked by atenet-egress' : 'partly blocked by atenet-egress', icon: 'link', type: 'egress' }; }
     else dests[r.to] = { name: r.to, sub: r.kind, icon: r.kind === 'llm' ? 'spark' : 'tool', type: r.kind };
   }
+  for (const r of v.routes) {
+    if (r.historicalGateway && dests[r.to]) dests[r.to] = { ...dests[r.to], name: 'History: agentgateway', sub: 'earlier requests to agentgateway', historicalGateway: true };
+  }
   const gateways = v.gateways.map(g => ({
-    ...g, short: g.kind === 'external' ? 'standalone' : 'in cluster', sub: g.detail, how: g.kind === 'external' ? 'registered in the external-gateways ConfigMap' : 'found through Gateway API',
+    ...g, short: g.kind === 'external' ? 'standalone' : 'in cluster', sub: (g.kind === 'external' ? (g.detail || 'standalone agentgateway').replace('standalone agentgateway', 'home lab') : g.detail || '').replace(/\bMac[ -]mini\b/gi, 'home lab'), how: g.kind === 'external' ? 'registered in the external-gateways ConfigMap' : 'found through Gateway API',
     policies: g.policies.map(p => ({ name: p.name, type: p.type, routes: p.routes || [], stat: p.denied ? `${p.denied} denied` : '' })),
   }));
   const sub = { pools: [], workers: [], actors: {} };

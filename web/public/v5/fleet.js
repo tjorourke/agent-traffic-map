@@ -289,7 +289,7 @@ function lodTrunks() {
     const { p, end } = routePath(L, R[0], 80, 0, den);
     out.push({ R, p: p.replace(`M${TOPO.AX},`, 'M222,'), c: den ? 'var(--red)' : 'var(--muted)', w: den ? 2 : 1.2, n, kind: 'egress', dash: true, end, key: keyFor(R, 'egress'), label: `Egress to ${destName(d)}, ${den ? 'blocked by atenet-egress' : 'allowed'}, ${reqs(n)}. Open` });
   }
-  const byp = ROUTES.filter(r => r.bypass && shut(r)), o = byp.length && lodLayout.spot(byp[0].to);
+  const byp = ROUTES.filter(r => r.bypass && !r.historicalGateway && shut(r)), o = byp.length && lodLayout.spot(byp[0].to);
   if (o) out.push({ R: byp, p: `M222,80 C290,80 262,44 372,44 L884,44 C940,44 930,${o.y - 14} 978,${o.y - 14}`, c: 'var(--amber)', w: 2, n: callsOf(byp), kind: 'bypass', dash: true, key: keyFor(byp, 'direct'), label: `Gateway bypass, ${reqs(callsOf(byp))}. Open` });
   // Live draws the trunks with a request in the last seconds; the others are history, when that is asked for.
   if (liveLines()) { for (const o of out) o.hist = !o.R.some(recent); return HIST ? out : out.filter(o => !o.hist); }
@@ -358,8 +358,8 @@ function lodRaise(ids) {
   g.dataset.sig = sig;
   g.innerHTML = lodIds.map((id, k) => {
     const a = A[id], i = Math.max(0, lodGroups.findIndex(x => x.ns === a.namespace || (x.more && x.agents.some(y => y.id === id)))), y0 = nsY(i), off = (k % 9 - 4) * 2;
-    return [...new Set(routesOf(id).map(r => r.to))].map(d => {
-      const r = routesOf(id).filter(x => x.to === d), old = liveLines() && !r.some(recent);
+    return [...new Set(routesOf(id).filter(r => !r.historicalGateway).map(r => r.to))].map(d => {
+      const r = routesOf(id).filter(x => x.to === d && !x.historicalGateway), old = liveLines() && !r.some(recent);
       if (old && !HIST) return '';
       const hi = old ? 'ln hi hist' : 'ln hi';
       const den = r.every(x => x.denied) && r[0].denied, ly = lodLayout.lane(d, den && den.at !== 'egress' ? den.at : gwOf(r.find(x => !offGw(x)) || r[0])), [g0, g1] = TOPO.G1;
@@ -594,13 +594,10 @@ function gpShiftPath(d, dy, boxes) {
 }
 function gpShiftEl(el, dy, boxes, attr = 'd') {
   if (el.__gp0 == null) el.__gp0 = el.getAttribute(attr);
-  // Dragging a cluster rewrites the line from the path stored before the pin,
-  // so take that rewritten path as the new base instead of restoring the old one.
-  else if (el.__gpOut != null && el.getAttribute(attr) !== el.__gpOut && el.getAttribute(attr) !== el.__gp0) el.__gp0 = el.getAttribute(attr);
   const base = el.__gp0;
-  if (!dy) { if (el.getAttribute(attr) !== base) el.setAttribute(attr, base); el.__gpOut = el.getAttribute(attr); return; }
-  const nd = gpShiftPath(base, dy, boxes);
-  if (nd) el.setAttribute(attr, nd);
+  const nd = dy ? gpShiftPath(base, dy, boxes) : null;
+  const next = nd || base;
+  if (el.getAttribute(attr) !== next) el.setAttribute(attr, next);
   el.__gpOut = el.getAttribute(attr);
 }
 function gpMoveY(el, attr, dy) {
@@ -674,7 +671,8 @@ function pinGateway() {
   }
   if (typeof lodSample === 'function' && svg.dataset.mode === 'ns') lodSample();
   if (window.ready && typeof topoTick === 'function') topoTick(typeof now === 'number' ? now : 0);
-  if (typeof TD !== 'undefined' && !TD.dragging()) TD.refresh();
+  // Centring is the base; dragging adds its offsets on top, during and after the drag.
+  if (typeof TD !== 'undefined') TD.rebase(svg);
   paintGwRecentre();
 }
 let gpFrame = 0;
