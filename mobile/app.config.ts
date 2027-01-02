@@ -86,6 +86,7 @@ const config: ExpoConfig = {
       { image: './assets/splash-icon.png', imageWidth: 132, resizeMode: 'contain', backgroundColor: '#f7f8fa', dark: { image: './assets/splash-icon.png', backgroundColor: '#141517' } },
     ],
     ['expo-notifications', { color: '#7b33ea' }],
+    ['expo-local-authentication', { faceIDPermission: `${LABEL} uses Face ID to confirm an approval.` }],
     [
       'expo-camera',
       {

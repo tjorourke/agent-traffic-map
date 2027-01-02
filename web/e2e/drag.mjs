@@ -84,6 +84,14 @@ async function mouseDrag(page, selector, dx, dy, during) {
   await waitSettled(page, 150);
 }
 
+// The approvals notification can cover the reset button; dismiss it as a user would.
+async function dismissApprovalToasts(page) {
+  const toast = page.locator('#approvals-toast');
+  for (let i = 0; i < 20 && await toast.isVisible(); i++) {
+    await toast.locator('[data-approval-toast-dismiss]').click();
+  }
+}
+
 async function open(page, q = '?oncall=0&party&fleet=5') {
   await page.goto(base + q);
   await page.waitForFunction(() => window.ready && document.querySelector('#topo .gwbox'), null, { timeout: 30000 });
@@ -163,6 +171,7 @@ try {
     keys: Object.keys(localStorage).filter(k => k.startsWith('afv5.topo-layout.v1:'))
   }));
   check(!!ns.gw && ns.keys.some(k => k.endsWith(':simulated:5:ns')), 'the gateway can be moved in the namespace layout', ns);
+  await dismissApprovalToasts(page);
   await page.locator('[data-topo-reset]').click();
 
   await open(page, '?oncall=0&party&fleet=50');
@@ -170,6 +179,7 @@ try {
   check(same(s.gw, [0, 0]) && s.clusters.every(c => same(c.pos, [0, 0])), 'another fleet has its own positions');
 
   await open(page);
+  await dismissApprovalToasts(page);
   await page.locator('[data-topo-reset]').click();
   await waitSettled(page, 150);
   s = await state(page);
@@ -190,6 +200,7 @@ try {
     });
   });
   check(inside, 'dragging beyond the canvas keeps boxes inside it');
+  await dismissApprovalToasts(page);
   await page.locator('[data-topo-reset]').click();
 
   // A small movement is still a click.
@@ -255,6 +266,7 @@ try {
   check(same(afterPinch.clusters[0].pos, beforePinch.clusters[0].pos) && same(afterPinch.gw, beforePinch.gw), 'phone: pinching leaves the saved layout alone', afterPinch.clusters);
   await p.locator('[data-tz="fit"]').click();
 
+  await dismissApprovalToasts(p);
   await p.locator('[data-topo-reset]').tap();
   ps = await state(p);
   check(same(ps.clusters[0].pos, [0, 0]) && same(ps.gw, [0, 0]), 'phone: Reset layout restores the map');

@@ -45,11 +45,16 @@ type authState struct {
 	clientID     string
 	clientSecret string
 	redirect     string
-	adminRole    string
-	key          []byte // signs the cookies
+	adminRole      string
+	approverGroup  string
+	mobileClientID string
+	key            []byte // signs the cookies
 
 	client *http.Client
 	now    func() time.Time
+
+	tokMu  sync.Mutex
+	tokens map[string]userTokens
 
 	// gw replaces the cluster client in tests. gwMu makes gateway writes one at a
 	// time, so a Secret and its registry entry are written as a pair.
@@ -66,9 +71,12 @@ func newAuthState() *authState {
 		clientID:     os.Getenv("AUTH_CLIENT_ID"),
 		clientSecret: os.Getenv("AUTH_CLIENT_SECRET"),
 		redirect:     os.Getenv("AUTH_REDIRECT_URL"),
-		adminRole:    env("AUTH_ADMIN_ROLE", "agent-flow-ui-admin"),
-		client:       &http.Client{CheckRedirect: followSameHost, Timeout: 10 * time.Second},
-		now:          time.Now,
+		adminRole:      env("AUTH_ADMIN_ROLE", "agent-flow-ui-admin"),
+		approverGroup:  env("AUTH_APPROVER_GROUP", "solo-team-agent-creators"),
+		mobileClientID: env("AUTH_MOBILE_CLIENT_ID", "agent-flow-mobile"),
+		client:         &http.Client{CheckRedirect: followSameHost, Timeout: 10 * time.Second},
+		now:            time.Now,
+		tokens:         map[string]userTokens{},
 	}
 	a.internal = strings.TrimRight(env("AUTH_INTERNAL_ISSUER", a.issuer), "/")
 	if k := os.Getenv("AUTH_SESSION_KEY"); k != "" {
@@ -133,6 +141,24 @@ type session struct {
 	Admin bool   `json:"admin"`
 	CSRF  string `json:"csrf"`
 	Exp   int64  `json:"exp"`
+}
+
+type userTokens struct {
+	Access   string
+	Refresh  string
+	Exp      int64
+	Approver bool
+	Groups   []string
+}
+
+type authIdentity struct {
+	Sub         string
+	Name        string
+	Admin       bool
+	Approver    bool
+	Groups      []string
+	AccessToken string
+	ViaBearer   bool
 }
 
 // login is what a sign-in in progress has to remember until the callback.
@@ -301,7 +327,7 @@ func (a *authState) callback(w http.ResponseWriter, r *http.Request) {
 		authPage(w, http.StatusBadRequest, "the identity provider did not sign you in", nil)
 		return
 	}
-	access, id, err := a.exchange(r.Context(), q.Get("code"), l.Verifier)
+	access, id, refresh, exp, err := a.exchange(r.Context(), q.Get("code"), l.Verifier)
 	if err != nil {
 		authPage(w, http.StatusBadGateway, "the identity provider did not accept the code", err)
 		return
@@ -325,6 +351,11 @@ func (a *authState) callback(w http.ResponseWriter, r *http.Request) {
 		authPage(w, http.StatusForbidden, "the ID token was not accepted", err)
 		return
 	}
+	groups := tokenGroups(ac)
+	if len(groups) == 0 {
+		groups = tokenGroups(ic)
+	}
+	approver := a.hasApproverGroup(groups)
 	ses := session{
 		Sub:   orDefault(str(ic, "sub"), str(ac, "sub")),
 		Admin: slices.Contains(tokenRoles(ac, a.clientID), a.adminRole),
@@ -336,8 +367,9 @@ func (a *authState) callback(w http.ResponseWriter, r *http.Request) {
 			ses.Name = v
 		}
 	}
+	a.storeTokens(ses.CSRF, userTokens{Access: access, Refresh: refresh, Exp: exp, Approver: approver, Groups: groups})
 	http.SetCookie(w, a.cookie(sessionCookie, "/", a.seal("session", ses), sessionTTL))
-	log.Printf("auth: %q signed in (admin=%v)", ses.Name, ses.Admin)
+	log.Printf("auth: %q signed in (admin=%v approver=%v)", ses.Name, ses.Admin, approver)
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, returnPath(l.Return), http.StatusFound)
 }
@@ -356,6 +388,7 @@ func (a *authState) logout(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, errors.New("CSRF token missing or wrong"))
 		return
 	}
+	a.deleteTokens(ses.CSRF)
 	http.SetCookie(w, a.cookie(sessionCookie, "/", "", 0))
 	back := "/"
 	if u, err := url.Parse(a.redirect); err == nil && u.Host != "" {
@@ -367,24 +400,32 @@ func (a *authState) logout(w http.ResponseWriter, r *http.Request) {
 
 func (a *authState) me(w http.ResponseWriter, r *http.Request) {
 	out := struct {
-		Configured bool   `json:"configured"`
-		SignedIn   bool   `json:"signedIn"`
-		Name       string `json:"name"`
-		Admin      bool   `json:"admin"`
-		CSRF       string `json:"csrf,omitempty"`
-		AdminRole  string `json:"adminRole,omitempty"`
+		Configured     bool   `json:"configured"`
+		SignedIn       bool   `json:"signedIn"`
+		Name           string `json:"name"`
+		Admin          bool   `json:"admin"`
+		Approver       bool   `json:"approver,omitempty"`
+		ApproverGroup  string `json:"approverGroup,omitempty"`
+		MobileClientID string `json:"mobileClientId,omitempty"`
+		CSRF           string `json:"csrf,omitempty"`
+		AdminRole      string `json:"adminRole,omitempty"`
 		// Where the browser is sent to sign in. It is public (the redirect shows it), and
 		// the page asks it for an answer first so that an unreachable provider is reported.
 		Issuer string `json:"issuer,omitempty"`
 	}{Configured: a.configured()}
 	if out.Configured {
 		out.AdminRole = a.adminRole
+		out.ApproverGroup = a.approverGroup
+		out.MobileClientID = a.mobileClientID
 		if a.origin() != "" {
 			out.Issuer = a.issuer
 		}
 	}
 	if ses := a.session(r); ses != nil {
-		out.SignedIn, out.Name, out.Admin, out.CSRF = true, ses.Name, ses.Admin, ses.CSRF
+		a.tokMu.Lock()
+		t := a.tokens[ses.CSRF]
+		a.tokMu.Unlock()
+		out.SignedIn, out.Name, out.Admin, out.Approver, out.CSRF = true, ses.Name, ses.Admin, t.Approver, ses.CSRF
 	}
 	writeJSON(w, 200, out)
 }
@@ -393,7 +434,7 @@ func (a *authState) me(w http.ResponseWriter, r *http.Request) {
 
 // exchange trades the code for tokens on the back channel. The provider's answer
 // to a refusal is not passed on.
-func (a *authState) exchange(ctx context.Context, code, verifier string) (access, id string, err error) {
+func (a *authState) exchange(ctx context.Context, code, verifier string) (access, id, refresh string, exp int64, err error) {
 	form := url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
@@ -406,26 +447,221 @@ func (a *authState) exchange(ctx context.Context, code, verifier string) (access
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.internal+"/protocol/openid-connect/token", strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", "", errors.New("bad token URL")
+		return "", "", "", 0, errors.New("bad token URL")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	res, err := a.client.Do(req)
 	if err != nil {
-		return "", "", errors.New("token endpoint not reachable")
+		return "", "", "", 0, errors.New("token endpoint not reachable")
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if err != nil || res.StatusCode != 200 {
-		return "", "", fmt.Errorf("token endpoint answered %d", res.StatusCode)
+		return "", "", "", 0, fmt.Errorf("token endpoint answered %d", res.StatusCode)
 	}
 	var t struct {
-		Access string `json:"access_token"`
-		ID     string `json:"id_token"`
+		Access    string `json:"access_token"`
+		ID        string `json:"id_token"`
+		Refresh   string `json:"refresh_token"`
+		ExpiresIn int64  `json:"expires_in"`
 	}
 	if json.Unmarshal(body, &t) != nil || t.Access == "" || t.ID == "" {
-		return "", "", errors.New("token endpoint answered without both tokens")
+		return "", "", "", 0, errors.New("token endpoint answered without both tokens")
 	}
-	return t.Access, t.ID, nil
+	expAt := a.now().Unix() + 300
+	if t.ExpiresIn > 0 {
+		expAt = a.now().Unix() + t.ExpiresIn
+	}
+	return t.Access, t.ID, t.Refresh, expAt, nil
+}
+
+func (a *authState) refreshAccess(ctx context.Context, refresh string) (userTokens, error) {
+	if refresh == "" {
+		return userTokens{}, errors.New("no refresh token")
+	}
+	form := url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {refresh},
+		"client_id":     {a.clientID},
+	}
+	if a.clientSecret != "" {
+		form.Set("client_secret", a.clientSecret)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.internal+"/protocol/openid-connect/token", strings.NewReader(form.Encode()))
+	if err != nil {
+		return userTokens{}, errors.New("bad token URL")
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := a.client.Do(req)
+	if err != nil {
+		return userTokens{}, errors.New("token endpoint not reachable")
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil || res.StatusCode != 200 {
+		return userTokens{}, fmt.Errorf("token refresh answered %d", res.StatusCode)
+	}
+	var t struct {
+		Access    string `json:"access_token"`
+		Refresh   string `json:"refresh_token"`
+		ExpiresIn int64  `json:"expires_in"`
+	}
+	if json.Unmarshal(body, &t) != nil || t.Access == "" {
+		return userTokens{}, errors.New("token refresh returned no access token")
+	}
+	if t.Refresh == "" {
+		t.Refresh = refresh
+	}
+	expAt := a.now().Unix() + 300
+	if t.ExpiresIn > 0 {
+		expAt = a.now().Unix() + t.ExpiresIn
+	}
+	return userTokens{Access: t.Access, Refresh: t.Refresh, Exp: expAt}, nil
+}
+
+func (a *authState) storeTokens(sid string, t userTokens) {
+	if sid == "" {
+		return
+	}
+	a.tokMu.Lock()
+	defer a.tokMu.Unlock()
+	if a.tokens == nil {
+		a.tokens = map[string]userTokens{}
+	}
+	a.tokens[sid] = t
+}
+
+func (a *authState) deleteTokens(sid string) {
+	if sid == "" {
+		return
+	}
+	a.tokMu.Lock()
+	defer a.tokMu.Unlock()
+	delete(a.tokens, sid)
+}
+
+func (a *authState) sessionAccessToken(ctx context.Context, sid string) (string, bool, []string, error) {
+	if sid == "" {
+		return "", false, nil, errors.New("session token missing; please sign in again")
+	}
+	a.tokMu.Lock()
+	t, ok := a.tokens[sid]
+	a.tokMu.Unlock()
+	if !ok || t.Access == "" {
+		return "", false, nil, errors.New("session expired; please sign in again")
+	}
+	if a.now().Unix() < t.Exp-30 {
+		return t.Access, t.Approver, t.Groups, nil
+	}
+	refreshed, err := a.refreshAccess(ctx, t.Refresh)
+	if err != nil {
+		return "", false, nil, errors.New("session token expired; please sign in again")
+	}
+	refreshed.Approver = t.Approver
+	refreshed.Groups = t.Groups
+	a.storeTokens(sid, refreshed)
+	return refreshed.Access, refreshed.Approver, refreshed.Groups, nil
+}
+
+func tokenGroups(claims map[string]any) []string {
+	var out []string
+	raw, ok := claims["groups"].([]any)
+	if !ok {
+		return out
+	}
+	for _, v := range raw {
+		if s, ok := v.(string); ok {
+			s = strings.TrimPrefix(strings.TrimSpace(s), "/")
+			if s != "" {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+func (a *authState) hasApproverGroup(groups []string) bool {
+	want := strings.TrimPrefix(strings.TrimSpace(a.approverGroup), "/")
+	if want == "" {
+		return false
+	}
+	return slices.Contains(groups, want)
+}
+
+func (a *authState) allowedBearerClient(azp string) bool {
+	if azp == "" {
+		return false
+	}
+	if azp == a.clientID || (a.mobileClientID != "" && azp == a.mobileClientID) || azp == "kagent-enterprise" {
+		return true
+	}
+	for _, extra := range strings.Split(os.Getenv("AUTH_ALLOWED_CLIENTS"), ",") {
+		if strings.TrimSpace(extra) == azp {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *authState) authenticateApprover(r *http.Request, requireCSRF bool) (*authIdentity, int, error) {
+	if a == nil || !a.configured() {
+		return nil, http.StatusServiceUnavailable, errors.New("sign-in is not configured")
+	}
+	if authz := r.Header.Get("Authorization"); strings.HasPrefix(authz, "Bearer ") {
+		raw := strings.TrimSpace(strings.TrimPrefix(authz, "Bearer "))
+		if raw == "" {
+			return nil, http.StatusUnauthorized, errors.New("bearer token missing")
+		}
+		claims, err := a.verify(r.Context(), raw)
+		if err != nil {
+			return nil, http.StatusUnauthorized, errors.New("invalid or expired bearer token")
+		}
+		if !a.allowedBearerClient(str(claims, "azp")) {
+			return nil, http.StatusForbidden, errors.New("token client is not permitted")
+		}
+		groups := tokenGroups(claims)
+		name := str(claims, "name")
+		if name == "" {
+			name = str(claims, "preferred_username")
+		}
+		if name == "" {
+			name = str(claims, "sub")
+		}
+		return &authIdentity{
+			Sub:         str(claims, "sub"),
+			Name:        name,
+			Admin:       slices.Contains(tokenRoles(claims, a.clientID), a.adminRole),
+			Approver:    a.hasApproverGroup(groups),
+			Groups:      groups,
+			AccessToken: raw,
+			ViaBearer:   true,
+		}, http.StatusOK, nil
+	}
+	ses := a.session(r)
+	if ses == nil {
+		return nil, http.StatusUnauthorized, errors.New("sign in required")
+	}
+	if requireCSRF {
+		if !sameOrigin(r) {
+			return nil, http.StatusForbidden, errors.New("cross-origin request refused")
+		}
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(ses.CSRF)) != 1 {
+			return nil, http.StatusForbidden, errors.New("CSRF token missing or wrong")
+		}
+	}
+	tok, approver, groups, err := a.sessionAccessToken(r.Context(), ses.CSRF)
+	if err != nil {
+		return nil, http.StatusUnauthorized, err
+	}
+	return &authIdentity{
+		Sub:         ses.Sub,
+		Name:        ses.Name,
+		Admin:       ses.Admin,
+		Approver:    approver,
+		Groups:      groups,
+		AccessToken: tok,
+		ViaBearer:   false,
+	}, http.StatusOK, nil
 }
 
 // fetchKeys reads the realm's RSA signing keys.

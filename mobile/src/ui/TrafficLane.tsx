@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated'
+import { agentFilterActive, filterAgents } from '../shared/agent-filters'
 import type { Snapshot } from '../shared/model'
+import { useAgentFilter } from '../agent-filters'
 import { tone } from '../shared/palette'
 import { dotsFor, sparksFor } from '../shared/rules'
 import { Label } from './kit'
@@ -52,6 +54,10 @@ function Node({ x, size, color, fill }: { x: number; size: number; color: string
 export function TrafficLane({ snapshot: s }: { snapshot: Snapshot }) {
   const p = useTheme()
   const calm = useCalm()
+  const { filter } = useAgentFilter()
+  const fleet = s.fleet?.agents ?? []
+  const narrowed = agentFilterActive(filter) && fleet.length > 0
+  const kept = narrowed ? filterAgents(fleet, filter).length : fleet.length
   const [w, setW] = useState(0)
   const { callsLastMinute: calls, deniedLastMinute: denied } = s.traffic
   const dots = dotsFor(calls)
@@ -87,7 +93,7 @@ export function TrafficLane({ snapshot: s }: { snapshot: Snapshot }) {
         <Node x={x1} size={14} color={p.mcp} fill={p.card} />
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
-        <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 12.5, color: p.muted }}>{s.counts.agents} agents</Text>
+        <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 12.5, color: p.muted }}>{narrowed ? kept + ' of ' + fleet.length + ' agents' : s.counts.agents + ' agents'}</Text>
         <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 12.5, color: p.muted, textAlign: 'center' }}>Gateway</Text>
         <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 12.5, color: p.muted, textAlign: 'right' }}>Models and tools</Text>
       </View>

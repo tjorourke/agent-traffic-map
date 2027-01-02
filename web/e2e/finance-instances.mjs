@@ -58,7 +58,10 @@ async function topology(page, name) {
         const card = svg.querySelector('g[data-open="agent:' + id + '"]');
         if (A[id]?.instance !== instance) fail.push(id + ' is not assigned to ' + instance);
         if (!visible(card)) { fail.push(id + ' missing'); continue; }
-        const r = card.getBoundingClientRect();
+        // Approval markers are drawn beside the agent card; measure the card itself.
+        const cardRect = card.querySelector(':scope > rect');
+        if (!cardRect) { fail.push(id + ' card missing'); continue; }
+        const r = cardRect.getBoundingClientRect();
         const corners = [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.right - 1, r.bottom - 1], [r.left + 1, r.bottom - 1]];
         const inside = corners.every(([x, y]) => {
           const p = svg.createSVGPoint(); p.x = x; p.y = y;

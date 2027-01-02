@@ -42,10 +42,14 @@ jest.mock('../src/state', () => ({ useStore: () => mockStore }))
 jest.mock('../src/ui/theme', () => ({ ...(jest.requireActual('../src/ui/theme') as object), useWide: () => mockWide }))
 
 import { router as mockRouter } from 'expo-router'
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'))
 import Agents from '../src/app/agents'
+import { AgentFilterProvider } from '../src/agent-filters'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import Status from '../src/app/index'
 
 beforeEach(() => { reset(); jest.clearAllMocks(); mockWide = false })
+beforeEach(async () => { await AsyncStorage.clear() })
 
 describe.each([
   ['finance demo', () => demoSnapshot(0)],
@@ -67,7 +71,7 @@ describe.each([
 
   test('Agents groups each agent under its own instance and opens the right duplicate', async () => {
     reset({ snapshot: make() })
-    await render(<Agents />)
+    await render(<AgentFilterProvider><Agents /></AgentFilterProvider>)
     for (const [instance, names] of Object.entries({
       'cluster-a': ['invoice-triage', 'refund-assistant', 'credit-analyst'],
       'cluster-b': ['fraud-screener', 'ticket-router', 'invoice-triage'],

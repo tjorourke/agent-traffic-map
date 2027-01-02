@@ -1,7 +1,9 @@
 import { router } from 'expo-router'
 import { Text, View } from 'react-native'
+import { agentFilterActive, filterAgents } from '../shared/agent-filters'
 import { poolLabel, poolTotals, pressureTone, type Agent, type Pool } from '../shared/model'
 import { tone } from '../shared/palette'
+import { useAgentFilter } from '../agent-filters'
 import { useStore } from '../state'
 import { agentKey, AgentRow } from '../ui/AgentRow'
 import { Dial } from '../ui/Dial'
@@ -58,12 +60,14 @@ export default function Workers() {
   const p = useTheme()
   const wide = useWide()
   const { snapshot: s } = useStore()
+  const { filter } = useAgentFilter()
   const fleet = s?.fleet
   if (!s || !fleet) return <Screen title="Workers" health={s?.health}><NoFleet waiting={!s} /></Screen>
 
   const t = poolTotals(fleet.pools)
   const n = (state: Agent['state']) => fleet.agents.filter((a) => a.state === state).length
-  const agents = [...fleet.agents].sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.sinceMinutes ?? 1e9) - (b.sinceMinutes ?? 1e9) || a.name.localeCompare(b.name))
+  const narrowed = agentFilterActive(filter)
+  const agents = [...filterAgents(fleet.agents, filter)].sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.sinceMinutes ?? 1e9) - (b.sinceMinutes ?? 1e9) || a.name.localeCompare(b.name))
   const ink = tone(p, pressureTone(t.pressure)).ink
 
   const dial = (
@@ -92,11 +96,11 @@ export default function Workers() {
   const pools = fleet.pools.map((pool, i) => <Rise key={pool.id} i={i + 1}><PoolCard pool={pool} all={fleet.pools} /></Rise>)
   const list = (
     <Rise i={fleet.pools.length + 1}>
-      <Label style={{ marginTop: 6, marginLeft: 4, marginBottom: 8 }}>Agents</Label>
+      <Label style={{ marginTop: 6, marginLeft: 4, marginBottom: 8 }}>{narrowed ? 'Agents · ' + agents.length + ' of ' + fleet.agents.length : 'Agents'}</Label>
       <Glass style={{ paddingVertical: 6 }}>
         {agents.length
           ? agents.map((a, i) => <AgentRow key={agentKey(a)} agent={a} brief last={i === agents.length - 1} onPress={() => router.push(`/agent/${encodeURIComponent(agentKey(a))}?from=workers`)} />)
-          : <Text style={{ fontFamily: font.medium, fontSize: 14.5, color: p.muted, paddingVertical: 10 }}>No agents.</Text>}
+          : <Text style={{ fontFamily: font.medium, fontSize: 14.5, color: p.muted, paddingVertical: 10 }}>{narrowed ? 'No agent matches the filter.' : 'No agents.'}</Text>}
       </Glass>
     </Rise>
   )

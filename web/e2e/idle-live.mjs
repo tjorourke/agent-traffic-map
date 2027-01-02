@@ -60,6 +60,9 @@ try{
     await waitSettled(page,100);
     assert.ok(await page.locator('#topo .gwbox').first().getAttribute('transform'),label+': gateway moved');
     assert.deepEqual(await inspect(),s,label+': no card after dragging');
+    // Dismiss any approval notifications covering the reset button.
+    const toast=page.locator('#approvals-toast');
+    for(let i=0;i<20&&await toast.isVisible();i++) await toast.locator('[data-approval-toast-dismiss]').click();
     await page.locator('[data-topo-reset]').click();
 
     if(!history){
