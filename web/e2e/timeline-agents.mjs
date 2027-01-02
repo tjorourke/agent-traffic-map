@@ -157,8 +157,17 @@ try {
       page=opened.page;
       const {f,errors}=opened;
       const press=async locator=>{
-        await locator.scrollIntoViewIfNeeded();
-        if(touch) await locator.tap(); else await locator.click();
+        // Live updates can replace a list row before it is pressed.
+        for(let attempt=0;;attempt++){
+          try{
+            await locator.scrollIntoViewIfNeeded();
+            if(touch) await locator.tap(); else await locator.click();
+            break;
+          }catch(e){
+            if(attempt>=2||!String(e.message).includes('Element is not attached to the DOM'))throw e;
+            await waitSettled(page,250);
+          }
+        }
         await waitSettled(page,100);
       };
       const visible=selector=>page.locator(selector).filter({visible:true});
@@ -248,7 +257,7 @@ try {
           const s=g.querySelector('.tla-spark'),name=g.querySelector(':scope > text'),count=g.querySelector(':scope > text.count');
           const card=g.querySelector(':scope > rect');
           const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom,w:r.width,h:r.height};};
-          return {id:g.dataset.open.slice(6),exists:!!s,visible:!!s&&getComputedStyle(s).display!=='none',
+          return {id:g.dataset.open.slice(6),text:name?.firstChild?.nodeValue,original:name?._tlaOriginal??name?.firstChild?.nodeValue,exists:!!s,visible:!!s&&getComputedStyle(s).display!=='none',
             start:s?+s.dataset.start:0,end:s?+s.dataset.end:0,window:[Math.round(w.start),Math.round(w.end)],
             count:s?+s.dataset.count:0,expected:d.agents.get(g.dataset.open.slice(6))?.count||0,
             spark:box(s),name:box(name),counter:box(count),card:box(card),badge:box(g.querySelector('.statebadge > rect'))};
@@ -268,6 +277,7 @@ try {
             });
             await waitSettled(page,100);
           }
+          if(grouped&&out&&w===1024)await panelShot(page,label,'namespaces');
           const sp=await spark();
           assert.ok(sp.length,label+': topology has agents');
           for(const s of sp){
@@ -278,6 +288,7 @@ try {
             assert.ok(s.spark.l>=s.card.l-1&&s.spark.r<=s.card.r+1,label+': sparkline stays inside its row '+JSON.stringify(s));
             const overlap=(a,b)=>a&&b&&Math.min(a.r,b.r)-Math.max(a.l,b.l)>1&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>1;
             assert.ok(!overlap(s.spark,s.name)&&!overlap(s.spark,s.counter)&&!overlap(s.spark,s.badge),label+': sparkline does not overlap labels '+JSON.stringify(s));
+            assert.equal(s.text,s.original,label+': sparkline preserves the original agent name '+s.id);
           }
         }
         await page.evaluate(()=>{TG.grouped=false;repaintTopo();tlPaintTopo();});
@@ -387,9 +398,9 @@ try {
       await panelShot(page,label,'filtered');
       await clearFilter();
 
-      const card=visible('#page .agents .agentrow').first();
-      const cardId=await card.getAttribute('data-id');
-      await card.scrollIntoViewIfNeeded();
+      const firstCard=visible('#page .agents .agentrow').first();
+      const cardId=await firstCard.getAttribute('data-id');
+      const card=page.locator('#page .agents .agentrow').filter({has:page.locator('.nm')}).and(page.locator('#page .agents [data-id='+JSON.stringify(cardId)+']')).filter({visible:true}).first();
       await press(card.locator('.nm'));
       await assertFilter(cardId);
       await clearFilter();
