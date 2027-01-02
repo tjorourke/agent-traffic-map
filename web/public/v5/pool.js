@@ -1,5 +1,5 @@
 /* Agent Substrate worker pools: overview card, drill-down (all pools > pool > worker > agent) and resume/suspend. */
-const RANGES = [['1h', '1 hour', 'last hour'], ['24h', '24 hours', 'last 24 hours'], ['7d', '7 days', 'last 7 days']];
+const RANGES = [['1h', '1 hour', 'last hour'], ['24h', '24 hours', 'last 24 hours'], ['7d', '7 days', 'last 7 days'], ['30d', '30 days', 'last 30 days']];
 let range = '1h', changed = new Map();
 const rangeName = () => isLive() ? M.span : RANGES.find(r => r[0] === range)[2];
 const poolOf = id => SUB.pools.find(p => p.id === id);

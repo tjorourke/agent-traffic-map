@@ -4,7 +4,7 @@
 const TL_KEY = 'afv5.timeline';
 const ACT = { open: true, at: null, playing: false, speed: 1, timer: null, hist: null, histRange: '', zoom: null, zoomHistory: [], dragWindow: null, tick: 0 };
 try { ACT.open = localStorage.getItem(TL_KEY) !== '0'; } catch { /* default */ }
-const tlRangeMs = () => ({ '1h': 3600e3, '24h': 86400e3, '7d': 7 * 86400e3 }[typeof dataRange === 'string' ? dataRange : '7d'] || 86400e3);
+const tlRangeMs = () => (typeof lfRangeMs === 'function' && lfRangeMs()) || ({ '1h': 3600e3, '24h': 86400e3, '7d': 7 * 86400e3 }[typeof dataRange === 'string' ? dataRange : '7d'] || 86400e3);
 const tlBuckets = () => {
   if (ACT.zoom && !(typeof RECORDED !== 'undefined' && RECORDED)) {
     const w = ACT.dragWindow && ACT.dragRange === dataRange ? ACT.dragWindow : ACT.zoom;
@@ -167,6 +167,9 @@ function tlAllEvents() {
   return list;
 }
 function tlBounds() {
+  if (typeof dataRange === 'string' && dataRange === 'custom' && typeof LF !== 'undefined' && LF.from && LF.to && !(ACT.frozen != null && typeof REPLAY !== 'undefined' && REPLAY && ACT.at != null)) {
+    return { start: Date.parse(LF.from), end: Date.parse(LF.to) };
+  }
   const end = ACT.frozen != null && typeof REPLAY !== 'undefined' && REPLAY && ACT.at != null ? ACT.frozen : Date.now();
   return { start: end - tlRangeMs(), end };
 }
