@@ -2,8 +2,8 @@ package main
 
 // Connector reconnect nudges.
 //
-// Reads grant expiry metadata from the Enterprise agentgateway identity
-// database, read-only, and never selects token ciphertext. A grant needs a
+// Reads grant expiry metadata from the standalone Enterprise agentgateway
+// identity database, read-only, and never selects token ciphertext. A grant needs a
 // reconnect when its access has expired, expires within 24 hours, or it has
 // no refresh token.
 
@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -72,39 +73,39 @@ func parseGrantTime(s string) *time.Time {
 	return &t
 }
 
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'"
+const defaultYoutubeAudience = "solo-connector://-/Backend/-/youtube-mcp/youtube"
+
+func youtubeAudience() string {
+	return env("YOUTUBE_CONNECTOR_AUDIENCE", defaultYoutubeAudience)
+}
+
+func connectorDocker() string {
+	if d := os.Getenv("DOCKER"); d != "" {
+		return d
+	}
+	if d, err := exec.LookPath("docker"); err == nil {
+		return d
+	}
+	candidates := []string{"/usr/local/bin/docker", "/opt/homebrew/bin/docker"}
+	if home, err := os.UserHomeDir(); err == nil {
+		candidates = append(candidates, filepath.Join(home, ".orbstack", "bin", "docker"))
+	}
+	for _, d := range candidates {
+		if info, err := os.Stat(d); err == nil && !info.IsDir() {
+			return d
+		}
+	}
+	return "docker"
 }
 
 func readGrantMeta(ctx context.Context) ([]grantMeta, error) {
-	kubectl := env("KUBECTL", "kubectl")
-	kubeContext := env("KUBE_CONTEXT", "kind-solobot")
-	ns := env("IDENTITY_DB_NAMESPACE", "agentgateway-system")
-	pod := env("IDENTITY_DB_POD", "")
-	if pod == "" {
-		found, err := exec.CommandContext(ctx, kubectl, "--context", kubeContext, "-n", ns, "get", "pod", "-l", "app.kubernetes.io/name=identity-postgres", "-o", "jsonpath={.items[0].metadata.name}").Output()
-		if err != nil || strings.TrimSpace(string(found)) == "" {
-			// Fall back to the known pod name prefix by listing pods.
-			listed, lerr := exec.CommandContext(ctx, kubectl, "--context", kubeContext, "-n", ns, "get", "pods", "-o", "jsonpath={range .items[*]}{.metadata.name}{'\n'}{end}").Output()
-			if lerr != nil {
-				return nil, fmt.Errorf("connector grant metadata unavailable")
-			}
-			for _, name := range strings.Split(string(listed), "\n") {
-				if strings.HasPrefix(name, "identity-postgres-") {
-					pod = strings.TrimSpace(name)
-					break
-				}
-			}
-		} else {
-			pod = strings.TrimSpace(string(found))
-		}
-	}
-	if pod == "" {
-		return nil, fmt.Errorf("connector grant metadata unavailable")
-	}
-	// The database password stays inside the pod. Only expiry metadata is returned.
-	script := "psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Atc " + shellQuote(grantMetaSQL)
-	out, err := exec.CommandContext(ctx, kubectl, "--context", kubeContext, "-n", ns, "exec", pod, "--", "sh", "-c", script).Output()
+	container := env("IDENTITY_DB_CONTAINER", "subscription-model-gateway-identity-postgres-1")
+	// The database password stays inside the container. Only expiry metadata is returned.
+	// Every transaction in this PostgreSQL session is read-only.
+	script := `psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atc "$1"`
+	out, err := exec.CommandContext(ctx, connectorDocker(), "exec",
+		"-e", "PGOPTIONS=-c default_transaction_read_only=on", container,
+		"sh", "-c", script, "sh", grantMetaSQL).Output()
 	if err != nil {
 		return nil, fmt.Errorf("connector grant metadata unavailable")
 	}
@@ -157,9 +158,13 @@ func nudgesFrom(rows []grantMeta, now time.Time, warn time.Duration) []connector
 			reason = "expires soon"
 			title = "Reconnect " + name + ": access expires at " + when
 		}
+		audience := g.Audience
+		if name == "YouTube" {
+			audience = youtubeAudience()
+		}
 		n := connectorNudge{
-			ID: g.ID, Connector: name, Audience: g.Audience, Title: title, Reason: reason,
-			ConsentURL: consentURL(g.Audience), RefreshHeld: g.RefreshPresent,
+			ID: g.ID, Connector: name, Audience: audience, Title: title, Reason: reason,
+			ConsentURL: consentURL(audience), RefreshHeld: g.RefreshPresent,
 		}
 		if expiry != nil {
 			n.ExpiredAt = expiry.UTC().Format(time.RFC3339)
@@ -185,7 +190,25 @@ func (s *Server) listConnectorReconnects(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusOK, map[string]any{"items": []connectorNudge{}, "error": "connector grant metadata unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": nudgesFrom(rows, time.Now(), 24*time.Hour)})
+	items := nudgesFrom(rows, time.Now(), 24*time.Hour)
+	items = appendMissingYoutube(items, rows)
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// The standalone identity database starts without grants. Prompt for consent
+// until the configured YouTube connector has an active grant there.
+func appendMissingYoutube(items []connectorNudge, rows []grantMeta) []connectorNudge {
+	audience := youtubeAudience()
+	for _, g := range rows {
+		if g.Audience == audience {
+			return items
+		}
+	}
+	return append(items, connectorNudge{
+		ID: "youtube-not-connected", Connector: "YouTube", Audience: audience,
+		Title: "Reconnect YouTube: not connected", Reason: "not connected",
+		ConsentURL: consentURL(audience), RefreshHeld: false,
+	})
 }
 
 func (s *Server) connectorRoutes(mux *http.ServeMux) {
