@@ -78,9 +78,9 @@ function tlRefreshReplay() {
   if (typeof paintEvents === 'function') paintEvents(true);
   if (tlScrubbed()) { repaintTopo(); tlPaintTopo(); }
 }
-function tlFetchHistory(force = false) {
+function tlFetchHistory(force = false, requested = null) {
   if (!isLive()) return;
-  const needed = tlNeededRange(), width = tlMsOf(needed);
+  const needed = requested || tlNeededRange(), width = tlMsOf(needed);
   const d = ACT.historyData;
   if (!force && d && tlMsOf(d.range) >= width && Date.now() - d.fetched < 60000) return;
   if (tlPending && tlMsOf(tlPending.range) >= width) return;
@@ -106,7 +106,13 @@ function tlFetchHistory(force = false) {
       // Retain earlier detail rows while a detail sheet may refer to them.
       if (!(typeof stack !== 'undefined' && stack.length)) tlHistoryDetail = [];
       rows.forEach(r => { r.tlIndex = TL_DETAIL + tlHistoryDetail.length; tlHistoryDetail.push(r); });
-      ACT.historyData = { ...h, rows, range:needed, fetched:Date.now() };
+      let loadedData = { ...h, rows, range:needed, fetched:Date.now() };
+      for (const segment of tlPanSegments) {
+        if (Date.now() - segment.at < 60000 && (segment.from < Date.parse(h.from) || h.truncated)) {
+          loadedData = tlMergePanSegment(loadedData, segment.data);
+        }
+      }
+      ACT.historyData = loadedData;
       ACT.historyError = '';
     })
     .catch(() => {
@@ -240,11 +246,13 @@ function timelinePanel() {
       '</div>' +
       '<div class="tl-zoom" role="group" aria-label="Timeline zoom">' +
       '<button type="button" class="pill" data-tl-back aria-label="Back to previous timeline zoom" title="Back to previous zoom (Esc)">‹ Back</button>' +
+      '<button type="button" class="pill tl-zbtn tl-panbtn" data-tl-pan="-1" aria-label="Move timeline earlier" title="Move timeline earlier by half a window (Left arrow)">‹</button>' +
+      '<button type="button" class="pill tl-zbtn tl-panbtn" data-tl-pan="1" aria-label="Move timeline later" title="Move timeline later by half a window (Right arrow)">›</button>' +
       '<button type="button" class="pill tl-zbtn" data-tl-out aria-label="Zoom out" title="Zoom out">−</button>' +
       '<button type="button" class="pill tl-zbtn" data-tl-in aria-label="Zoom in" title="Zoom in">+</button>' +
       '<button type="button" class="pill" data-tl-reset title="Show the whole selected range">Reset</button></div></div>' : '') +
     '<div class="tl-main"><button type="button" class="tl-toggle" data-tl-toggle aria-label="' + (open ? 'Collapse' : 'Expand') + ' the activity timeline" aria-expanded="' + open + '" title="' + (open ? 'Collapse' : 'Expand') + ' the activity timeline">' + (open ? '▾' : '▸') + '</button>' +
-    '<div class="tl-main-body"><div class="tl-lanes" data-tl-lanes aria-label="Activity timeline. Drag to zoom into a time window; on touch, hold and then drag."></div>' +
+    '<div class="tl-main-body"><div class="tl-lanes" data-tl-lanes tabindex="0" role="group" aria-label="Activity timeline. Drag to select a time window; on touch, swipe sideways to move or hold and then drag to select. Left and Right arrows move the timeline."></div>' +
     (open ? '<div class="tl-axis" data-tl-axis aria-label="Timeline date and time axis" title="Drag up on the time axis to zoom out, down to zoom in; drag sideways to move through time"></div>' : '') + '</div></div>' +
     (open && replay ? '<div class="tl-controls">' +
       (replay ? '<div class="tl-play"><button type="button" class="pill" data-tl-play aria-pressed="' + ACT.playing + '">' + (ACT.playing ? 'Pause' : 'Play') + '</button>' +
@@ -414,6 +422,9 @@ function tlControls() {
   }
   if (reset) reset.disabled = !ACT.zoom;
   if (inn) inn.disabled = w.end - w.start <= TL_MIN + 1;
+  box.querySelectorAll('[data-tl-pan]').forEach(b => {
+    b.disabled = !tlPanTarget(w, +b.dataset.tlPan * (w.end - w.start) / 2);
+  });
   const back = box.querySelector('[data-tl-back]');
   if (back) back.disabled = !ACT.zoomHistory.length;
   if (reset) reset.disabled = !ACT.zoom && !ACT.zoomHistory.length;
@@ -478,7 +489,15 @@ function paintTimeline() {
     for (const l of lanes) {
       const cells = lanesEl.querySelector('.tl-lane[data-lane="' + l + '"] .tl-cells');
       const html = counts[l].map((c, i) => cell(c, i, l)).join('');
-      if (cells && cells._tlHtml !== html) { cells.innerHTML = html; cells._tlHtml = html; }
+      if (cells && cells._tlHtml !== html) {
+        if (cells.children.length === n) {
+          counts[l].forEach((c, i) => {
+            const el = cells.children[i], level = String(tlLevel(c, cuts[l]));
+            if (el.dataset.lv !== level) el.dataset.lv = level;
+          });
+        } else cells.innerHTML = html;
+        cells._tlHtml = html;
+      }
     }
   }
   lanesEl.dataset.start = String(start); lanesEl.dataset.span = String(span); lanesEl.dataset.n = String(n);
@@ -684,6 +703,7 @@ function tlPushHistory(previous, playhead, group) {
   tlZoomGroup = group ? { key: group, at: now } : null;
 }
 function tlSetWindow(start, end, group = null, selection = false) {
+  tlStopPanMomentum();
   ACT.dragWindow = null;
   const previous = ACT.zoom ? { ...ACT.zoom } : null;
   const previousAt = ACT.at;
@@ -744,8 +764,10 @@ function tlPreset(key) {
   tlSetWindow(end - ms, end, null);
 }
 function tlApplyReset() {
+  tlStopPanMomentum();
   ACT.zoom = null;
   clearTimeout(tlFetchTimer);
+  clearTimeout(tlPanTimer);
   tlRefreshReplay();
   tlScheduleHistory();
 }
@@ -760,6 +782,15 @@ function tlPreviousZoom() {
   tlZoomGroup = null;
   if (!ACT.zoomHistory.length) return false;
   const previous = ACT.zoomHistory.pop();
+  if (previous.live) {
+    const history = ACT.zoomHistory.slice();
+    tlBackLive();
+    ACT.zoom = previous.zoom ? { ...previous.zoom } : null;
+    ACT.zoomHistory = history;
+    paintTimeline();
+    tlScheduleHistory();
+    return true;
+  }
   ACT.zoom = previous.zoom ? { ...previous.zoom } : null;
   if (ACT.at != null) {
     if (previous.at != null && tlWindowContains(previous.at, tlWindow())) ACT.at = previous.at;
@@ -773,6 +804,8 @@ function tlPreviousZoom() {
 }
 function tlWindowContains(at, w) { return at >= w.start && at <= w.end; }
 function tlBackLive() {
+  tlStopPanMomentum();
+  clearTimeout(tlPanTimer);
   tlStop(); ACT.at = null; ACT.frozen = null; ACT.zoom = null; ACT.zoomHistory = []; tlZoomGroup = null; ACT.dragWindow = null;
   clearTimeout(tlFetchTimer);
   tlClearTopo();
@@ -784,6 +817,8 @@ function tlBackLive() {
   paintEvents(true);
 }
 function tlRangeChanged() {
+  tlStopPanMomentum();
+  clearTimeout(tlPanTimer);
   ACT.frozen = null;
   ACT.zoom = null; ACT.zoomHistory = []; tlZoomGroup = null; ACT.dragWindow = null;
   tlStop();
@@ -804,6 +839,19 @@ document.addEventListener('click', e => {
     return;
   }
   if (e.target.closest('[data-tl-live]')) { tlBackLive(); return; }
+  const pan = e.target.closest('[data-tl-pan]');
+  if (pan) {
+    tlStopPanMomentum();
+    const w = tlWindow(), direction = pan.dataset.tlPan;
+    const hadFocus = document.activeElement === pan;
+    tlPan(+direction * (w.end - w.start) / 2);
+    const button = document.querySelector('[data-tl-pan="' + direction + '"]');
+    if (button?.disabled) {
+      const other = document.querySelector('[data-tl-pan="' + (-Number(direction)) + '"]');
+      (other && !other.disabled ? other : document.querySelector('#timeline [data-tl-lanes]'))?.focus({ preventScroll:true });
+    } else if (hadFocus && button) button.focus({ preventScroll:true });
+    return;
+  }
   if (e.target.closest('[data-tl-in]')) { tlZoom(2); return; }
   if (e.target.closest('[data-tl-out]')) { tlZoom(.5); return; }
   const preset = e.target.closest('[data-tl-preset]');
@@ -824,8 +872,217 @@ document.addEventListener('click', e => {
   }
 });
 
+/* Panning moves the window without changing its width. */
+const tlPanGroup = { kind:'pan' };
+let tlPanTimer = null, tlPanAnim = 0, tlPanFetching = false, tlPanAgain = false;
+let tlPanSegments = [], tlPanSuppressClick = 0, tlPanMonthTried = 0;
+
+function tlPanBounds() {
+  const now = Date.now();
+  let start = now - tlMaxMs();
+  const live = isLive(), d = live ? ACT.historyData : null;
+  let earliest = Infinity;
+  const take = v => {
+    const t = typeof v === 'number' ? v : Date.parse(v || '');
+    if (Number.isFinite(t) && t > 0) earliest = Math.min(earliest, t);
+  };
+  if (d) {
+    take(d.earliest);
+    for (const s of tlPanSegments) if (s.data) take(s.data.earliest);
+    /* A shorter response may hide older data. Allow panning back to discover it. */
+    if (d.range !== '30d') earliest = -Infinity;
+  } else if (!live) {
+    const all = tlAllEvents();
+    if (all.length) take(all[0].ts);
+  } else earliest = -Infinity;
+  if (Number.isFinite(earliest)) start = Math.max(start, earliest);
+  return { start, end:now };
+}
+
+function tlPanTarget(w, delta) {
+  if (!delta) return 0;
+  const width = w.end - w.start, b = tlPanBounds();
+  let max = b.end - width, min = b.start;
+  if (min > max) min = max;
+  let target = Math.max(min, Math.min(max, w.start + delta));
+  let shift = target - w.start;
+  if (delta < 0 && shift < 0) shift = Math.ceil(shift);
+  else if (delta > 0 && shift > 0) shift = Math.floor(shift);
+  else shift = 0;
+  return shift;
+}
+
+/* Keep the strip and the element under the finger in place while changing mode. */
+function tlPanChangeMode(fn) {
+  const old = document.getElementById('timeline');
+  const active = document.activeElement;
+  let selector = '';
+  if (old && active && old.contains(active)) {
+    for (const a of active.attributes) if (a.name.startsWith('data-tl-')) { selector = '#timeline [' + a.name + ']'; break; }
+  }
+  const pg = document.getElementById('page'), scroll = pg ? pg.scrollTop : 0;
+  const lanes = old?.querySelector('[data-tl-lanes]');
+  const captures = lanes && tlGesture && tlGesture.mode === 'pan' ? tlGesture.id : null;
+  fn();
+  const next = document.getElementById('timeline');
+  if (old && next && old !== next) {
+    old.className = next.className;
+    old.style.height = next.style.height;
+    old.querySelector(':scope > .tl-controls')?.remove();
+    const controls = next.querySelector(':scope > .tl-controls');
+    if (controls) old.insertBefore(controls, old.querySelector(':scope > [data-tl-tip]'));
+    next.replaceWith(old);
+  }
+  if (pg) pg.scrollTop = scroll;
+  if (captures != null && lanes?.isConnected) { try { lanes.setPointerCapture(captures); } catch { /* released */ } }
+  if (selector) document.querySelector(selector)?.focus({ preventScroll:true });
+  else if (active && active.isConnected && document.activeElement !== active && old?.contains(active)) active.focus({ preventScroll:true });
+}
+
+function tlStopPanMomentum() {
+  if (tlPanAnim) cancelAnimationFrame(tlPanAnim);
+  tlPanAnim = 0;
+}
+
+function tlPan(delta, gesture = null) {
+  const current = ACT.zoom && ACT.zoom.range === dataRange ? { start:ACT.zoom.start, end:ACT.zoom.end } :
+    (gesture && gesture.window ? { ...gesture.window } : { ...tlWindow() });
+  const shift = tlPanTarget(current, delta);
+  if (!shift) return false;
+  const previous = ACT.zoom ? { ...ACT.zoom } : null;
+  const previousAt = ACT.at, wasLive = !tlScrubbed();
+  const now = Date.now();
+  const grouped = tlZoomGroup && tlZoomGroup.key === tlPanGroup &&
+    (now - tlZoomGroup.at < 1000 || (gesture && tlZoomGroup.gesture === gesture));
+  if (!grouped) {
+    ACT.zoomHistory.push({ zoom:previous, at:previousAt, live:wasLive });
+    if (ACT.zoomHistory.length > 100) ACT.zoomHistory.shift();
+    tlZoomGroup = { key:tlPanGroup, at:now, gesture };
+  } else {
+    tlZoomGroup.at = now;
+    if (gesture) tlZoomGroup.gesture = gesture;
+  }
+  ACT.dragWindow = null;
+  ACT.zoom = { start:current.start + shift, end:current.end + shift, range:dataRange, selection:!!previous?.selection };
+  if (typeof tlaClosePop === 'function') tlaClosePop();
+  const tip = document.querySelector('#timeline [data-tl-tip]');
+  if (tip) { tip.hidden = true; delete tip.dataset.pinned; }
+
+  if (wasLive) {
+    ACT.frozen = now;
+    ACT.at = Math.min(now, (ACT.zoom.start + ACT.zoom.end) / 2);
+    tlPanChangeMode(() => setMode('replay'));
+  } else {
+    ACT.at = Math.max(ACT.zoom.start, Math.min(ACT.zoom.end, Date.now(), ACT.at + shift));
+    ACT.frozen = Math.max(ACT.frozen || 0, ACT.zoom.end);
+  }
+  tlRefreshReplay();
+  tlSchedulePanHistory();
+  return true;
+}
+function tlSchedulePanHistory() {
+  clearTimeout(tlPanTimer);
+  if (isLive()) tlPanTimer = setTimeout(tlFetchPanHistory, 400);
+}
+
+function tlMergePanSegment(d, h) {
+  const from = Date.parse(h.from), to = Date.parse(h.to);
+  const partial = h.truncated || (h.warnings || []).length > 0 || h.memory;
+  const key = r => [tlTs(r), r[1], r[2], r[3], r[4], r[5], r[9], r[10]].join('|');
+  const fresh = (h.events || []).map(tlLiveArray);
+  const inside = r => { const t = tlTs(r); return t >= from && t <= to; };
+  let kept = partial ? d.rows.slice() : d.rows.filter(r => !inside(r));
+  if (partial) {
+    /* Remove the same number of matching existing rows before adding this response. */
+    const counts = new Map();
+    for (const r of fresh) counts.set(key(r), (counts.get(key(r)) || 0) + 1);
+    kept = kept.filter(r => {
+      const k = key(r), n = counts.get(k) || 0;
+      if (n && inside(r)) { counts.set(k, n - 1); return false; }
+      return true;
+    });
+  }
+  /* Append details so an open event sheet keeps its original row. */
+  for (const r of fresh) { r.tlIndex = TL_DETAIL + tlHistoryDetail.length; tlHistoryDetail.push(r); }
+  const rows = kept.concat(fresh).sort((a, b) => tlTs(b) - tlTs(a));
+  const merge = (a = [], b = []) => {
+    const m = new Map((a || []).map(x => [x.id, x]));
+    for (const x of b || []) if (!m.has(x.id)) m.set(x.id, x);
+    return [...m.values()];
+  };
+  let earliest = d.earliest;
+  if (h.earliest && (!earliest || Date.parse(h.earliest) < Date.parse(earliest))) earliest = h.earliest;
+  const joined = from <= Date.parse(d.from) && to >= Date.parse(d.from) - 1000;
+  return { ...d, rows, earliest, from:joined ? h.from : d.from,
+    servers:merge(d.servers, h.servers), llms:merge(d.llms, h.llms) };
+}
+
+function tlFetchPanHistory() {
+  if (!isLive()) return;
+  if (!ACT.historyData) { tlFetchHistory(); return; }
+  if (tlPanFetching || tlPending) { tlPanAgain = true; if (!tlPanFetching) tlSchedulePanHistory(); return; }
+  const w = tlWindow(), d = ACT.historyData, now = Date.now();
+  const from = Math.floor(w.start), to = Math.ceil(Math.min(w.end, now));
+  if (from >= to) return;
+  /* Find the beginning of the recorded data before clamping to it. */
+  const known = Date.parse(d.earliest || '');
+  if (d.range !== '30d' && (from < Date.parse(d.from) || !known || from <= known) && Date.now() - tlPanMonthTried > 60000) {
+    tlPanMonthTried = Date.now();
+    tlFetchHistory(true, '30d');
+    tlPanAgain = true;
+    tlSchedulePanHistory();
+    return;
+  }
+  const fetched = tlPanSegments.some(s => s.from <= from && s.to >= to && now - s.at < 60000);
+  if (fetched) return;
+  const loaded = Date.parse(d.from) <= from && to <= Date.parse(d.to) + 1000;
+  if (loaded && !d.truncated && !(d.warnings || []).length && now - d.fetched < 60000) return;
+  tlPanFetching = true;
+  tlPanAgain = false;
+  const url = 'api/timeline?from=' + encodeURIComponent(new Date(from).toISOString()) + '&to=' + encodeURIComponent(new Date(to).toISOString());
+  fetch(url, { cache:'no-store', signal:AbortSignal.timeout(130000) })
+    .then(r => r.ok ? r.json() : null)
+    .then(h => {
+      if (!h || !Array.isArray(h.events)) throw new Error('history unavailable');
+      if (!isLive() || !ACT.historyData) return;
+      tlPanSegments.push({ from, to, at:Date.now(), data:h });
+      if (tlPanSegments.length > 20) tlPanSegments.shift();
+      ACT.historyData = tlMergePanSegment(ACT.historyData, h);
+      ACT.historyError = '';
+    })
+    .catch(() => { ACT.historyError = 'History for this part of the timeline is unavailable; showing the events already loaded.'; })
+    .finally(() => {
+      tlPanFetching = false;
+      tlCache = null;
+      tlRefreshReplay();
+      if (tlPanAgain) { tlPanAgain = false; tlSchedulePanHistory(); }
+    });
+}
+
+function tlPanMomentum(g) {
+  const v = g.velocity || 0;
+  if (Math.abs(v) < .35 || performance.now() - (g.lastTime || 0) > 100) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const pixels = Math.max(-g.plotWidth * .2, Math.min(g.plotWidth * .2, v * 120));
+  const total = -pixels / Math.max(1, g.plotWidth) * (g.window.end - g.window.start);
+  const began = performance.now();
+  let applied = 0;
+  const step = now => {
+    tlPanAnim = 0;
+    const t = Math.min(1, (now - began) / 220);
+    const at = total * (1 - Math.pow(1 - t, 3));
+    const delta = Math.round(at - applied);
+    if (delta) {
+      applied += delta;
+      if (!tlPan(delta, g)) return;
+    }
+    if (t < 1) tlPanAnim = requestAnimationFrame(step);
+  };
+  tlPanAnim = requestAnimationFrame(step);
+}
+
 /* Mouse: click selects a time, drag selects a window.
-   Touch: a swipe scrolls; hold for 300 ms and then drag to select a window; pinch to zoom. */
+   Touch: a horizontal swipe pans; a vertical swipe scrolls; hold for 300 ms and then drag to select a window; pinch to zoom. */
 const tlTouches = new Map();
 let tlGesture = null, tlPinch = null;
 const tlWheelGroup = { kind: 'wheel' };
@@ -834,6 +1091,7 @@ function tlClearSelection() {
   document.getElementById('timeline')?.classList.remove('tl-selecting');
 }
 function tlCancelGesture() {
+  tlStopPanMomentum();
   if (tlGesture) clearTimeout(tlGesture.timer);
   tlGesture = null;
   ACT.dragWindow = null;
@@ -903,7 +1161,10 @@ function tlShowBucket(bucket, pinned = false) {
 }
 document.addEventListener('pointerdown', e => {
   if (e.target instanceof Element && e.target.closest('[data-tl-tip].tla-pop')) return;
-  if (e.target instanceof Element && e.target.closest('[data-tla-filter], [data-tla-more]')) return;
+  tlStopPanMomentum();
+  tlPanSuppressClick = 0;
+  const labelOnly = e.target instanceof Element && e.target.closest('[data-tla-filter], [data-tla-more]');
+  if (labelOnly && (e.pointerType !== 'touch' || labelOnly.matches('[data-tla-more]'))) return;
   const lanes = e.target instanceof Element ? e.target.closest('[data-tl-lanes]') : null;
   const tip = document.querySelector('[data-tl-tip]');
   if (tip) { tip.hidden = true; delete tip.dataset.pinned; }
@@ -921,19 +1182,20 @@ document.addEventListener('pointerdown', e => {
   }
   tlCancelGesture();
   const initialWindow = { ...tlWindow() };
-  const g = { window: initialWindow, id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, currentX: e.clientX, start: tlTimeAt(lanes, e.clientX), current: tlTimeAt(lanes, e.clientX), armed: e.pointerType !== 'touch', moved: false, timer: 0 };
+  const g = { labelOnly:!!labelOnly, window: initialWindow, id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, currentX: e.clientX, start: tlTimeAt(lanes, e.clientX), current: tlTimeAt(lanes, e.clientX), armed: e.pointerType !== 'touch', moved: false, timer: 0 };
   tlGesture = g;
   ACT.dragWindow = initialWindow;
   ACT.dragRange = dataRange;
-  if (e.pointerType === 'touch') {
-    g.timer = setTimeout(() => {
+  if (e.pointerType !== 'touch' || !labelOnly) {
+    if (e.pointerType === 'touch') g.timer = setTimeout(() => {
       if (tlGesture !== g) return;
       g.armed = true; g.timer = 0;
       document.getElementById('timeline')?.classList.add('tl-selecting');
       tlSelection(g);
     }, 300);
-  } else {
+    else {
     try { lanes.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
+    }
   }
 });
 document.addEventListener('pointermove', e => {
@@ -957,8 +1219,35 @@ document.addEventListener('pointermove', e => {
   if (g && g.id === e.pointerId && lanes) {
     g.currentX = e.clientX;
     const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
-    if (!g.armed) {
-      if (Math.hypot(dx, dy) >= 8) tlCancelGesture();
+    if (g.type === 'touch' && g.mode === 'vertical') return;
+    if (g.type === 'touch' && !g.armed && !g.mode) {
+      if (Math.hypot(dx, dy) < 10) return;
+      clearTimeout(g.timer); g.timer = 0;
+      if (dx > dy) {
+        g.mode = 'pan';
+        ACT.dragWindow = null;
+        g.plotWidth = Math.max(1, tlPlot(lanes).width);
+        g.lastX = g.x; g.lastTime = performance.now(); g.velocity = 0;
+        try { lanes.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
+      } else {
+        g.mode = 'vertical';
+        ACT.dragWindow = null;
+        paintTimeline();
+        return;
+      }
+    }
+    if (g.mode === 'pan') {
+      const now = performance.now(), elapsed = now - g.lastTime;
+      if (elapsed > 0) {
+        const velocity = (e.clientX - g.lastX) / elapsed;
+        g.velocity = g.velocity ? g.velocity * .35 + velocity * .65 : velocity;
+      }
+      g.lastX = e.clientX; g.lastTime = now;
+      const width = g.window.end - g.window.start;
+      const current = ACT.zoom && ACT.zoom.range === dataRange ? ACT.zoom : g.window;
+      const wanted = g.window.start - (e.clientX - g.x) / g.plotWidth * width;
+      tlPan(Math.round(wanted - current.start), g);
+      if (e.cancelable) e.preventDefault();
       return;
     }
     if (g.moved || dx >= 6) {
@@ -989,6 +1278,19 @@ document.addEventListener('pointerup', e => {
   if (!g || g.id !== e.pointerId) return;
   tlCancelGesture();
   const lanes = document.querySelector('[data-tl-lanes]'); if (!lanes) return;
+  if (g.mode === 'pan' || g.mode === 'vertical') {
+    tlPanSuppressClick = Date.now() + 700;
+    paintTimeline();
+    if (g.mode === 'pan') {
+      const width = g.window.end - g.window.start;
+      const current = ACT.zoom && ACT.zoom.range === dataRange ? ACT.zoom : g.window;
+      const wanted = g.window.start - (e.clientX - g.x) / g.plotWidth * width;
+      tlPan(Math.round(wanted - current.start), g);
+      tlPanMomentum(g);
+    }
+    return;
+  }
+  if (g.labelOnly) { paintTimeline(); return; }
   if (g.moved) {
     const end = g.window.start + tlFraction(lanes, e.clientX) * (g.window.end - g.window.start);
     let a = Math.min(g.start, end), b = Math.max(g.start, end);
@@ -1015,7 +1317,7 @@ document.addEventListener('pointercancel', e => {
 });
 addEventListener('blur', () => { tlTouches.clear(); tlPinch = null; tlCancelGesture(); });
 document.addEventListener('touchmove', e => {
-  if (e.touches.length && (tlPinch || (tlGesture && tlGesture.type === 'touch' && tlGesture.armed) ||
+  if (e.touches.length && (tlPinch || (tlGesture && tlGesture.type === 'touch' && (tlGesture.armed || tlGesture.mode === 'pan')) ||
       (e.touches.length > 1 && e.target instanceof Element && e.target.closest('[data-tl-lanes]')))) {
     if (e.cancelable) e.preventDefault();
   }
@@ -1032,8 +1334,30 @@ document.addEventListener('contextmenu', e => {
 document.addEventListener('gesturestart', e => {
   if (e.target instanceof Element && e.target.closest('[data-tl-lanes]')) e.preventDefault();
 });
+document.addEventListener('click', e => {
+  if (tlPanSuppressClick && Date.now() < tlPanSuppressClick && e.detail > 0 &&
+      e.target instanceof Element && e.target.closest('#timeline [data-tl-lanes]')) {
+    tlPanSuppressClick = 0;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+
 document.addEventListener('wheel', e => {
   const lanes = e.target instanceof Element ? e.target.closest('[data-tl-lanes]') : null;
+  if (lanes && !(e.ctrlKey || e.metaKey)) {
+    const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? Math.max(1, tlPlot(lanes).width) : 1;
+    let delta = 0;
+    if (e.shiftKey) delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) || e.deltaX;
+    else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) delta = e.deltaX;
+    if (delta) {
+      e.preventDefault();
+      tlStopPanMomentum();
+      const w = tlWindow();
+      tlPan(Math.round(delta * scale / Math.max(1, tlPlot(lanes).width) * (w.end - w.start)));
+    }
+    return;
+  }
   if (!lanes || !(e.ctrlKey || e.metaKey)) return;
   e.preventDefault();
   const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
@@ -1042,6 +1366,17 @@ document.addEventListener('wheel', e => {
   tlZoom(factor, tlFraction(lanes, e.clientX), tlWheelGroup);
 }, { passive: false });
 addEventListener('resize', () => { if (document.getElementById('timeline')) { tlPaintCursor(); tlPaintAxis(); } });
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (view !== 'overview' || !(e.target instanceof Element) || !e.target.matches('#timeline [data-tl-lanes]')) return;
+  if ((typeof sheet !== 'undefined' && sheet) || (typeof palette !== 'undefined' && palette) || (typeof stack !== 'undefined' && stack.length)) return;
+  tlStopPanMomentum();
+  const w = tlWindow();
+  tlPan((e.key === 'ArrowLeft' ? -1 : 1) * (w.end - w.start) / 2);
+  e.preventDefault();
+  e.stopImmediatePropagation();
+});
+
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || view !== 'overview' || !ACT.open || !document.getElementById('timeline')) return;
   if (typeof sheet !== 'undefined' && sheet) return;
@@ -1259,7 +1594,8 @@ document.addEventListener('pointermove', e => {
     const lanes = document.querySelector('#timeline [data-tl-lanes]');
     const pw = lanes ? tlPlot(lanes).width : 1;
     const shift = -dx / Math.max(1, pw) * span;
-    tlSetWindow(w.start + shift, w.end + shift, g);
+    const current = tlWindow();
+    tlPan(Math.round(w.start + shift - current.start), g);
   }
   if (e.cancelable) e.preventDefault();
 });

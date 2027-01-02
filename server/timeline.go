@@ -173,7 +173,79 @@ func timelineRetentionOf(ctx context.Context, h *History) []timelineRetention {
 	return out
 }
 
+// timelineWindow loads only the buckets revealed by panning.
+func (s *Server) timelineWindow(w http.ResponseWriter, r *http.Request) {
+	from, err1 := time.Parse(time.RFC3339Nano, r.URL.Query().Get("from"))
+	to, err2 := time.Parse(time.RFC3339Nano, r.URL.Query().Get("to"))
+	if err1 != nil || err2 != nil || !from.Before(to) || to.Sub(from) > activityWindow {
+		fail(w, http.StatusBadRequest, errors.New("from and to must be RFC 3339 times, with to after from and at most 30 days later"))
+		return
+	}
+	c := &s.timelineCache
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := r.Context().Err(); err != nil {
+		fail(w, http.StatusServiceUnavailable, err)
+		return
+	}
+	now := time.Now().UTC()
+	from, to = from.UTC(), to.UTC()
+	if to.After(now) {
+		to = now
+	}
+	if limit := now.Add(-activityWindow); from.Before(limit) {
+		from = limit
+	}
+	if !from.Before(to) {
+		fail(w, http.StatusBadRequest, errors.New("the window must be within the last 30 days"))
+		return
+	}
+	var best *timelineData
+	for k, d := range c.data {
+		if _, ok := timelineRanges[k]; !ok {
+			continue
+		}
+		if now.Sub(d.To) > timelineTTL || d.Truncated || len(d.Warnings) > 0 || d.Memory {
+			continue
+		}
+		if !d.From.After(from) && !d.To.Before(to) {
+			best = d
+			break
+		}
+	}
+	if best == nil {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
+		defer cancel()
+		best = s.buildTimeline(ctx, to, to.Sub(from))
+		writeJSON(w, http.StatusOK, best)
+		return
+	}
+	out := *best
+	out.From, out.To = from, to
+	out.Events = []V5Event{}
+	for _, e := range best.Events {
+		if !e.Ts.Before(from) && !e.Ts.After(to) {
+			out.Events = append(out.Events, e)
+		}
+	}
+	out.Earliest = nil
+	if len(out.Events) > 0 {
+		t := out.Events[0].Ts
+		for _, e := range out.Events {
+			if e.Ts.Before(t) {
+				t = e.Ts
+			}
+		}
+		out.Earliest = &t
+	}
+	writeJSON(w, http.StatusOK, &out)
+}
+
 func (s *Server) timeline(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("from") || r.URL.Query().Has("to") {
+		s.timelineWindow(w, r)
+		return
+	}
 	name := orDefault(r.URL.Query().Get("range"), "7d")
 	span, ok := timelineRanges[name]
 	if !ok {

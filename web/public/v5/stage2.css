@@ -599,3 +599,17 @@ html.narrow .timeline .tla-pop-list button{min-height:36px;font-size:13px}
  html.narrow .timeline .tl-lane.tl-agent-lane{height:22px}
  html.narrow .timeline .tl-agent-lane button{line-height:22px}
 }
+
+/* Moving the timeline without changing its zoom */
+.timeline .tl-lanes:focus{outline:none}
+.timeline .tl-lanes:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.timeline .tl-head .tl-panbtn{font-weight:500;color:var(--ink)}
+@media(max-width:699px){
+ html.narrow #page .timeline .tl-head .tl-zoom{display:flex;flex:0 0 auto;flex-wrap:nowrap;width:auto;gap:3px}
+ html.narrow #page .timeline .tl-head .tl-zoom .pill{flex:none;width:auto;min-width:0;padding-left:6px;padding-right:6px}
+ html.narrow #page .timeline .tl-head .tl-zoom .tl-zbtn{width:27px;padding:0}
+ html.narrow .timeline .tl-head .tl-recorded{padding-left:7px;padding-right:7px}
+}
+@media(max-width:359px){
+ html.narrow #page .timeline .tl-head .tl-zoom{flex:1 0 100%}
+}
