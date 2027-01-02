@@ -21,7 +21,7 @@ for (const [who, me] of [['not configured', { configured: false }], ['visitor', 
     if (u === '/api/v5') return r.fulfill({ json: v5 })
     if (u === '/api/auth/me') return r.fulfill({ json: { name: '', signedIn: false, admin: false, ...me } })
     if (u === '/api/factory/demo') return r.fulfill({ json: { running: false, configured: true, steps: [], mode: '' } })
-    if (u === '/api/factory/ask') return r.fulfill({ json: { sql: 'SELECT 1', columns: ['n'], rows: [{ n: 1 }] } })
+    if (u === '/api/factory/ask') return r.fulfill({ json: { answer: 'There was 1 recorded call.', columns: ['n'], rows: [{ n: 1 }] } })
     if (u === '/api/fixit/plan') return r.fulfill({ json: { issue: 'x', where: 'cluster-gateway', whereLabel: 'in-cluster', summary: 'PLAN', notes: [], dryRun: {} } })
     if (u === '/api/fixit/check') return r.fulfill({ json: { fixed: true, detail: 'd' } })
     if (u === '/api/fixit/verify') { polls++; return m === 'POST' ? r.fulfill({ status: 202, json: { agent: 'a1', running: true, phase: 'p', steps: [] } }) : r.fulfill({ json: { agent: 'a1', running: polls < 5, phase: 'p', steps: [] } }) }
@@ -35,7 +35,7 @@ for (const [who, me] of [['not configured', { configured: false }], ['visitor', 
   await p.evaluate(() => FACTORY.open('ask')); await waitSettled(p, 300)
   await p.fill('#fxbody [data-fxset="q"]', 'q')
   ok(who + ': ask button', await p.locator('#fxask button').isDisabled() === !admin)
-  if (admin) { await p.click('#fxask button'); await waitSettled(p, 400); ok('ask answers', /Result, 1 rows/i.test(await p.locator('#fxbody').innerText())) }
+  if (admin) { await p.click('#fxask button'); await waitSettled(p, 400); ok('ask answers', /There was 1 recorded call/.test(await p.locator('#fxbody').innerText())) }
   await p.evaluate(() => { FACTORY.state.open && document.querySelector('#fx [data-fx=close]').click(); openFixit({ ns: 'n1', step: 2 }) })
   const ids = await p.locator('#fixit [data-issue]').evaluateAll(l => l.map(e => e.dataset.issue))
   ok(who + ': limit by reason, tool by the rest', ids.includes('limit') && ids.filter(x => x === 'tool').length === 1, ids.join())
