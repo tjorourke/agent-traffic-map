@@ -93,6 +93,11 @@ for (const [width, height] of [[1024, 720], [1440, 900], [390, 844]]) {
       ok(name + ': table', /delete_pipeline/.test(await p.locator('#askresult table').innerText()))
       await noSQL('table')
       await fits('table')
+      const tableFit = await p.evaluate(() => [...document.querySelectorAll('#askresult .fx-ask-table')].every(e => {
+        const r = document.querySelector('#askresult').getBoundingClientRect(), b = e.getBoundingClientRect()
+        return b.right <= r.right + 1 && e.scrollWidth <= e.clientWidth + 1
+      }))
+      ok(name + ': every table column is visible', tableFit)
       if (shots) await p.screenshot({ path: shots + '/local-' + width + '-' + theme + '-table.png' })
 
       mode = 'empty'

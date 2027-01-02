@@ -417,7 +417,8 @@
         return '<li><span class="fx-ask-cat">' + esc(category) + '</span><span class="fx-ask-track" aria-hidden="true"><i style="width:' + width.toFixed(2) + '%"></i></span><span class="fx-ask-num">' + esc(askDisplay(n, cols[num])) + '</span></li>';
       }).join('') + '</ul>' + (rows.length > shown.length ? '<p class="fx-note">Showing the first 10 of ' + fmt(rows.length) + ' results.</p>' : '') + '</figure>';
     } else if (rows.length) {
-      const grid = list => '<div class="fx-ask-table">' + table(cols.map(c => esc(askLabel(c))), list.map(r => cols.map(c => esc(askDisplay(r[c], c)))), '') + '</div>';
+      const grid = list => '<div class="fx-ask-table fx-scroll"><table class="fx-t"><thead><tr>' + cols.map(c => '<th scope="col">' + esc(askLabel(c)) + '</th>').join('') + '</tr></thead><tbody>' +
+        list.map(r => '<tr>' + cols.map(c => '<td data-label="' + esc(askLabel(c)) + '">' + esc(askDisplay(r[c], c)) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
       details = grid(rows.slice(0, 10));
       if (rows.length > 10) details += '<details class="fx-ask-more"><summary>Show the other ' + fmt(rows.length - 10) + ' results</summary>' + grid(rows.slice(10)) + '</details>';
     }
