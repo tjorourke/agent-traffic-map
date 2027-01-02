@@ -75,6 +75,7 @@ const read = page => page.evaluate(() => {
     note: document.querySelector('[data-tl-topo-note]')?.textContent || '',
     rows: rows.length, lifecycle: rows.filter(e => e[4] === 3 || !e[5]).length, requests: rows.filter(e => e[4] !== 3 && e[5]).length,
     eventNames: [...document.querySelectorAll('#evlist .evrow b')].map(e => e.textContent),
+    rowAgents: [...new Set(rows.map(e => e[1]))],
     total: model.total, routeAgents: model.agents,
     topoIds, topoIdle: toggle('.topo [data-tla-idle]'), listIdle: toggle('#page > .agents [data-tla-idle]'),
     listIds: agItems.filter(i => i.a).map(i => i.a.id),
@@ -147,6 +148,41 @@ try {
       assert.ok(s.eventNames.some(n => n === 'Direct call (no agent)'), label + ': window 2 Events names those calls as not from an agent ' + JSON.stringify(s.eventNames));
       assert.ok(s.topoIdle.startsWith('Show '), label + ': window 2 topology offers idle agents ' + s.topoIdle);
       await shot('w2');
+
+      // Tom's second window, 2 Jan 09:09 to 09:19: sandbox lifecycle events for four agents,
+      // plus MCP requests whose caller is not an agent. A wider zoom puts both in one playhead interval.
+      await page.evaluate(([s, e, t]) => {
+        tlBackLive(); tlResetZoom();
+        tlSetWindow(s, e);
+        tlScrub(t);
+      }, [at('2027-01-02T05:15:05Z'), at('2027-01-02T05:15:05Z') + 14.2 * 3600e3, at('2027-01-02T09:15:00Z')]);
+      await waitSettled(page, 400);
+      s = await read(page);
+      agree(s, 'mixed window');
+      assert.ok(s.total > 0, label + ': mixed window has gateway requests ' + JSON.stringify(s));
+      assert.ok(s.routeAgents.length && s.routeAgents.every(a => a === 'not-an-agent'), label + ': mixed window requests are not from an agent ' + JSON.stringify(s.routeAgents));
+      assert.ok(s.rowAgents.includes('not-an-agent'), label + ': mixed window Events includes the requests recorded without an agent ' + JSON.stringify(s.rowAgents));
+      assert.ok(s.rowAgents.some(a => a !== 'not-an-agent'), label + ': mixed window Events also lists agents with lifecycle events ' + JSON.stringify(s.rowAgents));
+      assert.match(s.note, /none from an agent/, label + ': mixed window banner says the requests are not from an agent: ' + s.note);
+      assert.ok(s.topoIds.includes('not-an-agent'), label + ': mixed window draws the unresolved source ' + JSON.stringify(s.topoIds));
+      assert.ok(s.lines > 0, label + ': mixed window draws the line through the gateway');
+      assert.ok(s.topoIdle.startsWith('Show ') && s.topoIdle === s.listIdle, label + ': mixed window hides idle agents in the topology and the list ' + JSON.stringify({ topo: s.topoIdle, list: s.listIdle }));
+      assert.ok(s.topoIds.length < 45, label + ': mixed window topology hides idle agents ' + JSON.stringify(s.topoIds));
+      await shot('w2-mixed');
+
+      // An interval with no events hides every agent, and says so rather than blaming the filter.
+      await page.evaluate(([s, e, t]) => {
+        tlBackLive(); tlResetZoom();
+        tlSetWindow(s, e);
+        tlScrub(t);
+      }, [at('2027-01-02T05:15:05Z'), at('2027-01-02T17:37:09Z'), at('2027-01-02T08:43:59Z')]);
+      await waitSettled(page, 400);
+      const empty = await page.evaluate(() => ({ rows: tlBucketRows().length, text: document.querySelector('#topo')?.textContent || '', shown: document.querySelectorAll('#topo [data-open^="agent:"]').length }));
+      if (empty.rows === 0) {
+        assert.equal(empty.shown, 0, label + ': empty interval hides idle agents');
+        assert.ok(empty.text.includes('No agents active in this window'), label + ': empty interval says no agents were active: ' + empty.text.slice(0, 200));
+        assert.ok(!empty.text.includes('No agent matches the filter'), label + ': empty interval does not blame the filter');
+      }
 
       await page.evaluate(() => { tlResetZoom(); });
       await waitSettled(page, 300);

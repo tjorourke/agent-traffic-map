@@ -1567,6 +1567,7 @@ function topology() {
     if (loading) text += ' · Loading history...';
     else if (!rows.length) text += ' · Nothing happened at this time.';
     else if (!requests) text = 'Replay · ' + tlWindowShort(bucket) + ' · ' + plural(rows.length, 'event') + ', none through the gateway.';
+    else if (ROUTES.length && ROUTES.every(r => r.agent === OUTSIDERS)) text += ' · none from an agent';
     const note = '<div class="tl-topo-note' + (!rows.length ? ' tl-topo-empty' : '') + '" data-tl-topo-note data-start="' + Math.round(bucket.start) + '" data-end="' + Math.round(bucket.end) + '" data-events="' + rows.length + '">' + esc(text) + '</div>';
     const at = html.indexOf('<div class="topoctl">');
     return at >= 0 ? html.slice(0, at) + note + html.slice(at) : html;
