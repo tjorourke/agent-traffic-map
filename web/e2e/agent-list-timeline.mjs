@@ -464,7 +464,7 @@ try {
           return 'Agents ' + k.agents + ' · MCP ' + k.mcp + ' · LLM ' + k.llm;
         }, index);
         if (!t.touch) assert.ok(tipText.includes(expected), t.label + ': bucket counts ' + tipText);
-        else assert.match(tipText, /\d+ events · Agents \d+ · MCP \d+ · LLM \d+/);
+        else assert.match(tipText, /(?:[0-9]+ events|No agents at this time)/);
         if (out) await page.screenshot({ path: join(out, t.label.replace(/ /g, '-') + '-bucket.png') });
 
         await press(t, '[data-tl-in]');

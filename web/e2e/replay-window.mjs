@@ -103,12 +103,12 @@ async function state(page) {
 }
 
 
-async function zoomedReplay(page, f, liveSite, label, shot) {
-  const times = liveSite ? {
+async function zoomedReplay(page, f, liveSite, label, shot, secondary = null) {
+  const times = secondary || (liveSite ? {
     start:Date.parse('2027-01-01T11:28:00Z'),
     busy:Date.parse('2027-01-01T11:36:30Z'),
     empty:Date.parse('2027-01-01T11:42:43Z')
-  } : f.zoomWindow;
+  } : f.zoomWindow);
   const previous = await page.evaluate(() => ({ grouped:TG.grouped, speed:ACT.speed }));
   const read = () => page.evaluate(() => {
     window.frame?.(7);
@@ -153,7 +153,9 @@ async function zoomedReplay(page, f, liveSite, label, shot) {
       tlSetWindow(times.start, times.start + 15 * 60000, null, true);
       let at = times.busy;
       if (!tlBucketRows().some(e => e[5] && e[4] !== 3)) {
-        const e = tlReplayRows().filter(e => tlTs(e) >= times.start && tlTs(e) < times.start + 15 * 60000 && e[5] && e[4] !== 3 && A[e[1]])
+        let e = tlReplayRows().filter(e => tlTs(e) >= times.start && tlTs(e) < times.start + 15 * 60000 && e[5] && e[4] !== 3 && A[e[1]])
+          .sort((a, b) => Math.abs(tlTs(a) - times.busy) - Math.abs(tlTs(b) - times.busy))[0];
+        if (!e) e = tlReplayRows().filter(e => tlTs(e) >= times.start && tlTs(e) < times.start + 15 * 60000)
           .sort((a, b) => Math.abs(tlTs(a) - times.busy) - Math.abs(tlTs(b) - times.busy))[0];
         if (e) at = tlTs(e);
       }
@@ -170,7 +172,11 @@ async function zoomedReplay(page, f, liveSite, label, shot) {
     const name = label + (grouped ? ' namespaces' : ' agents');
     assert.equal(active.width, 15 * 60000, name + ': zoomed to 15 minutes');
     assert.ok(active.events > 0, name + ': zoomed busy bucket has events');
-    assert.ok(active.replayDots > 0, name + ': zoomed busy bucket shows replay packets ' + JSON.stringify(active));
+    if (liveSite && !secondary && active.info.total === 0) {
+      assert.equal(active.pixels, 0, name + ': lifecycle events alone do not move packets');
+      assert.match(active.note, /No requests at this time/);
+      assert.deepEqual(active.pills, []);
+    } else assert.ok(active.replayDots > 0, name + ': zoomed busy bucket shows replay packets ' + JSON.stringify(active));
     assert.ok(!active.destinations.some(d => /(?:^|\s)(7d|24h|1h|30d)$/.test(d.text)), name + ': destination cards do not show the whole range');
     for (const d of active.destinations) {
       assert.equal(d.count, active.info.destinations[d.id] + ' req', name + ': destination count matches the current bucket ' + JSON.stringify(d));
@@ -390,6 +396,30 @@ try {
       await shot('month', '#timeline');
 
       await zoomedReplay(page, f, !server, label, shot);
+      if (!server) {
+        const secondary = await page.evaluate(() => {
+          const rows = tlReplayRows().filter(e => e.routeInfo && A[e.routeInfo.agent] && Date.now() - tlTs(e) < 6 * 86400e3);
+          const historical = r => r.historicalGateway || DEST[r.to]?.historicalGateway || ROUTES.some(x => x.historicalGateway && x.to === r.to);
+          const drawable = rows.filter(e => e[1] === e.routeInfo.agent && A[e[1]] && !historical(e.routeInfo));
+          const preferred = drawable.find(e => !e.routeInfo.bypass && e.routeInfo.kind !== 'egress' && (e.routeInfo.via || []).length &&
+            !String(e.routeInfo.agent).startsWith('workload:') && e.routeInfo.agent !== 'not-an-agent') || drawable.find(e => (e.routeInfo.via || []).length) || rows[0];
+          if (!preferred) return null;
+          const busy = tlTs(preferred), start = busy - 8 * 60000;
+          return { start, busy, empty:null };
+        });
+        assert.ok(secondary, label + ': live data has a request for the additional 15-minute window');
+        secondary.empty = await page.evaluate(t => {
+          tlScrub(t.busy); tlSetWindow(t.start, t.start + 15 * 60000, null, true);
+          const w = tlWindow(), n = tlBuckets(), span = (w.end - w.start) / n;
+          for (let i = n - 2; i > 0; i--) {
+            const at = w.start + (i + .5) * span;
+            if (at > t.busy + span && !tlReplayRows().some(e => tlTs(e) >= w.start + i * span && tlTs(e) < w.start + (i + 1) * span)) return at;
+          }
+          return null;
+        }, secondary);
+        assert.ok(secondary.empty, label + ': additional window has an empty later bucket');
+        await zoomedReplay(page, f, true, label, (name, selector) => shot('request-' + name, selector), secondary);
+      }
 
       // Every zoom-out control reaches the month level.
       await page.evaluate(() => tlResetZoom());
