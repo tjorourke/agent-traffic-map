@@ -31,7 +31,19 @@ function setHistory(on) { HIST = !!on; histSave(); repaintTopo(); document.query
 const histToggle = () => liveLines() ? `<button type="button" class="pill histtoggle${HIST ? ' on' : ''}" data-history aria-pressed="${HIST}" title="${HIST ? 'Hide' : 'Draw'} the paths used in the ${M.span} as faded, still lines. Lines with moving dots are requests from the last ${LIVE_SECS} seconds">${ic('clock', 'width:13px;height:13px')}Show traffic history</button>` : '';
 /* What the lines stand for, under the controls. */
 const linesNote = n => !liveLines() ? '' : n ? `${plural(n, 'live path')} (last ${LIVE_SECS} s) · counts${HIST ? ' and faded lines' : ''}: ${M.span}` : `counts${HIST ? ' and faded lines' : ''}: ${M.span}`;
-const topoFilter = () => CTX ? [CTX] : AG.q.trim() || AG.sel.length ? matchAgents().map(a => a.id) : null;
+/* The Topology's own search, beside its Agents / Namespaces switch. It matches an agent's name, namespace or
+   kagent instance, and narrows only the Topology. It is kept in the address (?topoq=) across refreshes. */
+const TQ = { q: new URLSearchParams(location.search).get('topoq') || '' };
+function tqSave() {
+  const u = new URL(location.href); TQ.q.trim() ? u.searchParams.set('topoq', TQ.q.trim()) : u.searchParams.delete('topoq');
+  if (u.href !== location.href) history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+const tqMatch = a => { const q = TQ.q.trim().toLowerCase(); return !q || [a.name, a.namespace, a.instance].some(v => String(v || '').toLowerCase().includes(q)); };
+const topoFilter = () => {
+  const base = CTX ? [CTX] : AG.q.trim() || AG.sel.length ? matchAgents().map(a => a.id) : null;
+  if (!TQ.q.trim()) return base;
+  return (base ? base.map(id => A[id]).filter(Boolean) : AGENTS).filter(tqMatch).map(a => a.id);
+};
 const topoAgents = () => { const f = topoFilter(); return f ? f.map(id => A[id]).filter(Boolean) : AGENTS; };
 const topoForced = () => AGENTS.length > TOPO_FORCE;
 const lodOn = () => { const f = topoFilter(); return f ? f.length > TOPO_FORCE : topoForced() || (TG.grouped && AGENTS.length > 1); };
@@ -173,7 +185,7 @@ function liveGatewayModal(id) {
   if (!D.gateways.some(x => x.id === id)) id = GW;
   const g = D.gateways.find(x => x.id === id), R = gwRoutes(id), here = deniedAt(id), dests = Object.keys(DEST).filter(k => R.some(r => r.to === k));
   return { w: 1320, c: 'var(--accent)', label: 'agentgateway', html: wrap(`
-    ${head('gate', esc(gwLabel(g)), `carries ${carries(g)} · ${esc(g.sub)} · ${g.how}`, (g.kind === 'external' ? (g.error ? badge('admin unreachable', 'var(--red)') : badge('admin read ok', 'var(--ok)')) : '') + (typeof gatewayUiLink === 'function' ? gatewayUiLink(g) : ''))}
+    ${head('gate', esc(gwLabel(g)), `carries ${carries(g)} · ${esc(g.sub)}${D.gateways.length === 1 && g.kind === 'external' ? '' : ' · ' + g.how}`, (g.kind === 'external' ? (g.error ? badge('admin unreachable', 'var(--red)') : badge('admin read ok', 'var(--ok)')) : '') + (typeof gatewayUiLink === 'function' ? gatewayUiLink(g) : ''))}
     ${stats([[callsOf(R), `Requests, ${spanText()}`, '', 'seen by this app'], [denOf(here), 'Denied here', denOf(here) ? 'var(--red)' : ''], [agentsIn(R).filter(a => a.id !== OUTSIDERS).length, 'Agents sending requests'], [g.policies.length, 'Policies']])}
     ${g.kind !== 'external' ? '' : CTX ? '<div class="tile muted" style="margin-top:12px">This gateway’s own counters (routes, backends, responses since it started) are not split by caller, so they are hidden while the page is filtered to one agent. A call is given to an agent here only when it shares a trace id with that agent.</div>' : summaryBlock(g)}
     ${section('Policies')}<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-height:190px;overflow:auto">${g.policies.map(p => `<div class="tile" style="padding:9px 12px" ${open(`policy:${id}:${p.name}`)}><div class="row sp"><b>${esc(p.name)}</b><span class="faint">›</span></div><div class="muted" style="font-size:12px">${esc(p.type)}${p.stat ? ' · ' + p.stat : ''}</div></div>`).join('') || '<div class="tile muted">None read.</div>'}</div>
@@ -181,6 +193,7 @@ function liveGatewayModal(id) {
       <div>${section('Agents sending requests')}${tileOf(agentLines(gwSeen(id)) || '<div class="empty" style="margin:10px">None in this window.</div>')}</div>
       <div>${section('Destinations')}${tileOf(dests.slice(0, 8).map(k => line({ key: destKey(k), icon: DEST[k].icon, name: destName(k), sub: DEST[k].sub, right: `<b>${fmtN(callsOf(R.filter(r => r.to === k)))}</b> requests` })).join('') || '<div class="empty" style="margin:10px">None in this window.</div>')}</div>
     </div>
+    ${(() => { const H = ROUTES.filter(r => r.historicalGateway); return H.length && (D.gateways.length === 1 || D.gateways.find(x => x.kind === 'external')?.id === g.id) ? section('History') + '<div class="tile" data-gateway-history>' + esc(reqs(callsOf(H))) + ' to agentgateway, ' + fmtN(denOf(H)) + ' denied · ' + esc(M.span || '') + '<div class="muted" style="margin-top:6px">' + [...new Set(H.map(r => r.agent))].map(id => esc(A[id]?.name || id) + ': ' + esc(reqs(callsOf(H.filter(r => r.agent === id))))).join('<br>') + '</div></div>' : ''; })()}
     ${section('Traces') + tileOf(line({ key: 'trace:0', icon: 'pulse', name: 'One request, from the agent through the gateway', sub: M.traces.length ? `${plural(M.traces.length, 'joined trace')}` : esc(M.traceNote), right: 'open' }))}`) };
 }
 /* What each kind of policy on the gateway does. The names are the gateway's own. */

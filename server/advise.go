@@ -197,7 +197,7 @@ func advise(v V5, l Lister, events []Event, exposures []Exposure) []Advisory {
 	bypass := map[string]int{}
 	hosts := map[string][]string{}
 	for _, r := range v.Routes {
-		if r.Bypass && objs[r.Agent] != nil {
+		if r.Bypass && !r.HistoricalGateway && objs[r.Agent] != nil {
 			bypass[r.Agent] += r.Calls
 			if !slices.Contains(hosts[r.Agent], r.Item) {
 				hosts[r.Agent] = append(hosts[r.Agent], r.Item)

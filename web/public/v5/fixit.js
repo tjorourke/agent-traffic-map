@@ -68,6 +68,14 @@ function fixIssues() {
 let fixCache = null, fixFor = null;
 const fixAll = () => { if (fixFor !== ROUTES) { fixFor = ROUTES; fixCache = fixIssues(); } return fixCache; };
 const nsIssueCount = ns => { let n = 0; for (const [id, l] of fixAll()) if (A[id]?.namespace === ns) n += l.length; return n; };
+const nsIssueWhy = ns => {
+  const kinds = new Map();
+  for (const [id, l] of fixAll()) if (A[id]?.namespace === ns) for (const x of l) kinds.set(x.id, (kinds.get(x.id) || 0) + 1);
+  const label = { bypass: 'bypass', egress: 'egress blocked', limit: 'limit', guard: 'prompt guard', tool: 'denied', 'key-env': 'key in environment', 'no-tool-rules': 'no tool rules', 'no-rate-limit': 'no rate limit', advice: 'advice' };
+  const parts = [...kinds].map(([k, n]) => `${n} ${label[k] || k}`);
+  const total = parts.length ? [...kinds.values()].reduce((a, b) => a + b, 0) : 0;
+  return total ? `${total} ${total === 1 ? 'issue' : 'issues'}: ${parts.join(', ')}` : '';
+};
 const agentIssueCount = id => (fixAll().get(id) || []).length;
 
 function fixNamespaces() {

@@ -31,7 +31,8 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   const shot = async n => { if (out) await page.screenshot({ path: `${out}/${name}-${n}.png` }) }
-  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200) }
+  // These checks use the diagram, which a phone opens from its default readable list.
+  const up = async () => { await page.waitForFunction(() => window.ready && window.FACTORY, null, { timeout: 60000 }); await waitSettled(page, 1200); if (phone && await page.locator('.topomobile [data-phone-diagram]').count()) { await page.locator('.topomobile [data-phone-diagram]').tap(); await waitSettled(page, 300) } }
   const settle = async () => { await waitSettled(page, 450); await page.waitForFunction(() => !CTX || mode !== 'live' || (liveScoped && liveScoped.agentFilter === CTX), null, { timeout: 30000 }); await waitSettled(page, 700) }
   const st = () => page.evaluate(() => ({ ctx: CTX, modals: stack.length, key: stack[stack.length - 1]?.key || '' }))
   const closeAll = async () => { await page.evaluate(() => { closeAll(); setContext(null) }); await settle() }
@@ -138,7 +139,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
     ok(c.tiles[0]?.includes(bw.n.toLocaleString('en-GB')) && /Requests/.test(c.tiles[0]), `request count ${bw.n}: ${c.tiles[0]}`)
     ok(/Denied/.test(c.tiles[1]) && c.tiles[1].includes(String(bw.den)), `denied count ${bw.den}: ${c.tiles[1]}`)
     ok(/Last seen/.test(c.tiles[2]) && !/undefined|Invalid|NaN/.test(c.tiles[2]), `last seen: ${c.tiles[2]}`)
-    ok(/What was called directly/.test(c.bypass) && /Policies skipped/.test(c.bypass), 'it explains what was called directly and which policies were skipped')
+    ok(/What was called directly/.test(c.bypass) && /Policies skipped|Policies that would have applied/.test(c.bypass), 'it explains what was called directly and which policies would have applied')
     ok(local ? c.pols >= 4 && /jwt-auth/.test(c.bypass) && /tool-authz/.test(c.bypass) : c.pols > 0 || /did not see these requests|never ran/.test(c.bypass), `the skipped policies are listed (${c.pols})`, c.bypass)
     ok(/went round agentgateway/.test(c.text) && /skipped/.test(c.text), 'the path says it went round agentgateway, and the gateway is marked skipped')
     ok(/Recent requests on this path/.test(c.text) && (c.events > 0 || /newest records/.test(c.text)), `recent requests on the path: ${c.events}`)

@@ -145,7 +145,8 @@ func last(s string) string { return s[strings.LastIndex(s, "/")+1:] }
 // proxyEvent maps an agentgateway access record (a ClickHouse or Tempo span, or a
 // Loki line): one from a registered gateway or a discovered in-cluster gateway.
 func proxyEvent(ts time.Time, f map[string]string, source string) (Event, bool) {
-	inCluster := currentRegistry().clusterNames[f["gateway"]]
+	reg := currentRegistry()
+	inCluster := reg.clusterNames[f["gateway"]] || reg.formerClusterName(f["gateway"]) != "" || reg.historicalClusterGateway(f["gateway"])
 	if !(inCluster || clusterTraffic(f)) || f["span.id"]+f["http.path"] == "" {
 		return Event{}, false
 	}
@@ -246,6 +247,7 @@ func proxyEvent(ts time.Time, f map[string]string, source string) (Event, bool) 
 	if e.Guardrail == "reject" {
 		e.Detail = strings.TrimSpace(e.Detail + " prompt guard: reject")
 	}
+	e.SrcAddr = srcAddrOf(f)
 	return e, true
 }
 
@@ -343,6 +345,7 @@ func egressEvent(ts time.Time, f map[string]string) (Event, bool) {
 		_, port, _ = net.SplitHostPort(host)
 	}
 	e.Endpoint = address(orDefault(peer, host), port)
+	e.SrcAddr = srcAddrOf(f)
 	e.RequestPath = stripQuery(f["http.path"])
 	e.classify(nil)
 	kind := "internal"
@@ -472,4 +475,15 @@ func ateletRecord(line string) (*placement, *Event) {
 		TraceID: r.TraceID, FlowType: FlowSubstrate, Session: r.Actor, Atespace: r.Space,
 		Detail: "sandbox " + verb, Source: "loki",
 	}
+}
+
+func srcAddrOf(f map[string]string) string {
+	s := f["src.addr"]
+	if s == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		return host
+	}
+	return s
 }

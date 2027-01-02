@@ -89,16 +89,18 @@ type V5Denied struct {
 }
 
 type V5Route struct {
-	Agent  string    `json:"agent"`
-	To     string    `json:"to"`
-	Kind   string    `json:"kind"` // llm | mcp | a2a | egress
-	Item   string    `json:"item"`
-	Calls  int       `json:"calls"`
-	Via    []string  `json:"via"`
-	Denied *V5Denied `json:"denied,omitempty"`
-	Bypass bool      `json:"bypass,omitempty"`
-	Errors int       `json:"errors,omitempty"`
-	Last   time.Time `json:"last"`
+	Agent             string         `json:"agent"`
+	To                string         `json:"to"`
+	Kind              string         `json:"kind"` // llm | mcp | a2a | egress
+	Item              string         `json:"item"`
+	Calls             int            `json:"calls"`
+	Via               []string       `json:"via"`
+	Denied            *V5Denied      `json:"denied,omitempty"`
+	Bypass            bool           `json:"bypass,omitempty"`
+	Errors            int            `json:"errors,omitempty"`
+	Last              time.Time      `json:"last"`
+	Sources           []CallerSource `json:"sources,omitempty"`
+	HistoricalGateway bool           `json:"historicalGateway,omitempty"`
 }
 
 type V5Event struct {
@@ -115,10 +117,11 @@ type V5Event struct {
 	Ms      int64     `json:"ms,omitempty"`
 	Tokens  int64     `json:"tokens,omitempty"`
 	// Who the gateway says made a model call, and how it knew.
-	AgentID      string `json:"agentId,omitempty"`
-	AgentUID     string `json:"agentUid,omitempty"`
-	AgentSession string `json:"agentSession,omitempty"`
-	Source       string `json:"identitySource,omitempty"`
+	AgentID      string        `json:"agentId,omitempty"`
+	AgentUID     string        `json:"agentUid,omitempty"`
+	AgentSession string        `json:"agentSession,omitempty"`
+	Source       string        `json:"identitySource,omitempty"`
+	Caller       *CallerSource `json:"caller,omitempty"`
 }
 
 type V5Policy struct {
@@ -129,17 +132,19 @@ type V5Policy struct {
 }
 
 type V5Gateway struct {
-	ID       string      `json:"id"`
-	Name     string      `json:"name"`
-	Kind     string      `json:"kind"` // in-cluster | external
-	Detail   string      `json:"detail"`
-	Carries  []string    `json:"carries"` // llm, mcp, a2a: what its routes serve
-	Policies []V5Policy  `json:"policies"`
-	Error    string      `json:"error,omitempty"`
-	Summary  *AGWSummary `json:"summary,omitempty"`
-	Traffic  string      `json:"trafficUrl,omitempty"`
-	Admin    string      `json:"adminUrl,omitempty"`
-	Secret   string      `json:"secretRef,omitempty"`
+	ID            string      `json:"id"`
+	Name          string      `json:"name"`
+	Kind          string      `json:"kind"` // in-cluster | external
+	Detail        string      `json:"detail"`
+	Carries       []string    `json:"carries"` // llm, mcp, a2a: what its routes serve
+	Policies      []V5Policy  `json:"policies"`
+	Error         string      `json:"error,omitempty"`
+	Summary       *AGWSummary `json:"summary,omitempty"`
+	Traffic       string      `json:"trafficUrl,omitempty"`
+	Admin         string      `json:"adminUrl,omitempty"`
+	Secret        string      `json:"secretRef,omitempty"`
+	HistoryCalls  int         `json:"historyCalls,omitempty"`
+	HistoryDenied int         `json:"historyDenied,omitempty"`
 	// UIURL is the gateway's own web UI, for a link. Empty when none is registered.
 	UIURL string `json:"uiUrl,omitempty"`
 }
@@ -818,6 +823,18 @@ func buildV5(in v5Input) V5 {
 				ev.Detail += ", from the agent's span"
 			}
 		}
+		if r.Bypass || who == outsiders {
+			logKind := "gateway"
+			if e.Stage == "egress" {
+				logKind = "egress"
+			}
+			c := resolveCaller(in.lister, e.SrcAddr, e.Ts, logKind)
+			c.FirstSeen, c.LastSeen, c.Count = e.Ts, e.Ts, 1
+			ev.Caller = c
+			if have := routes[key]; have != nil {
+				addCaller(have, c)
+			}
+		}
 		out.Events = append(out.Events, ev)
 	}
 	p95 := func(l []int64) int64 {
@@ -870,10 +887,8 @@ func buildV5(in v5Input) V5 {
 	for _, id := range remoteIDs {
 		out.Agents = append(out.Agents, *agents[id])
 	}
-	if slices.ContainsFunc(out.Routes, func(r V5Route) bool { return r.Agent == outsiders }) {
-		out.Agents = append(out.Agents, V5Agent{ID: outsiders, Name: "Callers that are not agents", Namespace: "outside", Runtime: "people and API clients",
-			State: "n/a", Since: -1, Series: make([]int, buckets), Offers: map[string][]string{}, Env: []string{}, GatewayKey: []string{}, Gateway: []string{}})
-	}
+	placeOutsiders(&out)
+	out.Agents = append(out.Agents, workloadAgents(&out, buckets)...)
 
 	// ---- servers and tool lists ----
 	for id, s := range servers {
@@ -961,7 +976,7 @@ func buildV5(in v5Input) V5 {
 		out.Gateways = append(out.Gateways, g)
 	}
 	for _, x := range in.external {
-		g := V5Gateway{ID: nextID(), Name: x.Name, Kind: "external", Detail: "standalone, outside the cluster", Carries: []string{}, Policies: []V5Policy{},
+		g := V5Gateway{ID: nextID(), Name: x.Name, Kind: "external", Detail: "standalone agentgateway", Carries: []string{}, Policies: []V5Policy{},
 			Error: x.Error, Summary: x.Summary, Traffic: x.TrafficURL, Admin: x.AdminURL, Secret: x.Token.Name, UIURL: linkURL(x.UIURL)}
 		ports, on := []string{}, map[string][]string{}
 		for _, r := range routesOf[x.Name] {
@@ -1012,6 +1027,7 @@ func buildV5(in v5Input) V5 {
 	if unplaced > 0 {
 		gap(strconv.Itoa(unplaced)+" tool calls", "the agent's span names a tool that no MCP server in its spec offers, such as a built-in tool")
 	}
+	markHistoricalGateways(in, &out)
 	return out
 }
 

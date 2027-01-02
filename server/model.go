@@ -49,6 +49,8 @@ type Event struct {
 	Bypass      string    `json:"bypass,omitempty"`    // llm | mcp | external, for a call that skipped agentgateway
 	Gateway     string    `json:"gateway,omitempty"`   // name of the registered gateway that handled it, when the record says
 	Source      string    `json:"source"`              // loki | tempo | clickhouse
+	// SrcAddr is the caller address from the access log (src.addr), without the port.
+	SrcAddr string `json:"srcAddr,omitempty"`
 	// Key is the name of the API key a gateway call arrived with (never the key).
 	Key string `json:"key,omitempty"`
 	// SpiffeID is the actor's full SPIFFE ID, when the record carries it.

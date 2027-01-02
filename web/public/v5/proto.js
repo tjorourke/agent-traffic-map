@@ -29,7 +29,7 @@ const denied = n => `${reqs(n)} denied`;
 const agentsIn = l => { const ids = new Set(l.map(r => r.agent)); return AGENTS.filter(a => ids.has(a.id)); };
 const deniedAgents = l => agentsIn(l.filter(r => r.denied));
 const fromAgents = (l, names = true) => {
-  const all = deniedAgents(l), a = all.filter(x => x.id !== OUTSIDERS), rest = all.length > a.length ? 'callers that are not agents' : '';
+  const all = deniedAgents(l), a = all.filter(x => x.id !== OUTSIDERS), rest = all.length > a.length ? 'direct calls (no agent)' : '';
   const agents = a.length ? `${plural(a.length, 'agent')}${names && a.length <= 3 ? ` (${a.map(x => x.name).join(', ')})` : ''}` : '';
   return all.length ? `from ${[agents, rest].filter(Boolean).join(' and ')}` : '';
 };
@@ -44,7 +44,7 @@ const fromSenders = l => {
     if (a) ids.add(a.instanceKey || [a.issuer || a.instance || '', a.namespace || '', a.name || a.id].join('/'));
   }
   const agents = ids.size ? plural(ids.size, 'agent') : '';
-  const rest = outsiders ? 'callers that are not agents' : '';
+  const rest = outsiders ? 'direct calls (no agent)' : '';
   return ids.size || outsiders ? 'from ' + [agents, rest].filter(Boolean).join(' and ') : '';
 };
 // Card form: "N requests, M denied" then "(from K agents)".
@@ -263,7 +263,7 @@ function topoLayout() {
   const gws = D.gateways, many = gws.length > 1, gi = id => Math.max(0, gws.findIndex(g => g.id === id));
   // The gateway most of a destination's calls went through; one reached only directly comes last.
   const home = d => { const n = new Map(); for (const r of routesTo(d)) if (!offGw(r)) n.set(gwOf(r), (n.get(gwOf(r)) || 0) + r.calls); return n.size ? gi([...n].sort((a, b) => b[1] - a[1])[0][0]) : gws.length; };
-  let ids = Object.keys(DEST).filter(d => isLive() ? calls(d) || DEST[d].type === 'llm' : calls(d));
+  let ids = Object.keys(DEST).filter(d => !DEST[d].historicalGateway && (isLive() ? calls(d) || DEST[d].type === 'llm' : calls(d)));
   const off = d => DEST[d].type === 'bypass' || DEST[d].type === 'egress';
   const keep = [...ids].sort((a, b) => (DEST[b].type === 'llm') - (DEST[a].type === 'llm') || off(b) - off(a) || calls(b) - calls(a));
   const more = keep.length > TOPO.SHOW ? keep.slice(TOPO.SHOW - 1) : [];
@@ -323,9 +323,32 @@ function routePath(L, r, y0, off = 0, denied = false) {
   if (denied) return { p: p + `L${G1[1] - 26},${lane}`, end: [G1[1] - 20, lane] };
   return { p: p + `L${G1[1]},${lane}${bez(G1[1], lane, DX, o.y)}`, end: null };
 }
+/* The Topology search box: a debounced filter by agent name, namespace or kagent instance, with the match count and a clear button. */
+function topoSearch() {
+  const on = !!TQ.q.trim(), total = realAgents().length, n = on ? topoAgents().filter(a => a.id !== OUTSIDERS).length : total;
+  const count = on ? `${fmtN(n)} of ${fmtN(total)}` : `${fmtN(total)}`;
+  return `<div class="toposearch${on ? ' on' : ''}" role="search"><label class="toposearch-box"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><input type="search" data-topoq value="${esc(TQ.q)}" placeholder="Find agents" aria-label="Find agents in the Topology by name, namespace or kagent instance" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-describedby="topoqn"/><button type="button" class="toposearch-clear" data-topoq-clear aria-label="Clear the Topology search" title="Clear (Esc)"${on ? '' : ' hidden'}>&times;</button></label><span class="toposearch-n" id="topoqn" role="status" aria-live="polite" title="${on ? 'Agents matching the Topology search' : 'Agents in the Topology'}">${count}</span></div>`;
+}
+/* Why a kagent instance box says "name clash": the same namespace and agent name exist on another kagent instance. */
+function clashDetail(list) {
+  const out = [];
+  for (const a of list) {
+    if (!a.nameClash) continue;
+    const others = [...new Set(AGENTS.filter(o => o !== a && o.namespace === a.namespace && o.name === a.name && (o.instance || 'default') !== (a.instance || 'default')).map(o => o.instance || 'default'))];
+    out.push(`${a.namespace}/${a.name} is also on ${others.join(' and ') || 'another kagent instance'}`);
+  }
+  return out.length ? 'Name clash: ' + out.join('; ') + '. Each is a separate agent, told apart by its kagent instance.' : '';
+}
 let topoTick = () => {}, TOPO_PARTIAL = false;
+function friendlyInstance(key) {
+  const raw = String(key || 'default');
+  const m = raw.match(/^idp-(.+)-([a-z])$/i);
+  if (!m) return raw;
+  const cluster = (typeof M !== 'undefined' && M && M.cluster) ? M.cluster : ('kind-' + m[1]);
+  return cluster + ' · identity issuer ' + m[2].toUpperCase();
+}
 function instanceHeader(g, clash) {
-  let label = String(g.key || 'default');
+  let label = friendlyInstance(g.key || 'default');
   if (label.includes('://')) {
     try { label = new URL(label).host || label; } catch {}
   } else if (label.includes('/') && g.issuer) {
@@ -362,9 +385,112 @@ function instanceSummary() {
   return `<div class="topoinstances" aria-label="kagent instances">` + [...groups].map(([key, list]) => {
     const shown = list.slice(0, 3);
     const clash = list.some(a => a.nameClash);
-    return `<div class="topoinstance" data-summary-instance="${esc(key)}"><div class="row sp"><b>${esc(instanceHeader({ key, issuer: list[0].issuer || '' }, '').label)}</b>${clash ? '<span class="topoinstance-clash">name clash</span>' : ''}</div><div class="topoinstance-agents">${shown.map(a => esc(a.name)).join(', ')}${list.length > shown.length ? ', and ' + fmtN(list.length - shown.length) + ' more' : ''}</div></div>`;
+    const clashWhy = clash ? clashDetail(list) : '';
+    return `<div class="topoinstance" data-summary-instance="${esc(key)}"><div class="row sp"><b>${esc(instanceHeader({ key, issuer: list[0].issuer || '' }, '').label)}</b>${clash ? '<span class="topoinstance-clash" title="' + esc(clashWhy) + '">name clash</span>' : ''}</div><div class="topoinstance-agents">${shown.map(a => esc(a.name)).join(', ')}${list.length > shown.length ? ', and ' + fmtN(list.length - shown.length) + ' more' : ''}</div></div>`;
   }).join('') + '</div>';
 }
+/* Names on destination cards. The hover title keeps the full name. */
+function shortDestName(name, type) {
+  const full = String(name ?? '');
+  if (type === 'a2a' || full.includes(' ')) return full;
+  const t = full.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split('/')[0];
+  const k8s = t.match(/^([a-z0-9-]+)\.([a-z0-9-]+)\.svc(?:\.cluster\.local)?(?::\d+)?$/i);
+  if (k8s) return k8s[1];
+  if (/\.cluster\.local(?::\d+)?$/i.test(t)) return t.split('.')[0];
+  return full.replace(/-mcp-route$/i, '') || full;
+}
+function distinctDestName(d, L) {
+  const full = String(d.name ?? ''), name = shortDestName(full, d.type);
+  const clash = L.list.some(o => o.id !== 'more' && DEST[o.id] && DEST[o.id] !== d && shortDestName(String(DEST[o.id].name ?? ''), DEST[o.id].type) === name);
+  if (!clash) return name;
+  const t = full.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split('/')[0];
+  const k8s = t.match(/^([a-z0-9-]+)\.([a-z0-9-]+)\.svc(?:\.cluster\.local)?(?::\d+)?$/i);
+  if (k8s) return k8s[1] + '.' + k8s[2];
+  return full.replace(/-mcp-route$/i, '-route');
+}
+let destMeasureCtx = null;
+function destFit(text, available, size = 13) {
+  text = String(text ?? '');
+  if (destMeasureCtx === null) {
+    try { destMeasureCtx = document.createElement('canvas').getContext('2d') || false; } catch { destMeasureCtx = false; }
+  }
+  const width = t => {
+    if (destMeasureCtx) {
+      const family = getComputedStyle(document.body).fontFamily || 'sans-serif';
+      destMeasureCtx.font = '600 ' + size + 'px ' + family;
+      return destMeasureCtx.measureText(t).width * 1.04;
+    }
+    return t.length * size * .65;
+  };
+  if (width(text) <= available) return text;
+  let n = text.length - 1;
+  while (n > 1 && width(text.slice(0, n) + '…') > available) n--;
+  return text.slice(0, n) + '…';
+}
+
+let phoneDiagram = false;
+const phoneTopo = () => innerWidth <= 600;
+function phoneAgent(a) {
+  const R = routesOf(a.id);
+  const workload = String(a.id).startsWith('workload:') || a.id === 'not-an-agent';
+  const st = workload ? 'Workload' : typeof agentState === 'function' ? agentState(a)[0] : a.running ? 'Running' : 'Suspended';
+  return '<div class="tm-card tm-agent" data-open="' + esc('agent:' + a.id) + '" tabindex="0" role="button" title="' + esc(a.name) + '"><span class="tm-name">' + esc(a.name) + '</span><span class="tm-sub">' + reqs(callsOf(R)) + ' · ' + esc(st) + '</span>'  + (typeof pendingApprovalsForAgent === 'function' && pendingApprovalsForAgent(a).length ? '<button type="button" class="tm-issue" data-approval-review="' + esc(pendingApprovalsForAgent(a)[0].id) + '">Awaiting approval</button>' : '') + '</div>';
+}
+function phoneTopology(lod, TA, L) {
+  const f = topoFilter(), ids = f ? new Set(f) : null;
+  const visible = R => ids ? R.filter(r => ids.has(r.agent)) : R;
+  const counts = R => reqs(callsOf(R)) + ' · ' + fmtN(denOf(R)) + ' denied';
+  let left = '';
+  if (lod) {
+    const owner = new Map();
+    lodGroups.forEach((g, i) => g.agents.forEach(a => owner.set(a.id, i)));
+    const byGroup = lodGroups.map(() => []);
+    for (const r of visible(ROUTES)) { const i = owner.get(r.agent); if (i != null) byGroup[i].push(r); }
+    left = '<h3>Namespaces</h3>' + lodGroups.map((g, i) => {
+      const n = g.agents.length, run = Math.max(0, g.running - g.agents.filter(a => a.running && a.denied).length), dn = g.deniedAgents;
+      const isOpen = lodIsOpen(g), issues = !g.more && typeof nsIssueCount === 'function' ? nsIssueCount(g.ns) : 0;
+      const R = byGroup[i];
+      const seg = [[run, 'var(--accent)'], [dn, 'var(--red)'], [Math.max(0, n-run-dn), 'var(--faint)']].map(([v,c]) => '<i style="width:' + (n ? v/n*100 : 0) + '%;background:' + c + '"></i>').join('');
+      const agents = isOpen ? [...g.agents].sort((a,b) => b.calls-a.calls).slice(0, LOD_OPEN) : [];
+      const onlyWork = g.agents.every(a => a.id === 'not-an-agent' || String(a.id).startsWith('workload:'));
+      const mixed = g.agents.some(a => a.id === 'not-an-agent' || String(a.id).startsWith('workload:'));
+      return '<div class="tm-group"><div class="tm-card tm-nscard"><button type="button" class="tm-nsbtn" data-ns="' + esc(g.ns) + '" aria-expanded="' + isOpen + '"><span class="tm-name">' + (g.more ? '' : isOpen ? '▾ ' : '▸ ') + esc(g.ns) + '</span><span class="tm-sub">' + plural(n, onlyWork ? 'caller' : mixed ? 'item' : 'agent') + ' · ' + counts(R) + '</span><span class="tm-bar" title="Blue: running; red: agents with denied requests; grey: suspended or idle">' + seg + '</span></button>' +
+        (issues ? '<button type="button" class="tm-issue" data-fixit="ns:' + esc(g.ns) + '" title="' + esc(typeof nsIssueWhy === 'function' ? nsIssueWhy(g.ns) : '') + '">' + issues + (issues === 1 ? ' issue' : ' issues') + '</button>' : '') + '</div>' +
+        (isOpen ? '<div class="tm-children">' + agents.map(phoneAgent).join('') + (n > agents.length ? '<p class="tm-sub">' + fmtN(n-agents.length) + ' more in the Agents panel</p>' : '') + '</div>' : '') + '</div>';
+    }).join('');
+  } else {
+    const list = [...TA].sort((a,b) => b.calls-a.calls);
+    left = '<h3>Agents</h3><div class="tm-agents">' + list.slice(0, 40).map(phoneAgent).join('') + '</div>' + (list.length > 40 ? '<p class="tm-sub">' + fmtN(list.length-40) + ' more in the Agents panel. Find an agent with the search above.</p>' : '');
+  }
+  const gateways = D.gateways.map(g => {
+    const H = visible(ROUTES).filter(r => r.historicalGateway);
+    return '<div class="tm-card tm-gateway" data-open="gateway:' + esc(g.id) + '" tabindex="0" role="button"><span class="tm-name">agentgateway</span><span class="tm-sub">' + esc(g.name) + (g.kind === 'external' ? ' · home lab' : '') + '</span><span class="tm-sub">' + esc(countLines(gwSeen(g.id))[0]) + '</span>' +
+      (H.length ? '<span class="tm-sub">History: ' + reqs(callsOf(H)) + '</span>' : '') + '</div>';
+  }).join('');
+  const dests = L.list.map(o => {
+    const more = o.id === 'more', d = more ? null : DEST[o.id];
+    const R = more ? visible(ROUTES.filter(r => L.more.includes(r.to))) : visible(routesTo(o.id));
+    const full = more ? plural(L.more.length, 'more destination') : d.name;
+    const name = more ? full : distinctDestName(d, L);
+    const badge = more ? '' : ({llm:'LLM',mcp:'MCP',a2a:'A2A',bypass:'NET',egress:'NET'}[d.type] || d.type || '').toUpperCase();
+    return '<div class="tm-card tm-dest" data-dest="' + esc(o.id) + '" data-open="' + esc(more ? 'kpi:mcp' : destKey(o.id)) + '" tabindex="0" role="button" title="' + esc(full) + '"><div class="tm-desthead"><span class="tm-name">' + esc(name) + '</span>' + (badge ? '<span class="tm-badge">' + esc(badge) + '</span>' : '') + '</div><span class="tm-sub">' + counts(R) + ' · ' + esc(M.span || '') + '</span></div>';
+  }).join('');
+  return '<div class="topomobile"><button type="button" class="pill tm-switch" data-phone-diagram>Show diagram</button>' + left +
+    '<div class="tm-link" aria-hidden="true"></div><h3>Gateway</h3>' + gateways +
+    '<div class="tm-link" aria-hidden="true"></div><h3>Destinations</h3><div class="tm-dests">' + (dests || '<p class="tm-sub">No destinations in this window.</p>') + '</div></div>';
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest?.('[data-phone-diagram]')) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  phoneDiagram = !phoneDiagram;
+  repaintTopo();
+}, true);
+let phoneWas = innerWidth <= 600;
+addEventListener('resize', () => {
+  const is = innerWidth <= 600;
+  if (is !== phoneWas) { phoneWas = is; if (typeof repaintTopo === 'function') repaintTopo(); }
+});
+
 function topology() {
   const { AX, G1, DX } = TOPO, lod = lodOn(), live = isLive();
   // The left column first: it says how tall the canvas has to be, and the rest is laid out to that height.
@@ -375,8 +501,9 @@ function topology() {
   if (!lod) {
     const byInst = new Map();
     for (const a of TA) {
-      const outside = a.id === 'not-an-agent';
-      const key = outside ? 'External callers' : a.instance || 'default';
+      const outside = a.id === 'not-an-agent' || String(a.id).startsWith('workload:');
+      const outsideLabel = a.id === 'not-an-agent' ? 'Not from an agent (source unknown)' : (a.namespace || 'workload');
+      const key = outside ? outsideLabel : a.instance || 'default';
       if (!byInst.has(key)) byInst.set(key, { key, issuer: outside ? '' : a.issuer || '', agents: [], outside });
       byInst.get(key).agents.push(a);
     }
@@ -417,7 +544,7 @@ function topology() {
   const pairs = [];
   for (const a of TA) {
     const m = new Map();
-    for (const r of routesOf(a.id)) { const k = r.to + (offGw(r) ? '!' : L.many ? '@' + gwOf(r) : ''); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
+    for (const r of routesOf(a.id)) { if (r.historicalGateway) continue; const k = r.to + (offGw(r) ? '!' : L.many ? '@' + gwOf(r) : ''); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
     for (const R of m.values()) pairs.push({ a: a.id, R, d: R[0].to + (!offGw(R[0]) && L.many ? '@' + gwOf(R[0]) : '') });
   }
   // Live draws what is happening now; the rest of the window is history, drawn only when asked for.
@@ -446,8 +573,8 @@ function topology() {
     }
     placedEnds.push(o.end);
   }
-  const bypassRoutes = ROUTES.filter(r => r.bypass), bypassN = callsOf(bypassRoutes);
-  const egressRoutes = ROUTES.filter(isEgress), blockedOut = egressRoutes.filter(r => r.denied), blockedN = callsOf(blockedOut);
+  const bypassRoutes = ROUTES.filter(r => r.bypass && !r.historicalGateway), bypassN = callsOf(bypassRoutes);
+  const egressRoutes = ROUTES.filter(r => isEgress(r) && !r.historicalGateway), blockedOut = egressRoutes.filter(r => r.denied), blockedN = callsOf(blockedOut);
 
   topoTick = t => {
     paths.forEach((o, i) => {
@@ -466,16 +593,33 @@ function topology() {
   if (!TOPO_PARTIAL) anim.push(t => topoTick(t));
 
   const fit = (t, max) => t.length > max ? t.slice(0, max - 1) + '…' : t;
-  const node = (key, x, y, w, h, c, name, l2, l3, bad, right = '') => `<g data-open="${key}" tabindex="0" role="button" aria-label="${name}">
-    <rect x="${x}" y="${y - h / 2}" width="${w}" height="${h}" rx="${Math.min(13, h / 2.4)}" style="fill:var(--glass2);stroke:var(--hair)"/>
-    ${c ? `<circle cx="${x + 18}" cy="${y - 16}" r="4.5" style="fill:${c}"/>` : ''}
-    <text x="${x + (c ? 32 : 14)}" y="${y - 11.5}" font-size="13" font-weight="600" style="fill:var(--ink)">${fit(name, right ? 19 : 24)}<title>${name}</title></text>
-    <text class="count" x="${x + (c ? 32 : 14)}" y="${y + 5}" font-size="11" font-weight="${bad ? 600 : 400}" style="fill:${bad ? 'var(--red)' : 'var(--muted)'}">${l2}</text>
-    <text x="${x + (c ? 32 : 14)}" y="${y + 20}" font-size="11" style="fill:var(--muted)">${fit(l3, 30)}</text>${right}</g>`;
+  const midFit = (t, max) => { t = String(t || ''); if (t.length <= max) return t; const keep = Math.max(2, max - 1), head = Math.ceil(keep * 0.55), tail = keep - head; return t.slice(0, head) + '…' + t.slice(t.length - tail); };
+  const stateInfo = a => {
+    const label = typeof agentState === 'function' ? agentState(a)[0] : (a.running ? 'Running' : 'Suspended');
+    const snap = !a.running && label === 'Suspended';
+    const tip = label === 'Running' ? 'Running on Agent Substrate' : label === 'Suspended' ? 'Suspended by Agent Substrate, resumes from snapshot on next request' : label === 'Idle' ? 'Idle: no sandbox is running' : label;
+    return { label, snap, tip, colour: label === 'Running' ? 'var(--ok)' : 'var(--muted)' };
+  };
+  const node = (key, x, y, w, h, c, name, l2, l3, bad, right = '') => {
+    const id = String(key).slice(6), a = A[id] || {};
+    const wide = Math.min(236, Math.max(w, 36 + String(name).length * 7.1));
+    const sel = id === CTX;
+    const req = callsOf(routesOf(id)), den = denOf(routesOf(id));
+    const st = stateInfo(a);
+    const nameMax = Math.max(8, Math.floor((wide - 48) / 7.1));
+    const chipW = Math.max(40, String(fmtN(req)).length * 7 + 28);
+    return `<g class="agentcard${sel ? ' selected' : ''}" data-open="${key}" tabindex="0" role="button" aria-label="${esc(name)}">
+    <rect class="cardbg" x="${x}" y="${y - h / 2}" width="${wide}" height="${h}" rx="12" style="fill:var(--glass2);stroke:var(--hair)"/>
+    ${String(id).startsWith('workload:') || id === 'not-an-agent' ? `<rect class="workloadicon" x="${x + 11.5}" y="${y - 20.5}" width="9" height="9" rx="2" style="fill:none;stroke:var(--muted)" stroke-width="1.5"><title>${id === 'not-an-agent' ? 'Not from an agent, source unknown' : 'Workload, not an agent'}</title></rect>` : c ? `<circle cx="${x + 16}" cy="${y - 16}" r="4.2" style="fill:${a.running ? c : 'transparent'};stroke:${c}" stroke-width="1.4"/>` : ''}
+    <text x="${x + 28}" y="${y - 12}" font-size="13" font-weight="600" style="fill:var(--ink)">${esc(midFit(name, nameMax))}<title>${esc(name)}</title></text>
+    <rect x="${x + 12}" y="${y - 2}" width="${chipW}" height="16" rx="8" style="fill:var(--track)"/><text x="${x + 18}" y="${y + 10}" font-size="10.5" font-weight="600" style="fill:var(--ink)">${fmtN(req)} req</text>
+    <rect x="${x + 16 + chipW}" y="${y - 2}" width="58" height="16" rx="8" style="fill:${den ? 'color-mix(in srgb,var(--red) 16%,transparent)' : 'color-mix(in srgb,var(--ok) 14%,transparent)'}"/><text x="${x + 22 + chipW}" y="${y + 10}" font-size="10.5" font-weight="600" style="fill:${den ? 'var(--red)' : 'var(--ok)'}">${den ? fmtN(den) + ' denied' : '0 denied'}</text>
+    <g class="statebadge"><title>${esc(st.tip)}</title><rect x="${x + 12}" y="${y + 17}" width="${st.snap ? 96 : 76}" height="15" rx="7" style="fill:color-mix(in srgb,${st.colour} 14%,transparent)"/>${st.snap ? `<rect x="${x + 18}" y="${y + 21}" width="8" height="6" rx="1" fill="none" style="stroke:${st.colour}" stroke-width="1"/>` : ''}<text x="${x + (st.snap ? 30 : 20)}" y="${y + 28}" font-size="10" font-weight="600" style="fill:${st.colour}">${esc(st.label)}${st.snap ? ' · snapshot' : ''}</text></g>${right}</g>`;
+  };
   const small = (a, x0 = 18) => { const y = AY[a.id], c = callsOf(routesOf(a.id)); return `<g data-open="agent:${a.id}" tabindex="0" role="button" aria-label="${a.id}"${x0 > 18 ? ` class="ingroup" data-in="${esc(a.namespace)}"` : ''}>
     <rect x="${x0}" y="${y - nh / 2}" width="${212 - x0}" height="${nh}" rx="${Math.min(9, nh / 2)}" style="fill:var(--glass2);stroke:var(--hair)"/>
-    <circle cx="${x0 + 12}" cy="${y}" r="3.5" style="fill:${a.running ? a.c : 'transparent'};stroke:${a.c}" stroke-width="1.5"/>
-    <text x="${x0 + 22}" y="${y + 3.8}" font-size="${nh < 20 ? 10.5 : 11.5}" font-weight="600" style="fill:var(--ink)">${fit(a.name, x0 > 18 ? 20 : 22)}<title>${a.name}</title></text>
+    ${String(a.id).startsWith('workload:') || a.id === 'not-an-agent' ? `<rect class="workloadicon" x="${x0 + 8.5}" y="${y - 3.5}" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--muted)" stroke-width="1.5"><title>${a.id === 'not-an-agent' ? 'Not from an agent, source unknown' : 'Workload, not an agent'}</title></rect>` : `<circle cx="${x0 + 12}" cy="${y}" r="3.5" style="fill:${a.running ? a.c : 'transparent'};stroke:${a.c}" stroke-width="1.5"/>`}
+    <text x="${x0 + 22}" y="${y + 3.8}" font-size="${nh < 20 ? 10.5 : 11.5}" font-weight="600" style="fill:var(--ink)">${midFit(a.name, x0 > 18 ? 18 : 20)}<title>${a.name}</title></text>
     <text class="count" x="204" y="${y + 3.8}" text-anchor="end" font-size="10.5" style="fill:${a.denied ? 'var(--red)' : 'var(--muted)'}">${fmtN(c)}</text>${typeof approvalBadgeMarkup === 'function' ? approvalBadgeMarkup(a, x0, y, nh) : ''}</g>`; };
   const tag = (x, y, t) => `<rect x="${x}" y="${y - 9}" width="36" height="18" rx="5" style="fill:var(--track)"/><text x="${x + 18}" y="${y + 4}" text-anchor="middle" font-size="10" font-weight="600" style="fill:var(--ink)">${t}</text>`;
   const gwBox = (g, x0, x1, y0, y1) => {
@@ -486,7 +630,7 @@ function topology() {
     const policyLabel = policies.length ? pluralPolicies(policies.length) : g.error ? 'policies unknown' : 'no policy read';
     const senders = fromSenders(R);
     const details = [senders ? 'Requests ' + senders : '', policies.length ? 'Policies: ' + policies.map(p => p.name).join(', ') : policyLabel].filter(Boolean).join('. ');
-    return `<g class="gwbox" data-open="gateway:${g.id}" tabindex="0" role="button" aria-label="${esc(gwLabel(g) + '. ' + details)}"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="18" style="fill:var(--glass2);stroke:color-mix(in srgb,var(--accent) 55%,transparent)" stroke-width="1.2"/>
+    return `<g class="gwbox" data-open="gateway:${g.id}" tabindex="0" role="button" aria-label="${esc(gwLabel(g) + '. ' + details)}"><title>${esc(gwLabel(g) + (ROUTES.some(r => r.historicalGateway) ? '. History: ' + reqs(callsOf(ROUTES.filter(r => r.historicalGateway))) : ''))}</title><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="18" style="fill:var(--glass2);stroke:color-mix(in srgb,var(--accent) 55%,transparent)" stroke-width="1.6"/>
     <text x="${cx}" y="${y0 + 19}" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--ink)">agentgateway</text>
     <text x="${cx}" y="${y0 + 35}" text-anchor="middle" font-size="11" style="fill:var(--muted)">${esc(sub)}</text>
     <text class="carries" x="${cx}" y="${y0 + 50}" text-anchor="middle" font-size="10.5" font-weight="600" letter-spacing=".4" style="fill:var(--accent)">${carries(g)}</text>
@@ -524,14 +668,34 @@ function topology() {
     for (const r of R) { if (!isEgress(r)) continue; if (r.denied) deny += r.calls; else allow += r.calls; }
     return { allow, deny, any: allow + deny > 0 };
   };
+  const destFilter = typeof topoFilter === 'function' ? topoFilter() : null;
+  const destIds = destFilter ? new Set(destFilter) : null;
+  const destCardRoutes = R => destIds ? R.filter(r => destIds.has(r.agent)) : R;
   const destNode = o => {
-    if (o.id === "more") { const R = ROUTES.filter(r => L.more.includes(r.to)); return node("kpi:mcp", DX, o.y, 204, 56, null, plural(L.more.length, "more destination"), countLines(R)[0], "open the tool list", denOf(R)); }
-    const d = DEST[o.id], R = routesTo(o.id), [l2, l3] = countLines(R), sub = d.sub.replace("alias ", "");
+    const more = o.id === 'more', d = more ? null : DEST[o.id];
+    const R = destCardRoutes(more ? ROUTES.filter(r => L.more.includes(r.to)) : routesTo(o.id));
+    const full = more ? plural(L.more.length, 'more destination') : String(d.name ?? o.id);
+    const name = more ? full : distinctDestName(d, L);
     const cs = credSummary(R), es = egressSummary(R);
-    const extra = es.any ? `egress ${es.allow} ok${es.deny ? ` · ${es.deny} denied` : ""}` : cs.reported ? `cred ${cs.inj}/${cs.inj + cs.none}` : "";
-    const line3 = extra ? (l3 ? `${l3} · ${extra}` : extra) : (l3 ? `${l3} · ${sub}` : sub);
-    const tip = [d.name, cs.reported ? `credential injected ${cs.inj} / not injected ${cs.none}` : "", es.any ? `egress allowed ${es.allow} / denied ${es.deny}` : ""].filter(Boolean).join(" · ");
-    return node(destKey(o.id), DX, o.y, 204, Math.min(62, L.list.length > 6 ? 58 : 62), null, d.name, l2, line3, denOf(R), tag(DX + 160, o.y - 16, TYPE[d.type] === "DIRECT" ? "NET" : TYPE[d.type])).replace(`<title>${d.name}</title>`, `<title>${esc(tip)}</title>`);
+    const req = callsOf(R), den = denOf(R);
+    const x = DX, y = o.y, w = 206, h = L.list.length > 6 ? 50 : 52;
+    const badge = more ? '' : TYPE[d.type] === 'DIRECT' ? 'NET' : TYPE[d.type] || '';
+    const badgeX = x + w - 10 - 36;
+    const label = destFit(name, (badge ? badgeX - 9 : x + w - 12) - (x + 12));
+    const tip = [full, reqs(req) + ', ' + fmtN(den) + ' denied · ' + (M.span || ''), more ? '' : d.sub,
+      more ? L.more.map(id => DEST[id]?.name || id).join(', ') : '',
+      cs.reported ? 'credential injected ' + cs.inj + ' / not injected ' + cs.none : '',
+      es.any ? 'egress allowed ' + es.allow + ' / denied ' + es.deny : ''].filter(Boolean).join(' · ');
+    const key = more ? 'kpi:mcp' : destKey(o.id);
+    const deniedText = fmtN(den) + ' denied';
+    return '<g class="destcard" data-dest="' + esc(o.id) + '" data-open="' + esc(key) + '" tabindex="0" role="button" aria-label="' + esc(full + '. ' + reqs(req) + ', ' + deniedText) + '">' +
+      '<title>' + esc(tip) + '</title>' +
+      '<rect class="cardbg" x="' + x + '" y="' + (y-h/2) + '" width="' + w + '" height="' + h + '" rx="12" style="fill:var(--glass2);stroke:var(--hair)"/>' +
+      '<text class="destname" x="' + (x+12) + '" y="' + (y-6) + '" font-size="13" font-weight="600" style="fill:var(--ink)">' + esc(label) + '<title>' + esc(full) + '</title></text>' +
+      (badge ? '<g class="destbadge">' + tag(badgeX, y-10, badge) + '</g>' : '') +
+      '<text class="destcount" x="' + (x+12) + '" y="' + (y+14) + '" font-size="11" style="fill:var(--muted)"><tspan font-weight="600" style="fill:var(--ink)">' + esc(fmtN(req) + ' req') + '</tspan><tspan> · </tspan><tspan style="fill:' + (den ? 'var(--red)' : 'var(--muted)') + '">' + esc(deniedText) + '</tspan></text>' +
+      '<text x="' + (x+w-10) + '" y="' + (y+14) + '" text-anchor="end" font-size="10.5" style="fill:var(--muted)">' + esc(M.range || '') + '</text>' +
+      '</g>';
   };
   // Denial counts sit outside the gateway in the space reserved above it, clear of routes and dots.
   let denialIndex = 0;
@@ -548,38 +712,40 @@ function topology() {
   const pills = !showHist ? '' : Object.keys(DEST).sort((a, b) => deniedTo(b) - deniedTo(a)).map(d => L.boxes.map(b => pillFor(d, b.id)).join('')).join('');
   const boxOf = id => L.boxes.find(b => b.id === id);
   const gaps = live ? `<rect x="18" y="640" width="1158" height="48" rx="13" style="fill:var(--glass2);stroke:var(--hair)"/>
-    <g data-open="gaps" tabindex="0" role="button" aria-label="Unavailable in Live"><text x="36" y="669" font-size="11" font-weight="600" letter-spacing="1" style="fill:var(--muted)">UNAVAILABLE IN LIVE</text><text x="196" y="669" font-size="12" style="fill:var(--ink)">${plural(M.unavailable.length, 'item')} with no source, listed with the reason ›</text></g>
-    <g data-open="trace:0" tabindex="0" role="button" aria-label="Requests traced end to end"><rect x="820" y="649" width="340" height="30" rx="9" style="fill:transparent;stroke:var(--hair)"/><text x="836" y="669" font-size="12" font-weight="600" style="fill:var(--ink)">${M.traces.length ? `${plural(M.traces.length, 'request')} traced from agent to gateway ›` : 'No request traced from agent to gateway yet ›'}</text></g>`
+    <g data-open="gaps" tabindex="0" role="button" aria-label="Data gaps"><text x="36" y="669" font-size="12" font-weight="600" style="fill:var(--ink)">Data gaps (${M.unavailable.length}) ›</text><title>Items with no source, listed with the reason</title></g>
+    <g data-open="trace:0" tabindex="0" role="button" aria-label="Requests traced end to end"><rect x="820" y="649" width="340" height="30" rx="9" style="fill:transparent;stroke:var(--hair)"/><text x="836" y="669" font-size="12" font-weight="600" style="fill:var(--ink)">${M.traces.length ? `End-to-end trace: ${plural(M.traces.length, 'request')} linked ›` : 'End-to-end trace: not linked yet ›'}<title>${esc(M.traceNote || 'The agent spans and the gateway spans do not share a trace ID yet.')}</title></text></g>`
     : `<rect x="18" y="640" width="1158" height="48" rx="13" style="fill:var(--glass2);stroke:var(--hair)"/>
     <text x="36" y="669" font-size="11" font-weight="600" letter-spacing="1" style="fill:var(--muted)">SUBSTRATE IDENTITY AND EGRESS</text>
     ${[['workload-issuer', 'agent identity'], ['k8s-credential-provider', 'credentials'], ['sign-in-issuer', 'user sign-in'], ['atenet-egress', 'outbound path']].map(([n, s], i) => `<g data-open="identity:${n}" tabindex="0" role="button" aria-label="${n}"><rect x="${[280, 492, 742, 938][i]}" y="649" width="${[208, 244, 190, 204][i]}" height="30" rx="9" style="fill:transparent;stroke:transparent"/><g transform="translate(${[292, 504, 754, 950][i]},664)"><circle cx="0" cy="0" r="4" style="fill:var(--ok)"/><text x="12" y="4.5" font-size="12.5" font-weight="600" style="fill:var(--ink)">${n}<tspan font-weight="400" font-size="11" dx="7" style="fill:var(--muted)">${s}</tspan></text></g></g>`).join('')}`;
 
   // What the canvas says about itself: how many agents are drawn, and why an agent has no line.
   const idle = filtered && TA.length && TA.every(a => !routesOf(a.id).length);
-  const note = lod ? '' : filtered ? `${TA.length === 1 ? esc(TA[0].name) : `${fmtN(TA.length)} of ${fmtN(AGENTS.length)} agents`} · filter on` : `${plural(TA.length, 'agent')}${long ? ' · scroll for more' : ''}`;
+  const note = lod ? 'Namespace bar: blue running, red agents with denied requests, grey suspended or idle' : filtered ? `${TA.length === 1 ? esc(TA[0].name) : `${fmtN(TA.length)} of ${fmtN(AGENTS.length)} agents`} · filter on` : `${plural(TA.length, 'agent')}${long ? ' · scroll for more' : ''}`;
   // Live with nothing happening: the boxes stay, and old traffic is not drawn.
   const liveLn = nowOnly ? (lod ? lodTrunksLive() : liveN) : 0;
   const lnote = linesNote(liveLn);
   const forced = topoForced() && !topoFilter();
   const ctl = `<div class="topoctl"><div class="seg mini topogroup" role="group" aria-label="Draw the Topology by">${[['agents', 'Agents', forced ? `More than ${TOPO_FORCE} agents are always grouped by namespace` : 'One box per agent'], ['ns', 'Namespaces', 'One box per namespace. Open a namespace to see its agents']].map(([k, n, tip]) => `<button type="button" data-topogroup="${k}" class="${(k === 'ns') === lod ? 'on' : ''}" aria-pressed="${(k === 'ns') === lod}" title="${tip}"${k === 'agents' && forced ? ' disabled' : ''}${filtered ? ' disabled' : ''}>${n}</button>`).join('')}</div>${lod ? `<button type="button" class="pill topoexpand" data-topoexpand="${plan.allOpen ? 'none' : 'all'}">${plan.allOpen ? 'Collapse all' : 'Expand all'}</button>` : ''}
+    ${topoSearch()}
     <div class="toponote faint" id="lodnote" title="${esc(note.replace(/<[^>]+>/g, ''))}">${note}</div>${nowOnly ? `<div class="toponote faint" id="linesnote" title="${esc(lnote)}">${lnote}</div>` : ''}</div>`;
-  return `<div class="abs glass topo${long ? ' long' : ''}" style="left:calc(348px + var(--dx,0px) * .18);top:332px;width:calc(1196px + var(--dx,0px) * .57);height:calc(724px + var(--dy,0px))">
+  return `<div class="abs glass topo${long ? ' long' : ''}${phoneTopo() && !phoneDiagram ? ' phone-list' : ''}" style="left:calc(348px + var(--dx,0px) * .18);top:332px;width:calc(1196px + var(--dx,0px) * .57);height:calc(724px + var(--dy,0px))">
   <div class="row sp" style="padding:16px 18px 0"><h2 class="row">${ic('link')}Topology</h2>
     <div class="row muted topolegend" style="gap:9px;font-size:12px">
       <span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted)" stroke-width="2"/></svg>via gateway</span>
       <span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--amber)" stroke-width="2" stroke-dasharray="6 4"/></svg>gateway bypass</span>
       ${egressRoutes.length ? '<span class="row"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--red)" stroke-width="2" stroke-dasharray="6 4"/></svg>egress blocked</span>' : ''}<span class="row" title="Credential injected by atenet-egress (or backend auth at agentgateway)"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/><path d="M7.2 6H13M10.5 6V8.5M12.5 6V8" style="stroke:var(--accent)" stroke-width="1.4" stroke-linecap="round"/></svg>cred injected</span><span class="row" title="Call with no credential injected"><svg width="14" height="12" viewBox="0 0 14 12"><circle cx="4.5" cy="6" r="2.7" fill="none" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/><path d="M7.2 6H12" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="2 1.5"/></svg>not injected</span><span class="row"><b style="color:var(--red)">×</b>denied</span>${lod ? '<span class="row"><i class="key" style="background:var(--accent)"></i>running<i class="key" style="background:var(--red)"></i>with denials<i class="key" style="background:var(--faint);opacity:.35"></i>suspended</span>' : ''}${nowOnly && !lod ? `<span class="row" id="livekey"><svg width="26" height="10"><path d="M0 5H26" style="stroke:var(--muted)" stroke-width="2"/><circle cx="13" cy="5" r="3.4" style="fill:var(--accent)"/></svg>live now (${LIVE_SECS} s)</span>${HIST ? `<span class="row" id="histkey"><svg width="26" height="8"><path d="M0 4H26" style="stroke:var(--muted);opacity:.45" stroke-width="2"/></svg>history (${M.span.replace(/^last (?=\d)/, '')})</span>` : ''}` : ''}<span id="litchip"></span>${histToggle()}</div></div>
-  ${replayBar()}${ctl}${!live && (lod || long) ? instanceSummary() : ''}<div class="toposcroll" tabindex="-1"><svg id="topo" width="1194" height="${Math.round(672 * H / 704)}" viewBox="0 0 1194 ${H}" data-agents="${TA.length}" data-lines="${nowOnly ? (HIST ? 'live+history' : 'live') : 'window'}" data-live="${liveLn}" data-mode="${lod ? 'ns' : filtered ? 'filter' : 'agents'}">
+  ${replayBar()}${ctl}${!live && (lod || long || (phoneTopo() && !phoneDiagram)) ? instanceSummary() : ''}${phoneTopo() ? (phoneDiagram ? '<button type="button" class="pill tm-switch" data-phone-diagram>Show readable list</button>' : phoneTopology(lod, TA, L)) : ''}<div class="toposcroll" tabindex="-1"><svg id="topo" width="1194" height="${Math.round(672 * H / 704)}" viewBox="0 0 1194 ${H}" data-agents="${TA.length}" data-lines="${nowOnly ? (HIST ? 'live+history' : 'live') : 'window'}" data-live="${liveLn}" data-mode="${lod ? 'ns' : filtered ? 'filter' : 'agents'}">
     ${kagentBoxes.map(b => {
       if (b.outside) {
-        return '<g class="outsidebox"><title>People and API clients; not part of a kagent instance</title><rect x="10" y="' + b.y0 + '" width="210" height="' + (b.y1 - b.y0) + '" rx="14" stroke-width="1.1"/><text x="20" y="' + (b.y0 + 17) + '" font-size="10.5" font-weight="600" style="fill:var(--ink)">External callers</text><text x="20" y="' + (b.y1 - 8) + '" font-size="9.5" style="fill:var(--muted)">people and API clients</text></g>';
+        return '<g class="outsidebox"><title>' + (b.key === 'Not from an agent (source unknown)' ? 'Calls that are not from an agent, and whose source workload could not be resolved' : 'Workload in this namespace, not a kagent agent') + '</title><rect x="10" y="' + b.y0 + '" width="210" height="' + (b.y1 - b.y0) + '" rx="14" stroke-width="1.1"/><text x="20" y="' + (b.y0 + 17) + '" font-size="10.5" font-weight="600" style="fill:var(--ink)">' + esc(b.key) + '</text><text x="20" y="' + (b.y1 - 8) + '" font-size="9.5" style="fill:var(--muted)">' + (b.key === 'Not from an agent (source unknown)' ? 'source not resolved' : 'workload, not an agent') + '</text></g>';
       }
       const clash = b.hasIssClash ? 'shared issuer' : b.hasNameClash ? 'name clash' : '';
       const host = b.issuer ? b.issuer.replace('https://', '').replace('http://', '') : b.key;
-      const tip = 'kagent instance ' + b.key + ' (issuer: ' + (b.issuer || host) + ')';
+      const clashWhy = b.hasNameClash && !b.hasIssClash ? clashDetail(b.agents) : '';
+      const tip = 'kagent instance ' + b.key + ' (issuer: ' + (b.issuer || host) + ')' + (clashWhy ? '. ' + clashWhy : '');
       const bh = instanceHeader(b, clash);
       const badgeY = b.y0 + 17 + (bh.lines.length - 1 + (bh.stacked ? 1 : 0)) * 14;
-      return `<g class="kagentbox" data-instance="${esc(b.key)}"><title>${esc(tip)}</title><rect x="10" y="${b.y0}" width="210" height="${b.y1 - b.y0}" rx="14" stroke-width="1.1"/>${bh.lines.map((line, i) => '<text x="20" y="' + (b.y0 + 17 + i * 14) + '" font-size="10.5" font-weight="600" style="fill:var(--ink)">' + esc(line) + '<title>' + esc(tip) + '</title></text>').join('')}${clash ? '<text x="212" y="' + badgeY + '" text-anchor="end" font-size="9.5" font-weight="600" style="fill:var(--amber)">' + clash + '</text>' : ''}<text x="20" y="${b.y1 - 8}" font-size="9.5" style="fill:var(--muted)">issuer · cred-provider · atenet-egress</text></g>`;
+      return `<g class="kagentbox" data-instance="${esc(b.key)}"><title>${esc(tip)}</title><rect x="10" y="${b.y0}" width="210" height="${b.y1 - b.y0}" rx="14" stroke-width="1.1"/>${bh.lines.map((line, i) => '<text x="20" y="' + (b.y0 + 17 + i * 14) + '" font-size="10.5" font-weight="600" style="fill:var(--ink)">' + esc(line) + '<title>' + esc(tip) + '</title></text>').join('')}${clash ? '<text x="212" y="' + badgeY + '" text-anchor="end" font-size="9.5" font-weight="600" style="fill:var(--amber)">' + clash + (clashWhy ? '<title>' + esc(clashWhy) + '</title>' : '') + '</text>' : ''}<g class="footchips"><title>Identity issuer, credential provider and atenet-egress</title><rect x="18" y="${b.y1 - 18}" width="46" height="13" rx="6" style="fill:var(--track)"/><text x="24" y="${b.y1 - 8}" font-size="8.5" style="fill:var(--muted)">issuer<title>Identity issuer for this kagent instance</title></text><rect x="68" y="${b.y1 - 18}" width="62" height="13" rx="6" style="fill:var(--track)"/><text x="73" y="${b.y1 - 8}" font-size="8.5" style="fill:var(--muted)">cred-provider<title>Supplies tool credentials when the gateway asks</title></text><rect x="134" y="${b.y1 - 18}" width="70" height="13" rx="6" style="fill:var(--track)"/><text x="139" y="${b.y1 - 8}" font-size="8.5" style="fill:var(--muted)">atenet-egress<title>Outbound path out of Agent Substrate</title></text></g></g>`;
     }).join('')}
     ${D.gateways.map(g => gwBox(g, G1[0], G1[1], boxOf(g.id).y0, boxOf(g.id).y1, L.many)).join('')}
     <defs><clipPath id="offgw"><path clip-rule="evenodd" d="M0,0H1194V${H}H0Z${L.boxes.map(b => `M${G1[0]},${b.y0}H${G1[1]}V${b.y1}H${G1[0]}Z`).join('')}"/></clipPath></defs>
@@ -595,7 +761,7 @@ function topology() {
     ${lod ? `<g id="lodnodes">${lodNodes()}</g>${TA.map(a => small(a, 34)).join('')}${plan.more.map(m => `<text class="lodmore" x="46" y="${m.y + 3.5}" font-size="10.5" style="fill:var(--muted)">and ${fmtN(m.n)} more in the Agents panel</text>`).join('')}` : TA.length ? TA.map(a => tall ? node('agent:' + a.id, 18, AY[a.id], 194, 62, a.c, a.name, countLines(routesOf(a.id))[0], !a.running ? 'suspended · snapshot' : a.id === 'fraud-screener' ? 'egress: atenet-egress' : RUNTIME[a.id], a.denied, typeof approvalBadgeMarkup === 'function' ? approvalBadgeMarkup(a, 18, AY[a.id], 62) : '') : small(a)).join('') : '<text x="18" y="110" font-size="12" style="fill:var(--muted)">No agent matches the filter</text>'}
     ${idle ? `<text id="topoidle" x="18" y="${Math.round(colEnd + 26)}" font-size="12" style="fill:var(--muted)">${TA.length === 1 ? 'This agent' : 'These agents'} made no request in the ${M.span}, so there is no line to draw.</text>` : ''}
     ${L.list.map(destNode).join('')}
-    ${!lod && CTX && AY[CTX] != null ? openPill(CTX, AX + 6, AY[CTX], Math.min(22, Math.max(16, nh))) + (typeof kagentPill === 'function' ? kagentPill(CTX, AX + 60, AY[CTX], Math.min(22, Math.max(16, nh))) : '') : ''}
+    ${!lod && CTX && AY[CTX] != null ? (() => { const h = Math.min(22, Math.max(16, nh)); const above = AY[CTX] - (tall ? 31 : nh / 2) - h / 2 - 4; const py = above > 8 ? above : AY[CTX] + (tall ? 31 : nh / 2) + h / 2 + 4; return openPill(CTX, 18, py, h) + (typeof kagentPill === 'function' ? kagentPill(CTX, 72, py, h) : ''); })() : ''}
     ${gwPolicyTips}
     <g id="topofoot"${EXT ? ` transform="translate(0,${EXT})"` : ''}>${gaps}</g>
   </svg></div>
@@ -605,7 +771,7 @@ const fleetSeg = () => `<div class="seg glass fleet" role="group" aria-label="Fl
 const rangeSeg = () => `<div class="seg glass" role="group" aria-label="${isLive() ? 'Time range' : 'Time range for worker pool history'}">${RANGES.map(([k, n]) => `<button data-range="${k}" class="${k === (isLive() ? dataRange : range) ? 'on' : ''}" aria-pressed="${k === (isLive() ? dataRange : range)}">${n}</button>`).join('')}</div>`;
 const overview = () => topbar('Overview') +
   title('Overview', `${fmtN(realAgents().length)} agents · ${plural(SERVERS.length, 'MCP server')} · ${isLive() ? plural(M.llms.length, 'model route') : '2 LLM providers'} · ${D.gateways.length !== 1 ? `${D.gateways.length} agentgateways` : 'one agentgateway'}`, `<div class="row" style="gap:12px">${isLive() ? '' : '<span class="row simextras" style="gap:12px"><button type="button" class="pill" data-story>Finance story (simulated)</button>' + fleetSeg() + '</span>'}${rangeSeg()}</div>`, 'overview') +
-  kpis() + poolCard() + agentsPanel() + topology() + eventsPanel();
+  kpis() + poolCard() + agentsPanel() + (typeof timelinePanel === 'function' ? timelinePanel() : '') + topology() + eventsPanel();
 
 /* ---------- detail used by the modals ---------- */
 let EVENTS = [], FIXES = {}, WIDE = [];
@@ -879,6 +1045,26 @@ function a2aModal(id) {
     ${EVENTS.some(e => e[5] === id) ? section('Recent events') + tileOf(line({ key: 'event:' + EVENTS.findIndex(e => e[5] === id), c: A['credit-analyst'].c, name: 'credit-analyst', sub: '14:30:57', right: 'completed · 1.9 s' })) : ''}`) };
 }
 
+
+/* Workload behind a gateway bypass or a call that is not from an agent. */
+function callerBlock(sources) {
+  const list = (sources || []).filter(Boolean);
+  if (!list.length) return '';
+  const when = ts => { if (!ts) return 'n/a'; const d = new Date(ts); return Number.isNaN(+d) ? 'n/a' : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+  const one = c => {
+    if (!c.pod) return `<div class="tile" data-caller style="margin-top:8px"><b>Source not resolved</b><div class="muted" style="margin-top:4px">${esc(c.why || 'The source could not be resolved.')}${c.podIp ? ` Source IP ${esc(c.podIp)}.` : ''}</div></div>`;
+    const owner = c.owner ? `${esc(c.ownerKind || 'owner')} ${esc(c.owner)}` : 'no owner recorded';
+    const cmd = c.kubectl || '';
+    return `<div class="tile" data-caller style="margin-top:8px">
+      <div class="row sp"><b>${esc(c.namespace)}/${esc(c.pod)}</b><button type="button" class="pill" data-caller-traffic="${esc(c.namespace + '/' + c.pod)}">Other traffic from this workload</button></div>
+      <div class="muted" style="margin-top:6px;font-size:12.5px">${owner} · service account ${esc(c.serviceAccount || 'not recorded')} · pod IP ${esc(c.podIp || 'not recorded')} · node ${esc(c.node || 'not recorded')}</div>
+      <div class="muted" style="margin-top:4px;font-size:12.5px">${fmtN(c.count || 0)} ${(c.count || 0) === 1 ? 'request' : 'requests'} · first seen ${esc(when(c.firstSeen))} · last seen ${esc(when(c.lastSeen))}${c.gone ? ' · ' + esc(c.why || 'pod has since gone') : ''}</div>
+      ${cmd ? `<div class="row" style="margin-top:8px;gap:8px"><code data-caller-cmd style="font-size:12px;overflow-wrap:anywhere">${esc(cmd)}</code><button type="button" class="pill" data-copy-cmd="${esc(cmd)}">Copy</button></div>` : ''}
+    </div>`;
+  };
+  return `<div class="cap" style="margin:14px 0 4px">Source workload</div>${list.map(one).join('')}`;
+}
+
 /* ---------- one path: an agent, a destination, through the gateway or round it ---------- */
 const viaText = (R, direct) => {
   const via = [...new Set(R.flatMap(r => r.via))].map(g => D.gateways.find(x => x.id === g)).filter(Boolean);
@@ -905,15 +1091,17 @@ function edgeModal(ea, et, kind) {
   const out = refusedAt('egress');
   if (out.length || (live && direct)) steps.push({ key: live ? '' : 'identity:atenet-egress', icon: 'gate', name: 'atenet-egress', sub: out.length ? `blocked ${reqs(callsOf(out))} on the way out${n > callsOf(out) ? `, let ${reqs(n - callsOf(out))} through` : ''}` : `let ${reqs(n)} through`, bad: !!out.length });
   steps.push({ key: destKey(to), icon: d.icon, name: esc(d.name), sub: den === n ? 'no request arrived' : `${reqs(n - den)} arrived` });
-  const pols = skipped.flatMap(g => g.policies.map(p => [g, p]));
+  const destNames = new Set(R.flatMap(r => [r.to, r.item, String(r.to || '').replace(/^bypass-/, ''), String(r.to || '').replace(/^egress-/, '')]).filter(Boolean).map(x => String(x).toLowerCase()));
+  const policyApplies = p => !(p.routes || []).length || (p.routes || []).some(rt => { const s = String(rt).toLowerCase(); return [...destNames].some(n => n && (s === n || s.includes(n) || n.includes(s))); });
+  const pols = skipped.flatMap(g => g.policies.filter(policyApplies).map(p => [g, p]));
   const what = live ? `${R[0].kind === 'llm' ? 'a model provider' : R[0].kind === 'mcp' ? 'an MCP server' : 'a destination'} at <b>${esc(R[0].item)}</b>` : `<b>${esc(d.name)}</b> (${R.map(r => esc(r.item)).join(', ')})`;
   const why = !direct ? '' : `<div class="tile" data-edge-bypass style="margin-top:12px;border-color:color-mix(in srgb,var(--amber) 55%,transparent)">
       <div class="cap" style="margin-bottom:6px;color:var(--amber)">What was called directly</div>
       <div>${esc(a.name)} called ${what} without going through agentgateway. ${reqs(n)} in the ${M.span}.</div>
-      <div class="cap" style="margin:12px 0 6px;color:var(--amber)">Policies skipped</div>
+      <div class="cap" style="margin:12px 0 6px;color:var(--amber)">Policies that would have applied</div>
       ${pols.length ? `<div class="row" style="flex-wrap:wrap;row-gap:6px">${pols.slice(0, POLS).map(([g, p]) => `<span class="pill hit" ${open(`policy:${g.id}:${p.name}`)}>${ic('shield', 'width:12px;height:12px')}${esc(p.name)}</span>`).join('')}${pols.length > POLS ? `<span class="muted" style="font-size:12px">and ${pols.length - POLS} more, listed on the gateway below</span>` : ''}</div>
-      <div class="muted" style="margin-top:8px;font-size:12.5px">${plural(pols.length, 'policy').replace('policys', 'policies')} on ${skipped.map(g => esc(gwLabel(g))).join(' and ')} never ran on these requests, and the gateway has no record of them.</div>`
-      : `<div class="muted" style="font-size:12.5px">${skipped.length ? `${skipped.map(g => esc(gwLabel(g))).join(' and ')} did not see these requests. No policy could be read from it to list here.` : 'No gateway is in this view.'}</div>`}
+      <div class="muted" style="margin-top:8px;font-size:12.5px">${plural(pols.length, 'policy').replace('policys', 'policies')} on ${skipped.map(g => esc(gwLabel(g))).join(' and ')} are attached to this destination and would have applied if the call had gone through agentgateway. The gateway has no record of these requests.</div>`
+      : `<div class="muted" style="font-size:12.5px">${skipped.length ? `No policy on ${skipped.map(g => esc(gwLabel(g))).join(' or ')} is attached to ${esc(R[0].item || d.name)}. Those policies apply to the gateway's own MCP, LLM and A2A routes, so none of them would have run on this call.` : 'No gateway is in this view.'}</div>`}
       ${out.length ? `<div class="muted" style="margin-top:8px;font-size:12.5px">atenet-egress blocked ${reqs(callsOf(out))} of them on the way out of the sandbox.</div>` : ''}</div>`;
   const itemKey = r => direct || r.item === '(no tool)' ? '' : r.kind === 'mcp' ? `tool:${to}:${r.item}` : r.kind === 'llm' ? 'model:' + r.item : '';
   const row = ([e, i]) => `<div class="row sp edgeev" style="border-top:1px solid var(--hair);gap:10px"><div class="hit" ${open('event:' + i)} style="flex:1;min-width:0;display:grid;grid-template-columns:62px 1fr auto;gap:8px;padding:6.5px 8px;margin:0 -8px"><span class="faint">${e[0]}</span><span style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(e[2])}</span><span style="color:${e[4] === 1 ? 'var(--red)' : e[4] === 2 ? 'var(--amber)' : 'var(--muted)'};white-space:nowrap">${esc(e[3].split(' · ')[0])}</span></div>${e[7] ? `<a class="tracelink" data-trace="${esc(e[7])}" href="?mode=replay&trace=${encodeURIComponent(e[7])}" title="Replay trace ${esc(e[7])}">trace ${esc(e[7].slice(0, 8))} ›</a>` : `<span class="faint" style="font-size:11.5px;white-space:nowrap">${live ? 'no trace id' : 'simulated, no trace'}</span>`}</div>`;
@@ -922,9 +1110,10 @@ function edgeModal(ea, et, kind) {
     <div data-edge="${esc(id)}" data-edge-to="${esc(to)}" data-edge-kind="${direct ? 'direct' : 'gw'}">${stats([[n, `Requests, ${M.span}`], [den, 'Denied', den ? 'var(--red)' : ''], [seen[0], 'Last seen', '', seen[1]]])}</div>
     ${errs ? `<div class="tile muted" style="margin-top:12px">${reqs(errs)} got through and then failed upstream.</div>` : ''}
     ${why}
-    ${section('The path')}${tileOf(steps.map((s, k) => line({ right: `<span class="faint">step ${k + 1}</span>`, ...s })).join(''))}
+    ${section('The path')}${tileOf(steps.map((s, k) => line({ ...s, right: `<span class="faint">step ${k + 1}</span>${s.right ? ' · ' + s.right : ''}` })).join(''))}
     ${section(direct ? 'Called directly' : 'What it asked for')}${tileOf(R.slice(0, MANY).map(r => line({ key: itemKey(r), icon: r.kind === 'llm' ? 'spark' : r.kind === 'mcp' ? 'tool' : 'bot', name: esc(r.item), sub: r.denied ? `refused by ${esc(r.denied.policy)}` : r.kind === 'llm' && r.ask && r.ask !== r.item ? `asks for ${esc(r.ask)}` : '', right: `<b>${fmtN(r.calls)}</b> ${r.calls === 1 ? 'request' : 'requests'}${r.denied ? ' denied' : ''}`, bad: !!r.denied })).join('') + (R.length > MANY ? `<div class="faint" style="border-top:1px solid var(--hair);padding:8px 0 2px;font-size:12px">and ${R.length - MANY} more</div>` : ''))}
     ${section('Recent requests on this path')}${tileOf(ev.length ? ev.slice(0, 6).map(row).join('') : `<div class="muted" style="padding:6px 0">None of the ${fmtN(EVENTS.length)} newest records ${live ? 'held by the server' : 'in the sample'} is on this path.</div>`)}
+    ${(direct || id === OUTSIDERS) ? callerBlock(R.flatMap(r => r.sources || [])) : ''}
     ${section('Agent')}${tileOf(line({ key: 'agent:' + id, c: a.c, name: esc(a.name), sub: RUNTIME[id], right: 'open agent' }))}`) };
 }
 /* Direct egress: a connection out of the sandbox that is neither a model nor an MCP call. atenet-egress
@@ -946,8 +1135,9 @@ function egressEdge(a, d, to, R, c, name) {
       <div class="cap" style="margin-bottom:6px;${den ? 'color:var(--red)' : ''}">${den === n ? 'Egress blocked' : den ? 'Egress partly blocked' : 'Egress allowed'}</div>
       <div>${esc(a.name)} tried to reach <b>${esc(R[0].item)}</b> directly from its sandbox. It was ${verdict}.</div>
       <div class="muted" style="margin-top:8px;font-size:12.5px">There is no evidence of a completed direct connection to a model, MCP server or external destination. ${den ? 'To allow it, add an EgressPolicy for the destination and reference it from the agent.' : 'An EgressPolicy grants this destination.'}</div></div>
-    ${section('The path')}${tileOf(steps.map((s, k) => line({ right: `<span class="faint">step ${k + 1}</span>`, ...s })).join(''))}
+    ${section('The path')}${tileOf(steps.map((s, k) => line({ ...s, right: `<span class="faint">step ${k + 1}</span>${s.right ? ' · ' + s.right : ''}` })).join(''))}
     ${section('Recent requests on this path')}${tileOf(ev.length ? ev.slice(0, 6).map(row).join('') : `<div class="muted" style="padding:6px 0">None of the ${fmtN(EVENTS.length)} newest records held by the server is on this path.</div>`)}
+    ${a.id === OUTSIDERS ? callerBlock(R.flatMap(r => r.sources || [])) : ''}
     ${section('Agent')}${tileOf(line({ key: 'agent:' + a.id, c: a.c, name: esc(a.name), sub: RUNTIME[a.id], right: 'open agent' }))}`) };
 }
 /* Several paths behind one label or one trunk. Each row opens its own path. */
@@ -967,7 +1157,7 @@ function eventModal(i) {
   const [tm, ag, what, det, k, dest, item] = EVENTS[+i], a = A[ag], llm = dest.startsWith('llm-');
   const policyText = n => D.gateways.flatMap(g => g.policies).find(p => p.name === n).text;
   const bypass = k === 2, refused = k === 1, pol = llm ? 'token-budget' : 'tool-authz';
-  const steps = [{ key: 'agent:' + ag, c: a.c, name: ag, sub: 'sends the request' }];
+  const steps = [{ key: 'agent:' + ag, c: a.c, name: ag === OUTSIDERS ? 'Direct call (no agent)' : esc(A[ag]?.name || ag), sub: 'sends the request' }];
   if (ag === 'fraud-screener') steps.push({ key: 'identity:atenet-egress', icon: 'gate', name: 'atenet-egress', sub: 'leaves Agent Substrate' });
   // The gateway this request went through, from its route. A bypass skipped the one its destination sits behind.
   const rt = ROUTES.find(r => r.agent === ag && r.to === dest && r.item === item && !r.bypass) || ROUTES.find(r => r.to === dest && !r.bypass), gid = gwOf(rt || {}), gw = D.gateways.find(g => g.id === gid) || D.gateways[0];
@@ -975,9 +1165,9 @@ function eventModal(i) {
     : { key: 'gateway:' + gw.id, icon: 'gate', name: gwLabel(gw), sub: refused ? `refused by ${pol}` : 'identity checked, policies passed', bad: refused });
   if (!refused) steps.push({ key: destKey(dest), icon: DEST[dest].icon, name: DEST[dest].name, sub: `${llm ? 'model ' : ''}${item}` });
   return { w: 720, c: k === 1 ? 'var(--red)' : k === 2 ? 'var(--amber)' : a.c, label: what, html: wrap(`
-    ${head('pulse', what, `${tm} · ${ag}`, '', k === 1 ? 'var(--red)' : k === 2 ? 'var(--amber)' : a.c)}
+    ${head('pulse', what, `${tm} · ${ag === OUTSIDERS ? 'Direct call (no agent)' : esc(A[ag]?.name || ag)}`, '', k === 1 ? 'var(--red)' : k === 2 ? 'var(--amber)' : a.c)}
     ${stats([[k === 1 ? 'Denied' : k === 2 ? 'Bypass' : 'Allowed', 'Decision', k === 1 ? 'var(--red)' : k === 2 ? 'var(--amber)' : 'var(--ok)'], [k === 1 ? '3 ms' : M.lat[dest], 'Duration'], [det.includes('tokens') ? det.split(' ')[0] : llm ? (k === 1 ? '0' : '1,240') : 'n/a', 'Tokens']])}${window.wtEventLink?.(i, 'modal') || ''}
-    ${section('Path of this request')}${tileOf(steps.map((s, n) => line({ right: `<span class="faint">step ${n + 1}</span>`, ...s })).join(''))}
+    ${section('Path of this request')}${tileOf(steps.map((s, n) => line({ ...s, right: `<span class="faint">step ${n + 1}</span>${s.right ? ' · ' + s.right : ''}` })).join(''))}
     ${refused ? section('Policy that refused it') + tileOf(line({ key: polKey(pol, gw.id), icon: 'shield', name: pol, sub: policyText(pol), right: '' })) : ''}
     ${!llm && dest.endsWith('-mcp') ? section('Tool') + tileOf(line({ key: `tool:${dest}:${item}`, icon: 'tool', name: item, sub: dest, right: 'open tool' })) : ''}`) };
 }
@@ -1030,15 +1220,15 @@ const BUILD_BASE = {
 /* ---------- empty states, replay and party ---------- */
 const waiting = (title, note) => `<div class="tile" style="margin-top:12px"><div class="lab" style="margin-bottom:8px">${title}</div>
   <div class="empty">Waiting for traffic...</div><div class="muted" style="margin-top:8px">${note}</div></div>`;
-const eventRow = ([tm, a, w, s, k], i) => `<div class="hit evrow" ${open('event:' + i)}>
-  ${dot(A[a]?.c || 'var(--faint)')}<b style="font-size:12.5px">${A[a]?.name || a}</b><span class="faint" style="font-size:11px">${tm}</span>
+const eventRow = (ev, i) => { const [tm, a, w, s, k] = ev; const src = ev[15]; return `<div class="hit evrow" ${open('event:' + i)}>
+  ${dot(A[a]?.c || 'var(--faint)')}<b style="font-size:12.5px">${a === OUTSIDERS ? 'Direct call (no agent)' : A[a]?.name || a}</b><span class="faint" style="font-size:11px">${tm}</span>
   <span></span><span style="grid-column:2/4;font-weight:500;color:${k === 1 ? 'var(--red)' : k === 2 ? 'var(--amber)' : 'var(--ink)'}">${w}</span>
-  <span></span><span class="faint" style="grid-column:2/4;font-size:11.5px">${s}</span>${window.wtEventLink?.(i, 'row') || ''}</div>`;
+  <span></span><span class="faint" style="grid-column:2/4;font-size:11.5px">${s}${src ? ' · ' + esc(src.pod ? src.namespace + '/' + src.pod : (src.why || 'source not resolved')) : ''}</span>${window.wtEventLink?.(i, 'row') || ''}</div>`; };
 let mode = 'live';
 /* Replay and the Exploded view are drawn by the stage app (classic.html), inside this page and under this
    header. REPLAY is the Replay mode; STAGEVIEW is which of its views is up when there is one: the stacked floors,
    or its flow (the finance story in Simulated). */
-let REPLAY = false, STAGEVIEW = '', embedEl = null, embedLink = { trace: '', span: '' }, embedAsked = null;
+let REPLAY = false, RECORDED = false, STAGEVIEW = '', embedEl = null, embedLink = { trace: '', span: '' }, embedAsked = null;
 const embedOn = () => !!STAGEVIEW || !!document.getElementById('finance');
 const embedMode = () => REPLAY ? 'replay' : mode === 'party' ? 'party' : 'live';
 const themeNow = () => root.classList.contains('dark') ? 'dark' : 'light';
@@ -1051,7 +1241,7 @@ function paintMode() {
 /* The address says what is open, so a link or a reload comes back to it. */
 function writeEmbedURL() {
   const u = new URL(location.href), set = (k, v) => v ? u.searchParams.set(k, v) : u.searchParams.delete(k);
-  set('view', ''); set('mode', REPLAY ? 'replay' : STAGEVIEW === 'flow' ? 'party' : '');
+  set('view', ''); set('mode', RECORDED ? 'replay' : STAGEVIEW === 'flow' ? 'party' : '');
   set('trace', REPLAY ? embedLink.trace : ''); set('span', REPLAY ? embedLink.span : '');
   if (u.href !== location.href) history.replaceState(null, '', u.pathname + u.search + u.hash);
 }
@@ -1089,7 +1279,7 @@ addEventListener('message', e => {
   paintMode(); paintStatus(); writeEmbedURL();
 });
 /* Live and Simulated end Replay, and the flow that only Replay or the finance story shows. */
-const leaveReplay = () => { REPLAY = false; if (STAGEVIEW === 'flow') STAGEVIEW = ''; };
+const leaveReplay = () => { REPLAY = false; RECORDED = false; if (STAGEVIEW === 'flow') STAGEVIEW = ''; };
 let REPLAY_STATE = { traceIdx: 0, step: 0, playing: false, speed: 1, timer: null };
 function replayTraces() {
   if (M && Array.isArray(M.traces) && M.traces.length) {
@@ -1108,7 +1298,7 @@ function replayTraces() {
   return [{ id: "finance-replay", label: "Finance story replay (" + simSteps.length + " hops)", steps: simSteps }];
 }
 function replayBar() {
-  if (!REPLAY) return "";
+  if (!RECORDED) return "";
   const traces = replayTraces();
   const ti = Math.min(REPLAY_STATE.traceIdx, Math.max(0, traces.length - 1));
   const tr = traces[ti] || { id: "", label: "No traces", steps: [] };
@@ -1153,9 +1343,16 @@ function replayTogglePlay() {
     REPLAY_STATE.step++; replayApplyStep();
   }, Math.round(1400 / REPLAY_STATE.speed));
 }
+function openRecorded() {
+  window.endFinance?.();
+  RECORDED = true; REPLAY = true; replayStopTimer(); REPLAY_STATE.step = 0; view = 'overview'; show(view);
+  paintMode(); writeEmbedURL(); replayApplyStep();
+}
 function setMode(m) {
   window.endFinance?.();
-  if (m === 'replay') { REPLAY = true; replayStopTimer(); REPLAY_STATE.step = 0; syncEmbed(); show(view); replayApplyStep(); return; }
+  if (m === 'recorded') return openRecorded();
+  if (m !== 'replay') RECORDED = false;
+  if (m === 'replay') { REPLAY = true; replayStopTimer(); REPLAY_STATE.step = 0; view = 'overview'; show(view); if (typeof paintTimeline === 'function') paintTimeline(); return; }
   replayStopTimer();
   leaveReplay();
   if (m === 'party') { if (mode !== 'party') enterParty(); } else enterLive();
@@ -1414,6 +1611,8 @@ const sync = () => {
 };
 
 function openModal(key, from) {
+  const histId = String(key).slice(String(key).indexOf(':') + 1);
+  if (/^(bypass|mcp|llm|egress|a2a):/.test(String(key)) && DEST[histId]?.historicalGateway && D.gateways.length) key = 'gateway:' + (D.gateways.find(g => g.kind === 'external') || D.gateways[0]).id;
   const [type, ...args] = key.split(':');
   if (!BUILD[type]) return;
   if (stack.length && stack[stack.length - 1].key === key) return;
@@ -1587,6 +1786,7 @@ stage.addEventListener('click', e => {
   }
   if (t.closest('[data-palette]')) return openPalette();
   if (t.closest('[data-ctx-clear]')) return setContext(null);
+  if (t.closest('[data-recorded]')) return openRecorded();
   const md = t.closest('button[data-mode]'); if (md) return setMode(md.dataset.mode);
   if (t.closest('[data-replay-play]')) return replayTogglePlay();
   if (t.closest('[data-replay-prev]')) { replayStopTimer(); return replayStep(-1); }

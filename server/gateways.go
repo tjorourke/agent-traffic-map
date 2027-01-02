@@ -586,6 +586,7 @@ func (b *Builder) externalWithin(ctx context.Context, age time.Duration) ([]Gate
 		r := buildRegistry(c.list)
 		r.cluster(b.Lister, b.Scope)
 		r.resolve(ctx, net.DefaultResolver.LookupHost)
+		rememberClusterGateways(r.clusterNames)
 		registry.Store(r)
 	}()
 	cm, err := k.client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}).Namespace(gatewayNamespace).Get(ctx, gatewayConfigMap, metav1.GetOptions{})

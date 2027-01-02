@@ -6,7 +6,11 @@ package main
 // are read from its admin summary, and its endpoints from the registry entry.
 
 import (
+	"encoding/json"
 	"net"
+	"os"
+	"path/filepath"
+	"sync"
 
 	"slices"
 	"sort"
@@ -84,10 +88,99 @@ func buildRegistry(list []GatewayState) *gatewayRegistry {
 // its span carries, then the listener it arrived on, then the address it was sent
 // to. It is empty when nothing in the record says, or when what it says fits more
 // than one gateway.
+// formerClusterName maps a log line that still names an in-cluster gateway by an
+// earlier name to the gateway that now stands in that namespace, when the
+// namespace has exactly one agentgateway Gateway. Neither name is hard-coded.
+func (r *gatewayRegistry) formerClusterName(name string) string {
+	ns, _, ok := strings.Cut(name, "/")
+	if !ok || ns == "" || r.clusterNames[name] {
+		return ""
+	}
+	found := ""
+	for id := range r.clusterNames {
+		if strings.HasPrefix(id, ns+"/") {
+			if found != "" {
+				return ""
+			}
+			found = id
+		}
+	}
+	return found
+}
+
+// goneClusterNames remembers every in-cluster agentgateway Gateway seen, by
+// namespace/name, so access-log lines written under a gateway that was later
+// renamed or deleted still count as that cluster's gateway traffic.
+var (
+	goneMu    sync.Mutex
+	goneNames map[string]bool
+)
+
+func goneNamesPath() string {
+	return filepath.Join(env("DATA_DIR", os.TempDir()), "agent-traffic-gateway-names.json")
+}
+
+func rememberClusterGateways(current map[string]bool) {
+	goneMu.Lock()
+	defer goneMu.Unlock()
+	if goneNames == nil {
+		goneNames = map[string]bool{}
+		if b, err := os.ReadFile(goneNamesPath()); err == nil {
+			var list []string
+			if json.Unmarshal(b, &list) == nil {
+				for _, n := range list {
+					goneNames[n] = true
+				}
+			}
+		}
+	}
+	changed := false
+	for n := range current {
+		if !goneNames[n] {
+			goneNames[n] = true
+			changed = true
+		}
+	}
+	if changed {
+		list := make([]string, 0, len(goneNames))
+		for n := range goneNames {
+			list = append(list, n)
+		}
+		sort.Strings(list)
+		if b, err := json.Marshal(list); err == nil {
+			_ = os.WriteFile(goneNamesPath(), b, 0o600)
+		}
+	}
+}
+
+// historicalClusterGateway says a record names an in-cluster gateway that is no
+// longer there, under its current or an earlier name.
+func (r *gatewayRegistry) historicalClusterGateway(name string) bool {
+	ns, _, ok := strings.Cut(name, "/")
+	if !ok || ns == "" || r.clusterNames[name] {
+		return false
+	}
+	goneMu.Lock()
+	defer goneMu.Unlock()
+	if goneNames[name] {
+		return true
+	}
+	// An earlier name in a namespace that had an in-cluster gateway.
+	for n := range goneNames {
+		if strings.HasPrefix(n, ns+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 func gatewayOf(f map[string]string) string {
 	r := currentRegistry()
 	if r.clusterNames[f["gateway"]] {
 		return f["gateway"]
+	}
+	if n := r.formerClusterName(f["gateway"]); n != "" {
+		return n
 	}
 	if n := r.byService[f["ServiceName"]]; n != "" {
 		return n

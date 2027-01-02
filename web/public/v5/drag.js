@@ -123,6 +123,7 @@ const TD = (() => {
     const visible = [...svg.querySelectorAll('path.ln, path.trunk')];
     const byD = new Map();
     const describe = (el, d) => {
+      if (el.__gp0 == null) el.__gp0 = d;
       const q = parse(d); if (!q) return null;
       const P = q.pts, c = q.cmds;
       let source = null, gw = null, kinds = P.map(() => ''), direct = false;
@@ -260,6 +261,13 @@ const TD = (() => {
     let S = states.get(svg);
     if (!S) {
       S = collect(svg);
+      // Keep the untouched drawing before a saved drag is applied, for centring.
+      for (const el of svg.querySelectorAll('path.ln, path.trunk, path.lnhit, path.end, #offgw path')) {
+        if (el.__gp0 == null) el.__gp0 = el.getAttribute('d');
+      }
+      for (const el of svg.querySelectorAll('g.credkey')) {
+        if (el.__gp0 == null) el.__gp0 = el.getAttribute('transform') || '';
+      }
       states.set(svg, S);
       {
         const ctl = topo;
@@ -283,7 +291,7 @@ const TD = (() => {
   const schedule = () => {
     if (!active || active.frame) return;
     const a = active;
-    a.frame = requestAnimationFrame(() => { a.frame = 0; apply(a.S); });
+    a.frame = requestAnimationFrame(() => { a.frame = 0; if (typeof pinGateway === 'function' && !a.S.svg.classList.contains('xp') && a.S.svg.querySelector('g.gwbox')) pinGateway(); else apply(a.S); });
   };
   const clear = (S, id) => {
     delete S.pos[id];
@@ -301,6 +309,7 @@ const TD = (() => {
     if (touches.size <= 1) { suppress = false; pinch = false; }
     if (e.pointerType === 'touch' && touches.size > 1) {
       if (active) {
+        clearTimeout(active.timer);
         if (active.moved) restore(active);
         active.S.svg.classList.remove('topodragging');
         active = null;
@@ -316,10 +325,23 @@ const TD = (() => {
     if (!g) return;
     const p = point(S, e), had = Object.prototype.hasOwnProperty.call(S.pos, g.id);
     active = { S, key: S.key, id: g.id, pointer: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, p: { x: p.x, y: p.y }, had, saved: had ? [...S.pos[g.id]] : null, base: had ? clamp(S, g, S.pos[g.id]) : [0, 0], moved: false, frame: 0 };
+    // A touch first scrolls the page. Holding the box for 300 ms starts a drag.
+    if (e.pointerType === 'touch') {
+      const a = active;
+      a.waiting = true;
+      a.timer = setTimeout(() => { a.timer = 0; if (active === a) a.waiting = false; }, 300);
+    }
   }, true);
 
   const update = e => {
     const a = active; if (!a) return;
+    if (a.waiting) {
+      if (Math.hypot(e.clientX - a.x, e.clientY - a.y) >= 8) {
+        clearTimeout(a.timer);
+        active = null;
+      }
+      return;
+    }
     if (!a.moved && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 5) return;
     const g = a.S.groups.get(a.id); if (!g) return;
     a.moved = true;
@@ -333,14 +355,15 @@ const TD = (() => {
   addEventListener('pointermove', e => {
     if (!active || e.pointerId !== active.pointer) return;
     update(e);
-    if (active.moved && e.cancelable) e.preventDefault();
+    if (active?.moved && e.cancelable) e.preventDefault();
   }, { capture: true, passive: false });
 
   const finish = e => {
     if (e.pointerType === 'touch') touches.delete(e.pointerId);
     const a = active;
     if (a && e.pointerId === a.pointer) {
-      if (e.type === 'pointerup') update(e);
+      clearTimeout(a.timer);
+      if (e.type === 'pointerup' && !a.waiting) update(e);
       if (a.frame) { cancelAnimationFrame(a.frame); a.frame = 0; }
       if (a.moved) {
         suppress = true;
@@ -349,6 +372,11 @@ const TD = (() => {
           const p = a.S.pos[a.id];
           if (p && !p[0] && !p[1]) clear(a.S, a.id);
           save(a.S); apply(a.S);
+          if (a.id.startsWith('gateway:') && typeof gwManual === 'function') {
+            const id = a.id.slice(8), manual = gwManual();
+            if (!Object.prototype.hasOwnProperty.call(manual, id)) { manual[id] = typeof GP !== 'undefined' ? GP.dy : 0; gwManualSave(manual); }
+            if (typeof pinGateway === 'function') pinGateway();
+          }
         }
       }
       a.S.svg.classList.remove('topodragging');
@@ -360,6 +388,7 @@ const TD = (() => {
   addEventListener('pointercancel', finish, true);
   addEventListener('blur', () => {
     if (active) {
+      clearTimeout(active.timer);
       if (active.moved) restore(active);
       active.S.svg.classList.remove('topodragging');
       active = null;
@@ -367,11 +396,15 @@ const TD = (() => {
     touches.clear(); pinch = false;
   });
   addEventListener('touchmove', e => {
-    if (active && e.cancelable && (active.moved || e.touches.length === 1)) {
-      // The draggable element has touch-action: none; keep the page still while the finger moves.
+    if (active && !active.waiting && e.cancelable && (active.moved || e.touches.length === 1)) {
+      // After a long press the finger moves the box, so keep the page still.
       e.preventDefault();
     }
   }, { passive: false });
+
+  addEventListener('contextmenu', e => {
+    if (active && active.type === 'touch') e.preventDefault();
+  });
 
   for (const type of ['click', 'dblclick']) addEventListener(type, e => {
     if (!suppress || e.detail === 0) return;
@@ -385,6 +418,7 @@ const TD = (() => {
     const S = current(); if (!S) return;
     for (const k of Object.keys(S.pos)) delete S.pos[k];
     save(S); apply(S);
+    if (typeof clearGwManual === 'function') clearGwManual();
   }, true);
 
   window.addEventListener('storage', e => {
@@ -397,6 +431,30 @@ const TD = (() => {
   return {
     mount,
     refresh() { const S = current(); if (S && Object.keys(S.pos).length) apply(S); },
+    rebase(svg) {
+      const S = states.get(svg); if (!S) return;
+      scan(S);
+      for (const l of S.lines) {
+        if (!l.el.isConnected) continue;
+        const d = l.el.getAttribute('d') || '';
+        if (d !== l.d) {
+          const q = parse(d);
+          if (q) { l.d = d; l.q = q; }
+        }
+      }
+      for (const m of S.marks) {
+        if (m.kind === 'foreign') { m.x = m.el.getAttribute('x'); m.y = m.el.getAttribute('y'); }
+        else if (m.el.matches('.credkey')) m.transform = m.el.getAttribute('transform');
+      }
+      if (S.clip) S.clip.d = S.clip.el.getAttribute('d');
+      for (const g of S.groups.values()) {
+        if (!g.id.startsWith('gateway:')) continue;
+        const r = rect(g.el.querySelector(':scope > rect'));
+        const dy = r.y - g.box.y;
+        if (dy) { g.box.y += dy; g.bounds.y += dy; g.box.x = r.x; }
+      }
+      if (Object.keys(S.pos).length || S.changed) apply(S);
+    },
     dragging: () => !!active,
     active: () => !!active?.moved
   };

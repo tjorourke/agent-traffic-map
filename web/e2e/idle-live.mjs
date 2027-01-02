@@ -46,6 +46,10 @@ try{
     const toggle=page.locator('.topo [data-history]');
     assert.equal(await toggle.isVisible(),true,label+': traffic history button remains visible');
 
+    if(w<600&&await page.locator('.topo .topomobile [data-phone-diagram]').count()){
+      await page.locator('.topo .topomobile [data-phone-diagram]').tap();
+      await waitSettled(page,150);
+    }
     const gw=page.locator('#topo .gwbox > rect').first();
     await gw.evaluate(e=>e.scrollIntoView({block:'center',inline:'center'}));
     const box=await gw.boundingBox();

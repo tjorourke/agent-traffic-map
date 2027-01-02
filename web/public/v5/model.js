@@ -225,8 +225,11 @@ function liveModel(v) {
     else if (r.kind === 'egress') { const R = v.routes.filter(x => x.to === r.to), den = R.filter(x => x.denied).length; dests[r.to] = { name: r.item, sub: !den ? 'allowed by atenet-egress' : den === R.length ? 'blocked by atenet-egress' : 'partly blocked by atenet-egress', icon: 'link', type: 'egress' }; }
     else dests[r.to] = { name: r.to, sub: r.kind, icon: r.kind === 'llm' ? 'spark' : 'tool', type: r.kind };
   }
+  for (const r of v.routes) {
+    if (r.historicalGateway && dests[r.to]) dests[r.to] = { ...dests[r.to], name: 'History: agentgateway', sub: 'earlier requests to agentgateway', historicalGateway: true };
+  }
   const gateways = v.gateways.map(g => ({
-    ...g, short: g.kind === 'external' ? 'standalone' : 'in cluster', sub: g.detail, how: g.kind === 'external' ? 'registered in the external-gateways ConfigMap' : 'found through Gateway API',
+    ...g, short: g.kind === 'external' ? 'standalone' : 'in cluster', sub: (g.kind === 'external' ? (g.detail || 'standalone agentgateway').replace('standalone agentgateway', 'home lab') : g.detail || '').replace(/\bMac[ -]mini\b/gi, 'home lab'), how: g.kind === 'external' ? 'registered in the external-gateways ConfigMap' : 'found through Gateway API',
     policies: g.policies.map(p => ({ name: p.name, type: p.type, routes: p.routes || [], stat: p.denied ? `${p.denied} denied` : '' })),
   }));
   const sub = { pools: [], workers: [], actors: {} };
@@ -244,7 +247,7 @@ function liveModel(v) {
     const wk = sub.workers.find(w => w.id === a.worker), slot = wk ? wk.slots.indexOf(a.id) : -1;
     sub.actors[a.id] = { worker: wk ? wk.id : null, slot: slot < 0 ? null : slot, running: a.running, since: a.since, resumeMs: a.resumeMs || 0, pool: sub.pools.find(p => p.id === a.pool || p.id.endsWith('/' + a.pool))?.id || null };
   }
-  const events = v.events.map(e => [hhmmss(e.ts), e.agent, e.title, [e.detail, e.ms ? msText(e.ms) : '', e.tokens ? e.tokens.toLocaleString('en-GB') + ' tokens' : ''].filter(Boolean).join(' · '), e.kind, e.to || '', e.item || '', e.traceId || '', e.ms || 0, e.tokens || 0, e.spanId || '', e.session || '', e.ts || '', e.agentId ? { agent: e.agentId, uid: e.agentUid || '', session: e.agentSession || '', source: e.identitySource || '' } : e.identitySource ? { agent: '', uid: '', session: '', source: e.identitySource } : null]);
+  const events = v.events.map(e => [hhmmss(e.ts), e.agent, e.title, [e.detail, e.ms ? msText(e.ms) : '', e.tokens ? e.tokens.toLocaleString('en-GB') + ' tokens' : ''].filter(Boolean).join(' · '), e.kind, e.to || '', e.item || '', e.traceId || '', e.ms || 0, e.tokens || 0, e.spanId || '', e.session || '', e.ts || '', e.agentId ? { agent: e.agentId, uid: e.agentUid || '', session: e.agentSession || '', source: e.identitySource || '' } : e.identitySource ? { agent: '', uid: '', session: '', source: e.identitySource } : null, e.caller || null]);
   const fixes = {}, wide = [];
   for (const x of v.advisories) {
     const f = [x.kind, x.title, x.desc, x.loc, x.before, x.after, x.evidence, x.sev, x.yaml || ''];
