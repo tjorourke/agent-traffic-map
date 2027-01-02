@@ -29,8 +29,24 @@ const AG_FILTERS = [
 ];
 function agfLoadURL() {
   const raw = new URLSearchParams(location.search).get('agf') || '';
+  AG.f = new Set(agfParse(raw));
+}
+function agfParse(raw) {
   const valid = new Set(AG_FILTERS.map(f => f[0]));
-  for (const k of raw.split(',').filter(Boolean)) if (valid.has(k)) AG.f.add(k);
+  return [...new Set(String(raw || '').split(/[,|]/).filter(k => valid.has(k)))];
+}
+/* The address keeps filters across a reload. If the restored combination matches no agent,
+   open with every agent. Filters chosen after loading remain as chosen. */
+let agfRestoring = true;
+function agfRecoverURL() {
+  if (!agfRestoring || !realAgents().length) return false;
+  agfRestoring = false;
+  if (AG.f.size && !matchAgents().some(a => a.id !== OUTSIDERS)) {
+    AG.f.clear();
+    agfSaveURL();
+    return true;
+  }
+  return false;
 }
 function agfSaveURL() {
   const u = new URL(location.href);
@@ -82,6 +98,16 @@ function facetCounts() {
       }
       if (ok) counts[k]++;
     }
+  }
+  return counts;
+}
+/* If the combined filters match nothing, show how many agents each button matches in the current search. */
+function agIndividualCounts() {
+  const counts = AG_FILTERS.map(() => 0);
+  for (const raw of AGENTS) {
+    const a = listed(raw);
+    if (a.id === OUTSIDERS || !taMatch(a, AG)) continue;
+    AG_FILTERS.forEach((f, i) => { if (f[2](a)) counts[i]++; });
   }
   return counts;
 }
@@ -141,7 +167,8 @@ function paintAgentRows(force) {
   const box = document.querySelector('.vl[data-vl=agents]'); if (!box) return;
   const had = box.contains(document.activeElement) ? document.activeElement.dataset.open || null : null;
   windowed(box, agItems, agTotal, it => it.g ? groupRow(it) : agentRow(it.a, it.y), force);
-  if (!agItems.length) box.firstElementChild.innerHTML = '<div class="empty" style="margin-top:12px">No agents match</div>';
+  box.closest('.agents')?.classList.toggle('ag-empty', !agItems.length);
+  if (!agItems.length) box.firstElementChild.innerHTML = '<div class="empty ag-empty-message">No agents match</div>';
   if (had) box.querySelector(`[data-open="${had}"]`)?.focus({ preventScroll: true });
 }
 /* The whole panel body: counts, pills and list. */
@@ -149,7 +176,7 @@ function paintAgents(reset) {
   const el = document.querySelector('.agents'); if (!el) return;
   buildAgItems();
   el.querySelector('.livecount').textContent = liveCount();
-  el.querySelector('.agpills').innerHTML = (() => { const fc = facetCounts(); return AG_FILTERS.map(([k, n], i) => `<button data-agf="${k}" class="${AG.f.has(k) ? 'on' : ''}${fc[i] ? '' : ' zero'}" aria-pressed="${AG.f.has(k)}" title="${n}: ${fmtN(fc[i])} with the current search">${n}<b>${fmtN(fc[i])}</b></button>`).join(''); })() + (AG.f.size || AG.q || AG.sel.length ? '<button type="button" data-agf-clear class="agclear" title="Clear all agent filters">Clear all</button>' : '');
+  el.querySelector('.agpills').innerHTML = (() => { const fc = !agItems.length && AG.f.size ? agIndividualCounts() : facetCounts(); return AG_FILTERS.map(([k, n], i) => `<button data-agf="${k}" class="${AG.f.has(k) ? 'on' : ''}${fc[i] ? '' : ' zero'}" aria-pressed="${AG.f.has(k)}" title="${n}: ${fmtN(fc[i])} with the current search">${n}<b>${fmtN(fc[i])}</b></button>`).join(''); })() + (AG.f.size || AG.q || AG.sel.length ? '<button type="button" data-agf-clear class="agclear" title="Clear all agent filters">Clear all</button>' : '');
   el.querySelector('.agmatch').textContent = AG.q || AG.f.size || AG.sel.length ? `${plural(agMatches.length, 'match').replace('matchs', 'matches')}` : '';
   const ta = el.querySelector('[data-ta]'); if (ta && document.activeElement !== ta.querySelector('input')) taPaint(ta);
   const g = el.querySelector('[data-aggroup]'); g.classList.toggle('on', grouped()); g.setAttribute('aria-pressed', grouped());
@@ -337,6 +364,7 @@ function repaintTopo() {
   if (tqFocus) { const i = page.querySelector('[data-topoq]'); if (i) { i.focus({ preventScroll: true }); try { i.setSelectionRange(tqFocus[0], tqFocus[1]); } catch { /* search inputs may not support it */ } } tqFocus = null; }
   pinGateway();
   window.frame?.(now);
+  if (typeof tlScrubbed === 'function' && tlScrubbed()) tlPaintTopo();
 }
 function setTopoGrouped(on) { if (topoForced() && !on) return; TG.grouped = on; tgSave(); repaintTopo(); }
 function toggleNamespace(ns) { TG.open.has(ns) ? TG.open.delete(ns) : TG.open.add(ns); tgSave(); repaintTopo(); }
@@ -393,6 +421,7 @@ function mountPage() {
   if (lodOn()) mountLOD();
   tzMount();
   pinGateway();
+  if (typeof tlScrubbed === 'function' && tlScrubbed()) tlPaintTopo();
   // Only the rows on screen animate.
   let last = -1;
   if (!isLive()) anim.push(t => { const f = Math.floor(t * 12); if (f === last) return; last = f; box.querySelectorAll('svg.sp').forEach(s => s.firstElementChild.setAttribute('points', rowSpark(A[s.dataset.a], t))); });
@@ -409,13 +438,14 @@ function pickNamespace(ns) {
 function pageClick(t) {
   if (view === 'advisor') return advisorClick(t);
   const f = t.closest('[data-agf]');
+  if (t.closest('[data-agf-clear], [data-agf]')) agfRestoring = false;
   if (t.closest('[data-agf-clear]')) { AG.f.clear(); AG.q = ''; AG.sel = []; agfSaveURL(); paintAgents(true); repaintTopo(); paintEvents(true); paintFilteredKpis(); return true; }
   if (f) { const k = f.dataset.agf; AG.f.has(k) ? AG.f.delete(k) : AG.f.add(k); if (AG_STATES.includes(k) && AG.f.has(k)) AG_STATES.filter(x => x !== k).forEach(x => AG.f.delete(x)); agfSaveURL(); paintAgents(true); repaintTopo(); paintEvents(true); paintFilteredKpis(); return true; }
   if (t.closest('[data-aggroup]')) { AG.group = !grouped(); paintAgents(true); return true; }
   const gr = t.closest('[data-group]');
   if (gr) { const k = gr.dataset.group; AG.shut.has(k) ? AG.shut.delete(k) : AG.shut.add(k); paintAgents(); document.querySelector(`[data-group="${k}"]`)?.focus({ preventScroll: true }); return true; }
   const r = t.closest('[data-range]');
-  if (r && isLive()) { dataRange = r.dataset.range; page.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('on', b === r)); loadLive(true); return true; }
+  if (r && isLive()) { dataRange = r.dataset.range; if (typeof tlRangeChanged === 'function') tlRangeChanged(); page.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('on', b === r)); loadLive(true); return true; }
   if (r) { range = r.dataset.range; page.querySelectorAll('[data-range]').forEach(b => { const on = b.dataset.range === range; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); page.querySelector('.poolcard').innerHTML = poolCardBody(); return true; }
   if (t.closest('[data-history]')) { setHistory(!HIST); return true; }
   const tg = t.closest('[data-topogroup]'); if (tg) { setTopoGrouped(tg.dataset.topogroup === 'ns'); return true; }

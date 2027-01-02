@@ -37,20 +37,36 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   const st = () => page.evaluate(() => ({ ctx: CTX, modals: stack.length, key: stack[stack.length - 1]?.key || '' }))
   const closeAll = async () => { await page.evaluate(() => { closeAll(); setContext(null) }); await settle() }
   // A point on screen that is on the line with this key (off its centre by `off` px), scrolled into view.
-  const pointOn = (key, off = 0, scope = '#topo') => page.evaluate(([key, off, scope]) => {
+  const pointOn = (key, off = 0, scope = '#topo') => page.evaluate(([key, off, scope, phone]) => {
     const el = document.querySelector(`${scope} .lnhit[tabindex][data-open="${CSS.escape(key)}"]`); if (!el) return null
     const len = el.getTotalLength(), at = u => { const m = el.getScreenCTM(), q = el.getPointAtLength(len * u); return { x: q.x * m.a + m.e, y: q.y * m.d + m.f + off * m.d } }
-    for (const u of [.08, .12, .05, .16, .2, .3, .4, .6, .7, .8, .9, .95]) {
+    const candidates = [.08, .12, .05, .16, .2, .3, .4, .6, .7, .8, .9, .95]
+    // Touch can redirect a tap to a nearby control, so prefer a phone point away from other controls.
+    const passes = phone ? [
+      { clear: true, points: [...candidates, ...Array.from({ length: 37 }, (_, i) => .04 + i * .025)] },
+      { clear: false, points: candidates }
+    ] : [{ clear: false, points: candidates }]
+    for (const pass of passes) for (const u of pass.points) {
       let p = at(u)
       const topo = el.closest('.topo'), pg = document.getElementById('page')
       if (topo && (p.x < 20 || p.x > innerWidth - 20)) topo.scrollLeft += p.x - innerWidth / 2
       if (p.y < 90 || p.y > innerHeight - 20) { (document.documentElement.classList.contains('narrow') ? pg : document.scrollingElement).scrollTop += p.y - innerHeight / 2 }
       p = at(u)
       const hit = document.elementFromPoint(p.x, p.y)?.closest('.lnhit')
-      if (hit && hit.dataset.open === key) return { ...p, u }
+      if (hit && hit.dataset.open === key) {
+        if (pass.clear) {
+          let clear = true
+          for (const dx of [-16, -8, 0, 8, 16]) for (const dy of [-16, -8, 0, 8, 16]) {
+            const other = document.elementFromPoint(p.x + dx, p.y + dy)?.closest('[data-open], [data-approvals-open], button')
+            if (other && other.dataset.open !== key) clear = false
+          }
+          if (!clear) continue
+        }
+        return { ...p, u }
+      }
     }
     return null
-  }, [key, off, scope])
+  }, [key, off, scope, phone])
   const pressAt = async p => { if (phone) await page.touchscreen.tap(p.x, p.y); else await page.mouse.click(p.x, p.y) }
   const press = async l => { await l.scrollIntoViewIfNeeded(); if (phone) await l.tap(); else await l.click() }
   const dec = k => { const [, a, t, kind] = k.split(':'); return { agent: decodeURIComponent(a), to: decodeURIComponent(t), direct: kind === 'direct' } }

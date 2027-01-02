@@ -20,7 +20,7 @@ function tgSave() {
    for, faded and still. The choice is kept in the address (?history=1). Simulated and Replay are not affected. */
 const LIVE_SECS = 30;
 let HIST = new URLSearchParams(location.search).get('history') === '1';
-const liveLines = () => isLive() && mode === 'live';
+const liveLines = () => isLive() && mode === 'live' && !(typeof tlScrubbed === 'function' && tlScrubbed());
 const recent = r => { const at = Date.parse(M.at), last = Date.parse(r.last); return at - last <= LIVE_SECS * 1000 && at - last > -60000; };
 const liveRoutes = () => ROUTES.filter(recent);
 function histSave() {

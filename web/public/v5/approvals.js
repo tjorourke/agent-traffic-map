@@ -195,7 +195,23 @@ function ensureApprovalToast() {
   return el;
 }
 
+let approvalToastSpace = 0;
+function approvalToastReserved() { return approvalToastSpace; }
+function syncApprovalToastSpace() {
+  const el = document.getElementById('approvals-toast'), root = document.documentElement;
+  const space = el && !el.hidden ? Math.ceil(innerHeight - el.getBoundingClientRect().top + 6) : 0;
+  if (space === approvalToastSpace) return;
+  approvalToastSpace = space;
+  root.classList.toggle('appr-toast-open', space > 0);
+  root.style.setProperty('--appr-space', space + 'px');
+  if (typeof fit === 'function') fit();
+}
+addEventListener('resize', () => syncApprovalToastSpace());
 function renderApprovalToast() {
+  paintApprovalToast();
+  syncApprovalToastSpace();
+}
+function paintApprovalToast() {
   const el = ensureApprovalToast();
   const onApprovalsPage = typeof view === 'string' && view === 'approvals';
   const item = APPROVALS.pending.find(p => p.id === APPROVALS.toastId && !APPROVALS.dismissedToastIds.has(p.id))

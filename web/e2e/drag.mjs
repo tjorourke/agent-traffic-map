@@ -123,6 +123,10 @@ try {
   const manifest = await page.evaluate(async () => (await fetch('/site.webmanifest')).json());
   check(manifest.name === 'kagent Traffic Map' && manifest.short_name === 'kagent Traffic', 'the web manifest has the new name and short name', manifest);
 
+  // Dismissing the notification gives its space back to the canvas. Record the baseline with the same canvas height
+  // used for the final reset comparison.
+  await dismissApprovalToasts(page);
+  await waitSettled(page, 150);
   const initial = await state(page);
   check(initial.clusters.length >= 2 && initial.lines.some(l => l.gw), 'the simulated map has clusters and gateway lines');
   check(initial.clusters.every(c => same(c.pos, [0, 0])) && same(initial.gw, [0, 0]), 'the default layout is unchanged');
@@ -158,6 +162,8 @@ try {
   await page.reload();
   await page.waitForFunction(() => window.ready && document.querySelector('#topo .gwbox'));
   await waitSettled(page, 500);
+  await dismissApprovalToasts(page);
+  await waitSettled(page, 150);
   s = await state(page);
   check(same(s.clusters[0].pos, saved.cluster) && same(s.gw, saved.gw) && attached(s, initial), 'positions and moved edges persist after reload', { clusters: s.clusters, gw: s.gw });
 
