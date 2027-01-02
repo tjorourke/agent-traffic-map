@@ -435,6 +435,7 @@ function repaintTopo() {
   if (tqFocus) { const i = page.querySelector('[data-topoq]'); if (i) { i.focus({ preventScroll: true }); try { i.setSelectionRange(tqFocus[0], tqFocus[1]); } catch { /* search inputs may not support it */ } } tqFocus = null; }
   pinGateway();
   window.frame?.(now);
+  if (typeof tlaPaintTopoIdle === 'function') tlaPaintTopoIdle();
   if (typeof tlScrubbed === 'function' && tlScrubbed()) {
     tlTopoSig = tlReplaySignature();
     tlPaintTopo();
@@ -495,6 +496,7 @@ function mountPage() {
   if (lodOn()) mountLOD();
   tzMount();
   pinGateway();
+  if (typeof tlaPaintTopoIdle === 'function') tlaPaintTopoIdle();
   if (typeof tlScrubbed === 'function' && tlScrubbed()) tlPaintTopo();
   // Only the rows on screen animate.
   let last = -1;

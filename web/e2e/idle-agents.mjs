@@ -206,12 +206,12 @@ try{
      };
      await showPanel('hidden');
 
-     await press('[data-tla-idle]');
+     await press('#page > .agents [data-tla-idle]');
      s=await read();
      same(s.shown,s.full,'showing idle agents');
      assert.equal(s.toggle,'Hide idle agents');
      await showPanel('shown');
-     await press('[data-tla-idle]');
+     await press('#page > .agents [data-tla-idle]');
      await filtered('hiding idle agents again');
 
      await press('[data-tl-pan="-1"]');
@@ -236,7 +236,7 @@ try{
      if(!s.shown.length)assert.equal(s.empty,'No agents active in this window');
 
      await page.evaluate(t=>{tlScrub(t);tlSetWindow(t-15*60000,t+15*60000,null,true);},t);
-     await press('[data-tla-idle]');
+     await press('#page > .agents [data-tla-idle]');
      await press('[data-tl-reset]');
      await full('Reset restores the full list during replay');
 

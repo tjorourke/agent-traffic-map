@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "e2e": "node e2e/ui.mjs && node e2e/unify.mjs && node e2e/lines.mjs && node e2e/roles.mjs && node e2e/ask.mjs && node e2e/phone.mjs && node e2e/fullheight.mjs && node e2e/finance-instances.mjs && node e2e/drag.mjs && node e2e/idle-live.mjs && node e2e/agent-list-timeline.mjs && node e2e/replay-window.mjs && node e2e/timeline-agents.mjs && node e2e/timeline-pan.mjs && node e2e/idle-agents.mjs && node e2e/approvals-readable.mjs && node e2e/list-filters.mjs && node e2e/charts.mjs"
+    "e2e": "node e2e/ui.mjs && node e2e/unify.mjs && node e2e/lines.mjs && node e2e/roles.mjs && node e2e/ask.mjs && node e2e/phone.mjs && node e2e/fullheight.mjs && node e2e/finance-instances.mjs && node e2e/drag.mjs && node e2e/idle-live.mjs && node e2e/agent-list-timeline.mjs && node e2e/replay-window.mjs && node e2e/timeline-agents.mjs && node e2e/timeline-pan.mjs && node e2e/idle-agents.mjs && node e2e/approvals-readable.mjs && node e2e/list-filters.mjs && node e2e/charts.mjs && node e2e/replay-lines.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",

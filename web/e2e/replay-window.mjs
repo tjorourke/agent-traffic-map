@@ -359,8 +359,13 @@ try {
       if (server) {
         await page.evaluate(t => { tlSetWindow(t - 60 * 60000, t + 3 * 3600e3, null, true); tlScrub(t); }, busy);
         s = await state(page);
-        assert.equal(s.count, 12, label + ': zoomed window contains its twelve events');
-        assert.equal(s.tabs.all, 12);
+        const bucketEvents = await page.evaluate(() => ({
+          bucket: tlBucketRows().length,
+          selected: tlReplayRows().filter(e => tlTs(e) >= tlWindow().start && tlTs(e) <= tlWindow().end).length
+        }));
+        assert.equal(bucketEvents.selected, 12, label + ': selected window contains its twelve events');
+        assert.equal(s.count, bucketEvents.bucket, label + ': Events lists the playhead interval, as the Topology does');
+        assert.equal(s.tabs.all, bucketEvents.bucket);
         await page.evaluate(() => tlTick(250));
         s = await state(page);
         assert.equal(s.tabs.all, s.count);
