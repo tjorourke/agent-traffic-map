@@ -582,6 +582,18 @@ func buildV5(in v5Input) V5 {
 				continue
 			}
 		}
+		if e.FlowType == FlowApproval {
+			if !skip {
+				kind := 0
+				title := "Approval granted: " + e.Tool
+				if e.Verdict == VerdictBlock {
+					kind = 1
+					title = "Approval rejected: " + e.Tool
+				}
+				out.Events = append(out.Events, V5Event{Ts: e.Ts, Agent: who, Title: title, Detail: e.Detail, Kind: kind, Item: e.Tool})
+			}
+			continue
+		}
 		if skip {
 			continue
 		}

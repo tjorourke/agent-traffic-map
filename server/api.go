@@ -29,7 +29,8 @@ type Server struct {
 	auth   *authState
 	eg     egressAdmin
 	fix    fixAdmin
-	status *statusState
+	status    *statusState
+	approvals *approvalState
 	mock   *mockState // set by MOCK=1 only
 }
 
@@ -138,6 +139,7 @@ func (s *Server) Handler() http.Handler {
 	s.fixRoutes(mux)
 	s.statusRoutes(mux)
 	s.phoneRoutes(mux)
+	s.approvalRoutes(mux)
 	mux.Handle("GET /", static(s.Static))
 	return secure(mux, s.auth.origin())
 }

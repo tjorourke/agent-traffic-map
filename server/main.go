@@ -80,6 +80,7 @@ func main() {
 	}
 	app := &Server{KagentUIURL: kagentUI, Builder: builder, Recorder: &Recorder{dir: dir, builder: builder}, TempoURL: tempo, Static: static, History: &History{CH: ch, LokiURL: loki}}
 	app.status = newStatusState(dir)
+	app.approvals = newApprovalState(dir)
 	go app.runSnapshots(ctx, dir)
 	// The sources need a moment, or the first look reads as everything resolved.
 	go app.runStatus(ctx, 30*time.Second)

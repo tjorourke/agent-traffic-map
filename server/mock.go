@@ -239,6 +239,10 @@ func mockServer(ctx context.Context, dir string, static fs.FS) *Server {
 	app.status = newStatusState(dir)
 	// Its own outbox: an invented incident must not end up in a real one's history.
 	app.status.mode, app.status.outbox = "simulated", newOutbox(filepath.Join(dir, "status-outbox-mock.json"))
+	app.approvals = newApprovalState(dir)
+	app.approvals.auditPath = filepath.Join(dir, "approvals-audit-mock.jsonl")
+	app.approvals.mockMode = true
+	app.approvals.mockPending = defaultMockApprovals(time.Now().UTC())
 	m.set(statusHealthy)
 	go func() {
 		t := time.NewTicker(mockBeat)
