@@ -238,7 +238,7 @@ Tap a timeline bar to list the agents in that interval with their event counts. 
 
 To move the timeline left or right without changing the zoom, swipe sideways on the strip with one finger. With a mouse or trackpad, scroll horizontally or hold Shift while scrolling. The ‹ and › buttons beside **Back** move the window by half its width, as do the Left and Right arrow keys when the timeline has focus. **Back** returns to the window before a continuous pan. The timeline stops at the beginning of the recorded data and at the present.
 
-When the timeline is zoomed, panned or set to a selected period, the Agents list hides agents with no events in that window. If you only move the replay playhead, the list uses the interval around the playhead that Events shows. **Show N idle agents** brings those agents back. **Reset** or **Back to live** restores the full list.
+When the timeline is zoomed, panned or set to a selected period, the Agents list hides agents with no events in that window. During replay, the window is the playhead interval, even inside a zoom, and Events lists that same interval. **Show N idle agents** brings those agents back. The same control appears beside the agent count in the Topology, and hides idle agents there too. If the playhead interval has events but no requests through the gateway, the banner says so, for example "34 events, none through the gateway". **Reset** or **Back to live** restores the full list.
 
 ### Focus and drill-down
 

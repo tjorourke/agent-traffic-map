@@ -370,11 +370,12 @@ function tlaIdleWindow() {
       (typeof RECORDED !== 'undefined' && RECORDED) || ACT.idleReset) return null;
   /* Do not hide agents before the history has arrived. */
   if (isLive() && !ACT.historyData) return null;
+  /* During replay the playhead interval is the window, even inside a zoom. */
+  if (tlScrubbed()) return tlCurrentBucket();
   if (ACT.zoom && ACT.zoom.range === dataRange) {
     const w = tlWindow();
     return { start:w.start, end:w.end, last:true };
   }
-  if (tlScrubbed()) return tlEventsWindow();
   return null;
 }
 let tlaIdleCache = null;
@@ -431,6 +432,33 @@ function tlaListWithoutIdle(list) {
   const hidden = new Set(idle.map(a => a.id));
   return list.filter(a => !hidden.has(a.id));
 }
+/* The Topology agent column follows the same idle filter as the Agents list. */
+function tlaTopoWithoutIdle(list) {
+  const w = tlaIdleWindow();
+  TLA.topoIdle = 0;
+  if (!w) return list;
+  const active = tlaIdleActive(w);
+  const kept = list.filter(a => active.has(a.id) || a.id === CTX);
+  TLA.topoIdle = list.length - kept.length;
+  return TLA.showIdle ? list : kept;
+}
+function tlaPaintTopoIdle() {
+  const ctl = document.querySelector('#page .topo .topoctl');
+  if (!ctl) return;
+  const n = TLA.topoIdle || 0;
+  let button = ctl.querySelector('[data-tla-idle]');
+  if (!n) { if (button) button.remove(); return; }
+  if (!button) {
+    button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tla-idle-toggle tla-topo-idle';
+    button.setAttribute('data-tla-idle', '');
+    ctl.appendChild(button);
+  }
+  const text = TLA.showIdle ? 'Hide idle agents' : 'Show ' + n + ' idle ' + (n === 1 ? 'agent' : 'agents');
+  if (button.textContent !== text) button.textContent = text;
+  button.setAttribute('aria-expanded', String(!!TLA.showIdle));
+}
 function tlaSyncIdle() {
   if (typeof AGENTS === 'undefined' || !AGENTS || typeof agItems === 'undefined') return;
   const panel = document.querySelector('#page > .agents');
@@ -447,12 +475,14 @@ function tlaSyncIdle() {
   if (box.scrollTop > max) box.scrollTop = max;
   paintAgentRows(true);
   if (typeof TLA !== 'undefined') tlaSchedule();
+  if (typeof repaintTopo === 'function' && view === 'overview') repaintTopo();
 }
 document.addEventListener('click', e => {
   if (!(e.target instanceof Element) || !e.target.closest('[data-tla-idle]')) return;
   TLA.showIdle = !TLA.showIdle;
   TLA.idleKey = '';
   paintAgents(false);
+  if (typeof repaintTopo === 'function') repaintTopo();
   const panel = document.querySelector('#page > .agents');
   panel?.querySelector('[data-tla-idle]')?.focus({ preventScroll:true });
 });

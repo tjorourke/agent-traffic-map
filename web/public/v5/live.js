@@ -44,7 +44,7 @@ const topoFilter = () => {
   if (!TQ.q.trim()) return base;
   return (base ? base.map(id => A[id]).filter(Boolean) : AGENTS).filter(tqMatch).map(a => a.id);
 };
-const topoAgents = () => { const f = topoFilter(); return f ? f.map(id => A[id]).filter(Boolean) : AGENTS; };
+const topoAgents = () => { const f = topoFilter(); const list = f ? f.map(id => A[id]).filter(Boolean) : AGENTS; return typeof tlaTopoWithoutIdle === 'function' ? tlaTopoWithoutIdle(list) : list; };
 const topoForced = () => AGENTS.length > TOPO_FORCE;
 const lodOn = () => { const f = topoFilter(); return f ? f.length > TOPO_FORCE : topoForced() || (TG.grouped && AGENTS.length > 1); };
 const realAgents = () => AGENTS.filter(a => a.id !== OUTSIDERS);

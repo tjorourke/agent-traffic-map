@@ -1463,11 +1463,8 @@ function tlBucketRows() {
 }
 function tlEventsWindow() {
   if (!tlScrubbed()) return null;
-  const w = tlWindow();
-  if (ACT.zoom && ACT.zoom.selection) return { start:w.start, end:w.end, last:true, selection:true };
-  const b = tlCurrentBucket(), span = (w.end - w.start) / tlBuckets();
-  const start = Math.max(w.start, b.start - span), end = Math.min(w.end, b.end + span);
-  return { start, end, last:end >= w.end, outside:b.outside };
+  /* Events lists the same playhead interval as the replay Topology. */
+  return tlCurrentBucket();
 }
 function tlWindowShort(w) {
   const o = { hour:'2-digit', minute:'2-digit', hour12:false };
@@ -1566,7 +1563,7 @@ function topology() {
     let text = 'Replay · Counts for ' + tlWindowShort(bucket) + ' · ' + reqs(requests);
     if (loading) text += ' · Loading history...';
     else if (!rows.length) text += ' · Nothing happened at this time.';
-    else if (!requests) text = 'Replay · ' + tlWindowShort(bucket) + ' · No requests at this time. ' + plural(rows.length, 'event') + ' in Events.';
+    else if (!requests) text = 'Replay · ' + tlWindowShort(bucket) + ' · ' + plural(rows.length, 'event') + ', none through the gateway.';
     const note = '<div class="tl-topo-note' + (!rows.length ? ' tl-topo-empty' : '') + '" data-tl-topo-note data-start="' + Math.round(bucket.start) + '" data-end="' + Math.round(bucket.end) + '" data-events="' + rows.length + '">' + esc(text) + '</div>';
     const at = html.indexOf('<div class="topoctl">');
     return at >= 0 ? html.slice(0, at) + note + html.slice(at) : html;
