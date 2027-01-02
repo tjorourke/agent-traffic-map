@@ -40,11 +40,15 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'risk/credit-analyst' }),
 }))
 jest.mock('../src/state', () => ({ useStore: () => mockStore }))
+jest.mock('../src/approvals-state', () => ({ useApprovals: () => ({ gate: 'sample', pending: [], reconnects: [] }) }))
 jest.mock('../src/ui/theme', () => ({ ...(jest.requireActual('../src/ui/theme') as object), useWide: () => mockWide }))
 
 import { router as mockRouter } from 'expo-router'
 import AgentScreen from '../src/app/agent/[id]'
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'))
 import Agents from '../src/app/agents'
+import { AgentFilterProvider } from '../src/agent-filters'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import AlertScreen from '../src/app/alert/[id]'
 import Status from '../src/app/index'
 import Workers from '../src/app/workers'
@@ -54,6 +58,7 @@ import { TabBar } from '../src/ui/TabBar'
 const flat = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style) as Record<string, number>
 
 beforeEach(() => { reset(); jest.clearAllMocks(); mockWide = false; mockPath = '/'; mockInsets = { top: 0, bottom: 0, left: 0, right: 0 } })
+beforeEach(async () => { await AsyncStorage.clear() })
 
 describe('the header and the tab bar', () => {
   test('the header names the app and its cog opens Settings', async () => {
@@ -88,7 +93,7 @@ describe('the header and the tab bar', () => {
 
 describe('Agents', () => {
   test('lists every sample agent under its kagent instance with its namespace', async () => {
-    await render(<Agents />)
+    await render(<AgentFilterProvider><Agents /></AgentFilterProvider>)
 for (const a of mockStore.snapshot.fleet.agents) {
       const header = screen.getByTestId('instance-' + a.kagentInstance)
       expect(within(header).getByText(a.namespace)).toBeTruthy()
@@ -101,16 +106,19 @@ for (const a of mockStore.snapshot.fleet.agents) {
     const original = sample('healthy')
     const agents = original.fleet!.agents.filter(a => !(a.kagentInstance === 'cluster-b' && a.name === 'invoice-triage')).map(({ kagentInstance, ...a }) => a)
     reset({ snapshot: { ...original, counts: { ...original.counts, agents: agents.length }, fleet: { ...original.fleet!, agents } } })
-    await render(<Agents />)
-    expect(screen.getByText('payments')).toBeTruthy()
-    expect(screen.getByText('risk')).toBeTruthy()
-    expect(screen.getByText('support')).toBeTruthy()
+    await render(<AgentFilterProvider><Agents /></AgentFilterProvider>)
+    expect(within(screen.getByTestId('agents-ns-payments')).getByText('payments')).toBeTruthy()
+    expect(screen.getAllByText('payments')).toHaveLength(2)
+    expect(within(screen.getByTestId('agents-ns-risk')).getByText('risk')).toBeTruthy()
+    expect(screen.getAllByText('risk')).toHaveLength(2)
+    expect(within(screen.getByTestId('agents-ns-support')).getByText('support')).toBeTruthy()
+    expect(screen.getAllByText('support')).toHaveLength(2)
     for (const a of mockStore.snapshot.fleet.agents) expect(screen.getByTestId(a.kagentInstance === 'cluster-b' && a.name === 'invoice-triage' ? `agent-${a.name}@cluster-b` : `agent-${a.name}`)).toBeTruthy()
     expect(mockStore.snapshot.fleet.agents.length).toBe(mockStore.snapshot.counts.agents)
   })
 
   test('search and the state filters narrow the list', async () => {
-    await render(<Agents />)
+    await render(<AgentFilterProvider><Agents /></AgentFilterProvider>)
     await fireEvent.changeText(screen.getByTestId('agents-search'), 'credit')
     expect(screen.getByTestId('agent-credit-analyst')).toBeTruthy()
     expect(screen.queryByTestId('agent-ticket-router')).toBeNull()
@@ -123,7 +131,7 @@ for (const a of mockStore.snapshot.fleet.agents) {
   })
 
   test('a tap opens the agent, whose screen shows its counts and recent events', async () => {
-    await render(<Agents />)
+    await render(<AgentFilterProvider><Agents /></AgentFilterProvider>)
     await fireEvent.press(screen.getByTestId('agent-credit-analyst'))
     expect(mockRouter.push).toHaveBeenCalledWith('/agent/risk%2Fcredit-analyst')
     await screen.unmount()
@@ -135,12 +143,9 @@ for (const a of mockStore.snapshot.fleet.agents) {
     expect(mockRouter.replace).toHaveBeenCalledWith('/agents')
   })
 
-  test('the compact filter sheet filters by credential, tools and egress with AND and clear-all', async () => {
-    await render(<Agents />)
-    await fireEvent.press(screen.getByTestId('agents-open-filters'))
-    expect(screen.getByTestId('agents-filter-sheet')).toBeTruthy()
-    await fireEvent.press(screen.getByTestId('sheet-egress-denied'))
-    await fireEvent.press(screen.getByTestId('sheet-done'))
+  test('the filter chips filter by egress and clear all', async () => {
+    await render(<AgentFilterProvider><Agents /></AgentFilterProvider>)
+    await fireEvent.press(screen.getByTestId('agents-filter-egress-den'))
     expect(screen.getByTestId('agent-fraud-screener')).toBeTruthy()
     expect(screen.queryByTestId('agent-invoice-triage')).toBeNull()
     await fireEvent.press(screen.getByTestId('agents-clear-filters'))
@@ -148,17 +153,17 @@ for (const a of mockStore.snapshot.fleet.agents) {
   })
   test('says so when the server sends no agents', async () => {
     reset({ snapshot: { ...sample('healthy'), fleet: undefined } })
-    await render(<Agents />)
+    await render(<AgentFilterProvider><Agents /></AgentFilterProvider>)
     expect(screen.getByTestId('no-fleet')).toBeTruthy()
     await screen.unmount()
-    await render(<Workers />)
+    await render(<AgentFilterProvider><Workers /></AgentFilterProvider>)
     expect(screen.getByTestId('no-fleet')).toBeTruthy()
   })
 })
 
 describe('Workers', () => {
   test('shows the dial, each pool and every agent', async () => {
-    await render(<Workers />)
+    await render(<AgentFilterProvider><Workers /></AgentFilterProvider>)
     expect(screen.getByTestId('pool-dial')).toBeTruthy()
     expect(screen.getByTestId('pool-payments/general')).toBeTruthy()
     expect(screen.getByTestId('pool-support/general')).toBeTruthy()
@@ -174,7 +179,7 @@ describe('Workers', () => {
   test('the finance demo fills the pool, then frees it', async () => {
     const free = async (step: string) => {
       reset({ snapshot: demoSnapshot(DEMO_STEPS.findIndex((s) => s.id === step)) })
-      await render(<Workers />)
+      await render(<AgentFilterProvider><Workers /></AgentFilterProvider>)
       const text = [screen.getByTestId('pool-free').props.children].flat().join('')
       await screen.unmount()
       return text
@@ -188,7 +193,7 @@ describe('Workers', () => {
 describe('the strip a folded iPhone Duo keeps at the right', () => {
   test('cards reach under it and their content stays clear of it', async () => {
     mockInsets = { top: 0, bottom: 20, left: 0, right: 84 }
-    await render(<Workers />)
+    await render(<AgentFilterProvider><Workers /></AgentFilterProvider>)
     // The scroll content keeps text and controls out of the strip.
     expect(screen.getByTestId('screen-scroll').props.contentContainerStyle.paddingRight).toBe(84)
     // A card's background runs back out to the usual 16pt gutter, and its own padding grows by as much.
@@ -198,7 +203,7 @@ describe('the strip a folded iPhone Duo keeps at the right', () => {
   })
 
   test('with no strip a card is left alone', async () => {
-    await render(<Workers />)
+    await render(<AgentFilterProvider><Workers /></AgentFilterProvider>)
     expect(flat('pool-payments/general').marginRight).toBeUndefined()
   })
 

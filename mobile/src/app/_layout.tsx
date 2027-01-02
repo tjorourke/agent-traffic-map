@@ -11,6 +11,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { Health } from '../shared/model'
 import { STATES } from '../shared/sample'
+import { AgentFilterProvider } from '../agent-filters'
+import { ApprovalsProvider } from '../approvals-state'
 import { StoreProvider, useStore } from '../state'
 import { DemoBar } from '../ui/DemoBar'
 import { Header } from '../ui/Header'
@@ -36,7 +38,8 @@ function OpenFromNotification() {
   useEffect(() => {
     const open = (r: Notifications.NotificationResponse | null) => {
       const url = r?.notification.request.content.data?.url
-      if (typeof url === 'string' && url.startsWith('agenttraffic:///alert/')) router.push(url.replace('agenttraffic://', '') as never)
+      if (typeof url === 'string' && (url.startsWith('agenttraffic:///alert/') || url.startsWith('agenttraffic:///approval/'))) router.push(url.replace('agenttraffic://', '') as never)
+      else if (typeof url === 'string' && url.startsWith('https://')) Linking.openURL(url).catch(() => {})
     }
     try { open(Notifications.getLastNotificationResponse()) } catch { /* not on this platform */ }
     const sub = Notifications.addNotificationResponseReceivedListener(open)
@@ -53,6 +56,8 @@ export default function Root() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StoreProvider>
+          <AgentFilterProvider>
+          <ApprovalsProvider>
           <DemoFromLink />
           <OpenFromNotification />
           <StatusBar style={p.dark ? 'light' : 'dark'} />
@@ -62,6 +67,8 @@ export default function Root() {
             <DemoBar />
             <TabBar />
           </View>
+        </ApprovalsProvider>
+          </AgentFilterProvider>
         </StoreProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

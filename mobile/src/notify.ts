@@ -5,6 +5,7 @@ import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
 import { demoNotices, type DemoNotice } from './shared/demo'
 import type { Alert } from './shared/model'
+import { toolNames, type PendingApproval } from './shared/approvals'
 
 export const ALERT_CHANNEL = 'traffic-alerts'
 
@@ -77,4 +78,37 @@ export async function cancelDemoNotices(alsoShown: boolean) {
     await Notifications.cancelScheduledNotificationAsync(n.id).catch(() => {})
     if (alsoShown) await Notifications.dismissNotificationAsync(n.id).catch(() => {})
   }
+}
+
+/** A kagent agent has paused on a tool that needs approval. Tapping it opens that approval. */
+export async function raiseApproval(p: PendingApproval): Promise<boolean> {
+  await channel()
+  if (!(await Notifications.getPermissionsAsync()).granted) return false
+  await Notifications.scheduleNotificationAsync({
+    identifier: `approval-${p.id}`,
+    content: {
+      title: `Approval needed: ${toolNames(p)}`,
+      ...(Platform.OS === 'ios' ? { subtitle: p.agentRef } : {}),
+      body: p.hint || `${p.agentRef} is waiting for you to approve or reject ${toolNames(p)}.`,
+      data: { url: `agenttraffic:///approval/${encodeURIComponent(p.id)}` },
+    },
+    trigger: Platform.OS === 'android' ? { channelId: ALERT_CHANNEL } : null,
+  })
+  return true
+}
+
+/** A connector grant has expired or cannot be refreshed. Tapping it opens the consent page in Safari. */
+export async function raiseReconnect(n: { id: string; title: string; consentUrl: string }): Promise<boolean> {
+  await channel()
+  if (!(await Notifications.getPermissionsAsync()).granted) return false
+  await Notifications.scheduleNotificationAsync({
+    identifier: 'reconnect-' + n.id,
+    content: {
+      title: n.title,
+      body: 'Opens the connectors page so you can sign in and consent.',
+      data: { url: n.consentUrl },
+    },
+    trigger: Platform.OS === 'android' ? { channelId: ALERT_CHANNEL } : null,
+  })
+  return true
 }
