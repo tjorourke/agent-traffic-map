@@ -238,6 +238,8 @@ Tap a timeline bar to list the agents in that interval with their event counts. 
 
 To move the timeline left or right without changing the zoom, swipe sideways on the strip with one finger. With a mouse or trackpad, scroll horizontally or hold Shift while scrolling. The ‹ and › buttons beside **Back** move the window by half its width, as do the Left and Right arrow keys when the timeline has focus. **Back** returns to the window before a continuous pan. The timeline stops at the beginning of the recorded data and at the present.
 
+When the timeline is zoomed, panned or set to a selected period, the Agents list hides agents with no events in that window. If you only move the replay playhead, the list uses the interval around the playhead that Events shows. **Show N idle agents** brings those agents back. **Reset** or **Back to live** restores the full list.
+
 ### Focus and drill-down
 
 Click an agent card or slot to focus it. The connectors, stages, chips and destinations it used are lit, the

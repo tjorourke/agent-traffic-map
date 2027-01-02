@@ -507,6 +507,7 @@ function paintTimeline() {
   tlPaintCursor();
   tlPaintAxis();
   tlObserveAxis();
+  if (typeof tlaSyncIdle === 'function') tlaSyncIdle();
 }
 let tlAxisObserver = null, tlObservedAxis = null;
 function tlObserveAxis() {
@@ -642,6 +643,7 @@ function tlPaintTopo() {
 }
 
 function tlScrub(at) {
+  ACT.idleReset = false;
   if (!REPLAY || ACT.at == null || ACT.frozen == null) ACT.frozen = Date.now();
   ACT.at = Math.min(Date.now(), at);
   if (!REPLAY) setMode('replay');
@@ -670,6 +672,7 @@ function tlTick(elapsed = 500) {
 }
 let tlLastTick = 0;
 function tlPlay() {
+  ACT.idleReset = false;
   const w = tlWindow();
   ACT.frozen = ACT.frozen != null && REPLAY && ACT.at != null ? ACT.frozen : w.end;
   if (!REPLAY) setMode('replay');
@@ -718,6 +721,7 @@ function tlSetWindow(start, end, group = null, selection = false) {
     tlApplyReset();
     return;
   }
+  ACT.idleReset = false;
   const nextStart = Math.round(a), nextEnd = Math.round(b);
   if (previous && previous.start === nextStart && previous.end === nextEnd) {
     if (selection) { ACT.zoom.selection = true; tlRefreshReplay(); } else paintTimeline();
@@ -773,6 +777,8 @@ function tlApplyReset() {
 }
 function tlResetZoom() {
   tlCancelGesture();
+  ACT.idleReset = true;
+  if (typeof TLA !== 'undefined') TLA.showIdle = false;
   ACT.zoomHistory = [];
   tlZoomGroup = null;
   tlApplyReset();
@@ -792,6 +798,7 @@ function tlPreviousZoom() {
     return true;
   }
   ACT.zoom = previous.zoom ? { ...previous.zoom } : null;
+  ACT.idleReset = false;
   if (ACT.at != null) {
     if (previous.at != null && tlWindowContains(previous.at, tlWindow())) ACT.at = previous.at;
     else if (ACT.zoom && (ACT.at < ACT.zoom.start || ACT.at > ACT.zoom.end)) ACT.at = Math.max(ACT.zoom.start, Math.min(ACT.zoom.end, ACT.at));
@@ -804,6 +811,8 @@ function tlPreviousZoom() {
 }
 function tlWindowContains(at, w) { return at >= w.start && at <= w.end; }
 function tlBackLive() {
+  ACT.idleReset = false;
+  if (typeof TLA !== 'undefined') TLA.showIdle = false;
   tlStopPanMomentum();
   clearTimeout(tlPanTimer);
   tlStop(); ACT.at = null; ACT.frozen = null; ACT.zoom = null; ACT.zoomHistory = []; tlZoomGroup = null; ACT.dragWindow = null;
@@ -962,6 +971,7 @@ function tlPan(delta, gesture = null) {
     tlZoomGroup.at = now;
     if (gesture) tlZoomGroup.gesture = gesture;
   }
+  ACT.idleReset = false;
   ACT.dragWindow = null;
   ACT.zoom = { start:current.start + shift, end:current.end + shift, range:dataRange, selection:!!previous?.selection };
   if (typeof tlaClosePop === 'function') tlaClosePop();

@@ -613,3 +613,9 @@ html.narrow .timeline .tla-pop-list button{min-height:36px;font-size:13px}
 @media(max-width:359px){
  html.narrow #page .timeline .tl-head .tl-zoom{flex:1 0 100%}
 }
+
+.agents > .tla-idle-toggle{all:unset;box-sizing:border-box;align-self:flex-start;flex:none;margin:2px 0 5px;padding:0;background:transparent;border:0;border-radius:4px;color:var(--ink);font-size:12px;line-height:20px;cursor:pointer;touch-action:manipulation}
+.agents > .tla-idle-toggle[hidden]{display:none}
+.agents > .tla-idle-toggle:hover{text-decoration:underline}
+.agents > .tla-idle-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+html.narrow .agents > .tla-idle-toggle{min-height:28px;line-height:28px}

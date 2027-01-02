@@ -233,6 +233,12 @@ try {
         return result;
       });
       const checkHighlights=async (when)=>{
+        // Idle agents are hidden by default; show them to check their dimmed state.
+        const idle=page.locator('#page > .agents [data-tla-idle]');
+        if(await idle.count() && await idle.isVisible() && await idle.getAttribute('aria-expanded')!=='true'){
+          await idle.dispatchEvent('click');
+          await waitSettled(page,100);
+        }
         const rows=await highlight();
         assert.ok(rows.some(r=>r.root==='agents'),label+': Agents panel is present');
         for(const r of rows){
