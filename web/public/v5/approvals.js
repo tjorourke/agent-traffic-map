@@ -1,3 +1,68 @@
+
+/* ---------- Simulated: sample approvals for the finance sample fleet ----------
+   In Simulated nothing is asked of the server. The sample holds one pending approval, one approved
+   and one rejected with a reason, and Approve and Reject change only this local sample state. */
+const SAMPLE_APPROVALS = { seeded: false, pending: [], audit: [], events: [] };
+function approvalsSimulated() { return typeof mode === 'string' && mode === 'party'; }
+function sampleClock(ms) { const d = new Date(ms); const z = n => String(n).padStart(2, '0'); return z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()); }
+function sampleApprovalEvent(agent, tool, decision, actor, reason, at) {
+  const ok = decision === 'approved';
+  return [sampleClock(at), agent, (ok ? 'Approval granted: ' : 'Approval rejected: ') + tool, (ok ? 'Approved by ' : 'Rejected by ') + actor + (reason ? ': ' + reason : ''), ok ? 0 : 1, 'kagent-hitl', tool];
+}
+function seedSampleApprovals() {
+  if (SAMPLE_APPROVALS.seeded) return;
+  const now = Date.now();
+  const iso = ms => new Date(ms).toISOString();
+  SAMPLE_APPROVALS.pending = [{
+    id: 'finance/refund-assistant:sample-task-1', namespace: 'payments', agent: 'refund-assistant', agentRef: 'payments/refund-assistant',
+    taskId: 'sample-task-1', contextId: 'sample-ctx-1', type: 'tool_approval_request',
+    hint: 'Approval required before calling issue_refund on ledger-mcp.', timestamp: iso(now - 80000),
+    tools: [{ id: 'sample-refund-1', callId: 'call_sample_refund_1', name: 'issue_refund', args: { ticket_id: 'SUP-4821', amount_gbp: 240, reason: 'Duplicate invoice charge' } }],
+  }];
+  SAMPLE_APPROVALS.audit = [
+    { id: 'sample-audit-1', at: iso(now - 50000), actorSub: 'tom', actorName: 'Tom', namespace: 'payments', agent: 'invoice-triage', agentRef: 'payments/invoice-triage', taskId: 'sample-task-2', contextId: 'sample-ctx-2', tools: ['transfer_funds'], decision: 'approved', reason: '', taskState: 'TASK_STATE_COMPLETED', ok: true },
+    { id: 'sample-audit-2', at: iso(now - 150000), actorSub: 'tom', actorName: 'Tom', namespace: 'risk', agent: 'credit-analyst', agentRef: 'risk/credit-analyst', taskId: 'sample-task-3', contextId: 'sample-ctx-3', tools: ['approve_credit_limit'], decision: 'rejected', reason: 'Credit check out of date, rerun it first', taskState: 'TASK_STATE_COMPLETED', ok: true },
+  ];
+  SAMPLE_APPROVALS.events = [
+    sampleApprovalEvent('invoice-triage', 'transfer_funds', 'approved', 'Tom', '', now - 50000),
+    sampleApprovalEvent('credit-analyst', 'approve_credit_limit', 'rejected', 'Tom', 'Credit check out of date, rerun it first', now - 150000),
+  ];
+  SAMPLE_APPROVALS.seeded = true;
+}
+function mergeSampleApprovalEvents() {
+  if (!approvalsSimulated() || typeof EVENTS === 'undefined' || !Array.isArray(EVENTS)) return;
+  const rest = EVENTS.filter(e => e[5] !== 'kagent-hitl');
+  EVENTS = SAMPLE_APPROVALS.events.concat(rest);
+}
+function loadSampleApprovals() {
+  seedSampleApprovals();
+  APPROVALS.pending = SAMPLE_APPROVALS.pending.slice();
+  APPROVALS.audit = SAMPLE_APPROVALS.audit.slice();
+  APPROVALS.error = '';
+  for (const p of APPROVALS.pending) {
+    if (!APPROVALS.seenIds.has(p.id)) { APPROVALS.seenIds.add(p.id); APPROVALS.toastId = p.id; }
+  }
+  mergeSampleApprovalEvents();
+  paintApprovalChip();
+  renderApprovalToast();
+}
+function decideSampleApproval(item, approved, reason) {
+  const now = Date.now();
+  const tools = (item.tools || []).map(t => t.name);
+  const entry = {
+    id: 'sample-audit-' + now, at: new Date(now).toISOString(), actorSub: 'sample', actorName: 'Tom (sample)',
+    namespace: item.namespace, agent: item.agent, agentRef: item.agentRef, taskId: item.taskId, contextId: item.contextId,
+    tools, decision: approved ? 'approved' : 'rejected', reason: approved ? '' : reason, taskState: 'TASK_STATE_COMPLETED', ok: true,
+  };
+  SAMPLE_APPROVALS.pending = SAMPLE_APPROVALS.pending.filter(p => p.id !== item.id);
+  SAMPLE_APPROVALS.audit = [entry, ...SAMPLE_APPROVALS.audit];
+  SAMPLE_APPROVALS.events = [sampleApprovalEvent(item.agent, tools[0] || 'tool', entry.decision, entry.actorName, entry.reason, now), ...SAMPLE_APPROVALS.events];
+  APPROVALS.pending = SAMPLE_APPROVALS.pending.slice();
+  APPROVALS.audit = SAMPLE_APPROVALS.audit.slice();
+  delete APPROVALS.reasons[item.id];
+  if (APPROVALS.selectedId === item.id) APPROVALS.selectedId = (APPROVALS.pending[0] && APPROVALS.pending[0].id) || '';
+  mergeSampleApprovalEvents();
+}
 /* ---------- kagent HITL Approvals (Web) ---------- */
 const APPROVALS = {
   tab: 'pending', // 'pending' | 'history'
@@ -99,8 +164,9 @@ function approvalBadgeMarkup(a, x0, y, nh) {
 }
 
 /* Header notification bell + count, visible on every page. */
+let CONNECTOR_RECONNECTS = [];
 function approvalChip() {
-  const count = APPROVALS.pending.length;
+  const count = APPROVALS.pending.length + CONNECTOR_RECONNECTS.length;
   const active = typeof view === 'string' && view === 'approvals';
   const cls = 'appr-btn glass' + (count > 0 ? ' has-pending' : '') + (active ? ' on' : '');
   const badge = count > 0 ? '<span class="appr-badge" aria-label="' + count + ' pending approvals">' + count + '</span>' : '';
@@ -200,6 +266,7 @@ function renderApprovalsPageBody() {
   }
 
   let banner = APPROVALS.error ? '<div class="appr-err">' + esc(APPROVALS.error) + '</div>' : '';
+  banner += connectorReconnectMarkup();
 
   if (APPROVALS.tab === 'history') {
     if (!APPROVALS.audit.length) {
@@ -330,6 +397,7 @@ function refreshFlowAfterApproval() {
 }
 
 async function loadApprovals(silent) {
+  if (approvalsSimulated()) { loadSampleApprovals(); return; }
   if (APPROVALS.loading) return;
   const isAuth = typeof AUTH === 'object' && AUTH;
   if (isAuth && AUTH.configured && (!AUTH.signedIn || !AUTH.approver)) {
@@ -391,6 +459,14 @@ async function submitApprovalDecision(itemId, approved) {
   APPROVALS.busy[itemId] = true;
   APPROVALS.error = '';
   renderApprovalsPageBody();
+  if (approvalsSimulated()) {
+    decideSampleApproval(item, approved, reason);
+    delete APPROVALS.busy[itemId];
+    paintApprovalChip();
+    renderApprovalToast();
+    if (typeof show === 'function') show(view);
+    return;
+  }
 
   const payload = {
     namespace: item.namespace,
@@ -504,3 +580,38 @@ setTimeout(() => {
   loadApprovals(true);
   if (!APPROVALS.timer) APPROVALS.timer = setInterval(() => loadApprovals(true), 8000);
 }, 600);
+
+// Live and Simulated keep separate approvals: reload when the mode changes.
+(function watchApprovalMode() {
+  let last = approvalsSimulated();
+  setInterval(() => {
+    const now = approvalsSimulated();
+    if (now === last) { if (now) mergeSampleApprovalEvents(); return; }
+    last = now;
+    APPROVALS.pending = []; APPROVALS.audit = []; APPROVALS.seenIds = new Set(); APPROVALS.toastId = '';
+    loadApprovals(true).then(() => { if (typeof show === 'function') show(view); });
+  }, 1000);
+})();
+
+function connectorReconnectMarkup() {
+  if (!CONNECTOR_RECONNECTS.length) return '';
+  return '<div class="appr-reconnect glass" style="margin-bottom:12px;padding:14px 16px">' +
+    CONNECTOR_RECONNECTS.map(function (n) {
+      return '<div class="appr-reconnect-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
+        '<div><b>' + esc(n.title) + '</b><div class="muted">Sign in and consent yourself. This opens the connectors page.</div></div>' +
+        '<a class="appr-primary-btn" target="_blank" rel="noopener" href="' + esc(n.consentUrl) + '">Reconnect</a>' +
+      '</div>';
+    }).join('') + '</div>';
+}
+async function loadConnectorReconnects() {
+  try {
+    const r = await fetch('/api/connectors/reconnects', { headers: { Accept: 'application/json' } });
+    if (!r.ok) return;
+    const body = await r.json();
+    CONNECTOR_RECONNECTS = Array.isArray(body.items) ? body.items : [];
+    paintApprovalChip();
+    if (typeof view === 'string' && view === 'approvals') renderApprovalsPageBody();
+  } catch (e) {}
+}
+loadConnectorReconnects();
+setInterval(loadConnectorReconnects, 30000);
