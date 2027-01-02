@@ -361,6 +361,102 @@ function tlaSpark(g, d) {
     if (!tall && name && h < 29) tlaAlignName(g, name, null);
   }
 }
+/* The Agents list shows only agents active in the timeline while it is in use. */
+TLA.showIdle = false;
+TLA.idleCount = 0;
+TLA.idleKey = '';
+function tlaIdleWindow() {
+  if (typeof ACT === 'undefined' || typeof view === 'undefined' || view !== 'overview' ||
+      (typeof RECORDED !== 'undefined' && RECORDED) || ACT.idleReset) return null;
+  /* Do not hide agents before the history has arrived. */
+  if (isLive() && !ACT.historyData) return null;
+  if (ACT.zoom && ACT.zoom.range === dataRange) {
+    const w = tlWindow();
+    return { start:w.start, end:w.end, last:true };
+  }
+  if (tlScrubbed()) return tlEventsWindow();
+  return null;
+}
+let tlaIdleCache = null;
+function tlaIdleActive(w) {
+  const source = tlaSource();
+  const c = tlaIdleCache, list = tlaList();
+  if (c && c.source === source && c.list === list && c.start === w.start && c.end === w.end && c.last === w.last) return c.active;
+  const index = tlaIndex(), active = new Set();
+  let lo = 0, hi = source.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (source[m].ts < w.start) lo = m + 1; else hi = m;
+  }
+  for (let i = lo; i < source.length && source[i].ts <= w.end; i++) {
+    const e = source[i];
+    if (!tlIn(e.ts, w)) continue;
+    for (const raw of [e.agent, tlaEventId(e, index)]) {
+      if (raw) active.add(index.map.get(raw) || raw);
+    }
+  }
+  tlaIdleCache = { source, list, start:w.start, end:w.end, last:w.last, active };
+  return active;
+}
+function tlaListWithoutIdle(list) {
+  const w = tlaIdleWindow();
+  const panel = document.querySelector('#page > .agents');
+  let idle = [];
+  if (w) {
+    const active = tlaIdleActive(w);
+    idle = list.filter(a => !active.has(a.id) && a.id !== CTX);
+  } else {
+    TLA.showIdle = false;
+  }
+  TLA.idleCount = idle.length;
+  if (panel) {
+    let button = panel.querySelector('[data-tla-idle]');
+    if (idle.length && !button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tla-idle-toggle';
+      button.setAttribute('data-tla-idle', '');
+      panel.querySelector('.vl[data-vl=agents]').before(button);
+    }
+    if (button) {
+      button.hidden = !idle.length;
+      const text = TLA.showIdle ? 'Hide idle agents' :
+        'Show ' + idle.length + ' idle ' + (idle.length === 1 ? 'agent' : 'agents');
+      if (button.textContent !== text) button.textContent = text;
+      button.setAttribute('aria-expanded', String(!!TLA.showIdle));
+      button.title = w ? (TLA.showIdle ? 'Hide agents with no events in ' : 'Agents with no events in ') + tlFullWindow(w) : '';
+    }
+  }
+  if (!w || TLA.showIdle || !idle.length) return list;
+  const hidden = new Set(idle.map(a => a.id));
+  return list.filter(a => !hidden.has(a.id));
+}
+function tlaSyncIdle() {
+  if (typeof AGENTS === 'undefined' || !AGENTS || typeof agItems === 'undefined') return;
+  const panel = document.querySelector('#page > .agents');
+  if (!panel || !panel.querySelector('.vl[data-vl=agents]')) return;
+  const w = tlaIdleWindow();
+  const active = w ? tlaIdleActive(w) : null;
+  const key = w ? [...active].sort().join(',') + '|' + (CTX || '') + '|' + !!TLA.showIdle : 'off';
+  if (key === TLA.idleKey && TLA.idlePanel === panel) return;
+  TLA.idleKey = key;
+  TLA.idlePanel = panel;
+  const box = panel.querySelector('.vl[data-vl=agents]');
+  buildAgItems();
+  const max = Math.max(0, agTotal - box.clientHeight);
+  if (box.scrollTop > max) box.scrollTop = max;
+  paintAgentRows(true);
+  if (typeof TLA !== 'undefined') tlaSchedule();
+}
+document.addEventListener('click', e => {
+  if (!(e.target instanceof Element) || !e.target.closest('[data-tla-idle]')) return;
+  TLA.showIdle = !TLA.showIdle;
+  TLA.idleKey = '';
+  paintAgents(false);
+  const panel = document.querySelector('#page > .agents');
+  panel?.querySelector('[data-tla-idle]')?.focus({ preventScroll:true });
+});
+
 function tlaRender() {
   if (typeof view === 'undefined' || view !== 'overview' || typeof ACT === 'undefined' || !document.getElementById('timeline')) return;
   const replay = tlScrubbed() && !RECORDED;

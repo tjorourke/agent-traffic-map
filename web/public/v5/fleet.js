@@ -129,12 +129,13 @@ function matchAgents() {
 }
 function buildAgItems() {
   agMatches = matchAgents();
+  const list = typeof tlaListWithoutIdle === 'function' ? tlaListWithoutIdle(agMatches) : agMatches;
   agItems = []; let y = 0;
   const add = (o, h) => { agItems.push({ ...o, y, h }); y += h; };
-  if (!grouped()) agMatches.forEach(a => add({ a }, ROW));
+  if (!grouped()) list.forEach(a => add({ a }, ROW));
   else {
     if (!AG.shut) AG.shut = new Set(FLEET >= 1000 ? AGENTS.map(a => a.namespace) : []);
-    for (const g of namespaceStats(agMatches)) {
+    for (const g of namespaceStats(list)) {
       const shut = AG.shut.has(g.ns) && !AG.q.trim() && !AG.sel.length;
       add({ g, shut }, g.denied ? HEADD : HEAD);
       if (!shut) g.agents.forEach(a => add({ a }, ROW));
@@ -168,7 +169,10 @@ function paintAgentRows(force) {
   const had = box.contains(document.activeElement) ? document.activeElement.dataset.open || null : null;
   windowed(box, agItems, agTotal, it => it.g ? groupRow(it) : agentRow(it.a, it.y), force);
   box.closest('.agents')?.classList.toggle('ag-empty', !agItems.length);
-  if (!agItems.length) box.firstElementChild.innerHTML = '<div class="empty ag-empty-message">No agents match</div>';
+  if (!agItems.length) {
+    const idle = typeof TLA !== 'undefined' && TLA.idleCount && !TLA.showIdle;
+    box.firstElementChild.innerHTML = '<div class="empty ag-empty-message">' + (idle ? 'No agents active in this window' : 'No agents match') + '</div>';
+  }
   if (had) box.querySelector(`[data-open="${had}"]`)?.focus({ preventScroll: true });
 }
 /* The whole panel body: counts, pills and list. */
