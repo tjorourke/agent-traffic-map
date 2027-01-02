@@ -424,7 +424,7 @@ Which record names the agent on each hop:
 | agentgateway, with an API key (model calls) | Only a trace id shared with the agent's spans. On its own the span carries `agentgateway.keyName` and no caller, so a call that arrives with a key and no shared trace cannot be given to an agent and is hidden while the filter is on. |
 | Egress and credential events | The sandbox session in the record, matched to its agent the same way. |
 
-**Ask a question** writes its own SQL over every agent, so it is not offered while the filter is on. Gateway
+**Ask a question** reads the recorded activity of every agent, so it is not offered while the filter is on. Gateway
 policies, routes and worker capacity are shared and are not split by agent. In Live the overview reads
 the app's event store (24 hours from ClickHouse, older from Loki), where the Explore tabs read ClickHouse
 directly, so for traffic older than a day the two can differ.

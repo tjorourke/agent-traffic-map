@@ -235,9 +235,9 @@ if (batch === 4) {
   await tool('ask')
   await page.fill('#fxbody [data-fxset="q"]', 'How many requests did each gateway service handle in the last 24 hours?')
   await page.click('#fxask button')
-  await page.waitForFunction(() => /Result,|fx-banner bad/.test(document.querySelector('#fxbody').innerHTML), null, { timeout: 130000 })
+  await page.waitForFunction(() => !!document.querySelector('#askanswer, .fx-ask-error'), null, { timeout: 130000 })
   const answer = await bodyText()
-  ok('ask: answered with the SQL shown', /SELECT/i.test(answer) && /Result, [1-9]/i.test(answer), answer.slice(0, 700))
+  ok('ask: answered in plain words without the database statement', !/\bSELECT\b|\bFROM\b|\bSQL\b/.test(answer) && await page.locator('#askanswer').count() === 1 && await page.locator('#askresult table tbody tr, #askresult .fx-ask-chart li').count() > 0, answer.slice(0, 700))
   await shot('ask')
   await wait(20000)
   // The link to the question's own waterfall is there when the answer carries a trace id.
