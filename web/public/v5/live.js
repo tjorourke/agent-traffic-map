@@ -61,21 +61,25 @@ function seriesSpark(w, h, color, series) {
 
 /* ---------- loading and refreshing ---------- */
 async function fetchLive() {
-  const res = await fetch(`api/v5?range=${dataRange}`, { cache: 'no-store', signal: AbortSignal.timeout(30000) });
+  const res = await fetch(`api/v5?${typeof lfQuery === 'function' ? lfQuery() : 'range=' + dataRange}`, { cache: 'no-store', signal: AbortSignal.timeout(typeof dataRange === 'string' && ['30d', 'custom'].includes(dataRange) ? 150000 : 30000) });
   if (!res.ok) throw new Error(`/api/v5 answered ${res.status}`);
   return res.json();
 }
 /* The same answer held to one agent. A frozen snapshot has no server, so it is filtered in the page. */
 async function fetchScoped(agent) {
   if (window.SNAPSHOT) return null;
-  const res = await fetch(`api/v5?range=${dataRange}&agent=${encodeURIComponent(agent)}`, { cache: 'no-store', signal: AbortSignal.timeout(30000) });
+  const res = await fetch(`api/v5?${typeof lfQuery === 'function' ? lfQuery() : 'range=' + dataRange}&agent=${encodeURIComponent(agent)}`, { cache: 'no-store', signal: AbortSignal.timeout(typeof dataRange === 'string' && ['30d', 'custom'].includes(dataRange) ? 150000 : 30000) });
   if (!res.ok) throw new Error(`/api/v5 answered ${res.status}`);
   return res.json();
 }
 const busy = () => (typeof TD !== 'undefined' && TD.dragging()) || stack.length || document.getElementById('moremenu')?.hidden === false || sheet || palette || document.activeElement?.matches('input,select') || mode !== 'live';
-let loading = 0;
+let loading = 0, livePending = 0;
 async function loadLive(force) {
+  // A 30 day or custom window can take longer to read than the 10 second refresh.
+  // Do not let a background refresh cancel it before it arrives.
+  if (!force && livePending && typeof dataRange === 'string' && ['30d', 'custom'].includes(dataRange)) return;
   const ticket = ++loading;
+  livePending++;
   try {
     const agent = CTX, [v, sc] = await Promise.all([fetchLive(), agent ? fetchScoped(agent) : null]);
     if (ticket !== loading || mode !== 'live' || agent !== CTX) return;
@@ -90,6 +94,8 @@ async function loadLive(force) {
     if (!liveData) page.innerHTML = msgPage('Live data is unavailable', `${esc(liveError)}. The app server did not answer. Retrying every 10 seconds.`);
     else paintStatus();
     window.mountToolbar?.();
+  } finally {
+    livePending--;
   }
 }
 function redraw(model) {

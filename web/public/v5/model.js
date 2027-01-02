@@ -209,7 +209,7 @@ function sampleFixes(extra) {
 }
 
 /* ---------- Live: /api/v5 ---------- */
-const SPANS = { '1h': 'last hour', '24h': 'last 24 hours', '7d': 'last 7 days' };
+const SPANS = { '1h': 'last hour', '24h': 'last 24 hours', '7d': 'last 7 days', '30d': 'last 30 days', custom: 'custom period' };
 const msText = ms => !ms ? 'n/a' : ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : Math.round(ms) + ' ms';
 function liveModel(v) {
   const dests = {}, tools = {};

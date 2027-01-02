@@ -73,6 +73,7 @@ type V5Server struct {
 	Via     bool     `json:"viaGateway"`
 	Tools   []string `json:"tools"`
 	Allowed []string `json:"allowed"` // the gateway's allow list, null when it has none
+	Namespaces []string `json:"namespaces,omitempty"` // namespaces of the RemoteMCPServer objects served here
 }
 
 type V5Llm struct {
@@ -175,6 +176,7 @@ type V5 struct {
 	Discovery   []Evidence       `json:"discovery"`
 	Cluster     string           `json:"cluster"`
 	Range       string           `json:"range"`
+	Window      *windowInfo      `json:"window,omitempty"`
 	Agents      []V5Agent        `json:"agents"`
 	Pools       []V5Pool         `json:"pools"`
 	Servers     []V5Server       `json:"servers"`
@@ -296,6 +298,10 @@ func specs(l Lister) (offers map[string]map[string][]string, reaches map[string]
 		gatewayed[id] = via
 		if servers[id] == nil {
 			servers[id] = &V5Server{ID: id, Name: o.GetName(), Via: via, Tools: []string{}}
+		}
+		if ns := o.GetNamespace(); ns != "" && !slices.Contains(servers[id].Namespaces, ns) {
+			servers[id].Namespaces = append(servers[id].Namespaces, ns)
+			sort.Strings(servers[id].Namespaces)
 		}
 	}
 	templates, models := map[string]map[string]any{}, map[string]string{}
@@ -1102,6 +1108,9 @@ func (b *Builder) joinedTraces(ctx context.Context, from, to time.Time) ([]V5Tra
 }
 
 func (s *Server) v5(w http.ResponseWriter, r *http.Request) {
+	if s.v5Window(w, r) {
+		return
+	}
 	name := r.URL.Query().Get("range")
 	window, ok := v5Ranges[name]
 	if !ok {

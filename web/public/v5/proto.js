@@ -157,7 +157,7 @@ const topbar = on => `
   <b style="font-size:17px">kagent Traffic Map</b></a>${M?.live && M.cluster ? `<span class="muted context-name" title="${esc(M.cluster)}">${esc(M.cluster)}</span>` : ''}
 </div>
 <div class="abs tb" style="left:380px;right:900px;top:20px;text-align:center"><nav class="seg glass" aria-label="Pages">
-  ${[['Overview', 'grid', 'data-view="overview"'], ['Agents', 'bot', 'data-open="kpi:requests"'], ['MCP', 'tool', 'data-open="kpi:mcp"'], ['LLM', 'spark', 'data-open="llm:all"'], ['Advisor', 'wand', 'data-view="advisor"']].map(([n, i, d]) => `<button ${d} class="${n === on && !embedOn() ? 'on' : ''}">${ic(i)}${n}</button>`).join('')}
+  ${[['Overview', 'grid', 'data-view="overview"'], ['Agents', 'bot', 'data-open="kpi:requests"'], ['MCP', 'tool', 'data-open="kpi:mcp"'], ['LLM', 'spark', 'data-open="llm:all"'], ['Charts', 'chart', 'data-view="charts"'], ['Advisor', 'wand', 'data-view="advisor"']].map(([n, i, d]) => `<button ${d} class="${n === on && !embedOn() ? 'on' : ''}">${ic(i)}${n}</button>`).join('')}
 </nav></div>
 <div class="abs row tb utilities" style="right:32px;top:22px;gap:8px">
   <span class="pill glass${typeof liveError === 'string' && liveError && !REPLAY && mode === 'live' ? '' : ' sr'}" id="status" style="border-radius:99px">${M ? statusText() : 'loading'}</span>
