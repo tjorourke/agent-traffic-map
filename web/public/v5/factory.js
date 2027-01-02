@@ -357,16 +357,91 @@
   }
 
   /* ---------- 6 (feature). ask ---------- */
+  const askExamples = [
+    'Which agent made the most LLM calls today?',
+    'Were any tool calls denied in the last 24 hours?',
+    'Which models used the most tokens in the last 24 hours?',
+    'What did each gateway key cost in the last 7 days?'
+  ];
+  const askSamples = [
+    { answer: 'support-agent made the most LLM calls today, with 42 calls. refund-assistant followed with 18.', columns: ['agent', 'llm_calls'], rows: [{ agent: 'support-agent', llm_calls: 42 }, { agent: 'refund-assistant', llm_calls: 18 }, { agent: 'weather-agent', llm_calls: 7 }] },
+    { answer: 'Yes, the delete_pipeline tool was denied 3 times because of missing authorisation in the last 24 hours.', columns: ['tool', 'reason', 'denied_calls'], rows: [{ tool: 'delete_pipeline', reason: 'Authorisation', denied_calls: 3 }] },
+    { answer: 'showcase-guarded used the most tokens in the last 24 hours, with 12,400 tokens.', columns: ['model', 'tokens'], rows: [{ model: 'showcase-guarded', tokens: 12400 }, { model: 'small-model', tokens: 3800 }] },
+    { answer: 'The support key cost $1.24 in the last 7 days, and the testing key cost $0.32.', columns: ['gateway_key', 'cost_usd'], rows: [{ gateway_key: 'support', cost_usd: 1.24 }, { gateway_key: 'testing', cost_usd: 0.32 }] }
+  ];
+  const askFailure = "I couldn't answer that from the recorded data";
+  const askKnownErrors = [
+    'Please ask a question of up to 500 characters.',
+    'Questions are not available while the watched namespaces are limited.',
+    'Please wait a moment before asking another question.'
+  ];
+  let askingSim = false;
+  const askHasSQL = v => /\bselect\b[\s\S]*\bfrom\b|\b(?:sql|clickhouse)\b/i.test(String(v ?? '')) || String(v ?? '').includes(String.fromCharCode(96).repeat(3));
+  const askSafe = v => askHasSQL(v) ? '[hidden]' : String(v ?? '');
+  const askLabel = c => {
+    const t = askSafe(c).replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim();
+    if (/^cost usd$/i.test(t)) return 'Cost (US$)';
+    return t ? (t[0].toUpperCase() + t.slice(1)).replace(/\b(llm|mcp)\b/gi, m => m.toUpperCase()) : 'Value';
+  };
+  const askNumeric = v => typeof v === 'number' ? Number.isFinite(v) : typeof v === 'string' && /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/.test(v.trim());
+  const askMeasure = c => /count|calls|requests|tokens|cost|total|denied|refused|number|amount|duration|errors|sum|average|avg|rate/i.test(c);
+  function askDisplay(v, c) {
+    if (v == null || v === '') return 'Not recorded';
+    if (typeof v === 'number' || (typeof v === 'string' && askMeasure(c) && askNumeric(v))) {
+      const n = Number(v);
+      return n.toLocaleString('en-GB', { maximumFractionDigits: Math.abs(n) < 1 && n !== 0 ? 6 : 2 });
+    }
+    if (typeof v === 'object') return askSafe(JSON.stringify(v));
+    return askSafe(v);
+  }
+  function askResult(a) {
+    const rows = Array.isArray(a.rows) ? a.rows : [];
+    const cols = Array.isArray(a.columns) ? a.columns : [];
+    const text = a.answer && !askHasSQL(a.answer) ? a.answer : rows.length ? 'The recorded results are shown below.' : 'Nothing matched in this time window.';
+    let details = '';
+    let cat = -1, num = -1;
+    if (cols.length === 2 && rows.length) {
+      const isNum = c => rows.every(r => askNumeric(r[c]));
+      const measures = cols.map(c => isNum(c) && (rows.every(r => typeof r[c] === 'number') || askMeasure(c)));
+      if (measures[1] && !measures[0]) { cat = 0; num = 1; }
+      else if (measures[0] && !measures[1]) { cat = 1; num = 0; }
+      else if (isNum(1) && !isNum(0)) { cat = 0; num = 1; }
+      else if (isNum(0) && !isNum(1)) { cat = 1; num = 0; }
+    }
+    if (cat >= 0 && rows.every(r => Number(r[cols[num]]) >= 0)) {
+      const shown = rows.slice(0, 10), max = Math.max(...shown.map(r => Number(r[cols[num]])), 0);
+      const caption = askLabel(cols[num]) + ' by ' + askLabel(cols[cat]).toLowerCase().replace(/\b(llm|mcp)\b/g, m => m.toUpperCase());
+      details = '<figure class="fx-ask-chart"><figcaption>' + esc(caption) + '</figcaption><ul>' + shown.map(r => {
+        const n = Number(r[cols[num]]), width = max > 0 ? n / max * 100 : 0;
+        const category = r[cols[cat]] == null || r[cols[cat]] === '' ? 'Not recorded' : askSafe(r[cols[cat]]);
+        return '<li><span class="fx-ask-cat">' + esc(category) + '</span><span class="fx-ask-track" aria-hidden="true"><i style="width:' + width.toFixed(2) + '%"></i></span><span class="fx-ask-num">' + esc(askDisplay(n, cols[num])) + '</span></li>';
+      }).join('') + '</ul>' + (rows.length > shown.length ? '<p class="fx-note">Showing the first 10 of ' + fmt(rows.length) + ' results.</p>' : '') + '</figure>';
+    } else if (rows.length) {
+      const grid = list => '<div class="fx-ask-table">' + table(cols.map(c => esc(askLabel(c))), list.map(r => cols.map(c => esc(askDisplay(r[c], c)))), '') + '</div>';
+      details = grid(rows.slice(0, 10));
+      if (rows.length > 10) details += '<details class="fx-ask-more"><summary>Show the other ' + fmt(rows.length - 10) + ' results</summary>' + grid(rows.slice(10)) + '</details>';
+    }
+    const foot = a.traceId && !a.simulated ? '<p class="fx-note fx-ask-foot">Answered in ' + dur(a.ms || 0) + '. ' + btn('trace:' + a.traceId, 'Open this question’s own waterfall', 'data-fxfresh="1"') + '</p>' : '';
+    return '<section class="fx-ask-result" id="askresult"><p class="fx-ask-answer" id="askanswer">' + esc(text) + '</p>' + details + foot + '</section>';
+  }
   function askView() {
-    const examples = ['Which models used the most tokens in the last 24 hours?', 'How many requests were refused, by reason, today?', 'What did each gateway key cost in the last 7 days?'];
-    if (simulated() || SNAP) return `<p class="fx-empty">Ask a question reads live traces. Switch to Live to use it. ${simulated() ? btn('real', 'Switch to Live') : ''}</p>`;
-    if (CTX) return `<p class="fx-empty" data-ctxempty>Ask a question writes its own SQL over every agent’s traces, so its answers cannot be held to ${me()}. It is not offered while the filter is on. ${btn('ctxclear', 'Show all agents')}</p>`;
-    return `${note('The configured analyst agent writes the SQL. The server runs it only if it is a single SELECT over the trace tables, as the read-only ClickHouse user. The agent’s own model call shows in the waterfall.')}
-      <form id="fxask" class="fx-controls"><label class="fx-field grow">Question<input data-fxset="q" value="${esc(F.q)}" maxlength="500" placeholder="${esc(examples[0])}"></label><button class="fx-btn primary" ${asking || mayNot('ask') ? 'disabled' : ''}>${asking ? 'Asking…' : 'Ask'}</button></form>
-      ${mayNot('ask') ? `<p class="fx-note" data-fxwho>${mayNot('ask')}</p>` : ''}
-      <div class="fx-controls">${examples.map((e, i) => btn('example:' + i, esc(e), mayNot('ask') ? 'disabled' : '')).join('')}</div>
-      ${answer ? `${answer.sql ? H('SQL') + `<pre class="fx-pre" id="asksql">${esc(answer.sql)}</pre>` : ''}${answer.error ? `<p class="fx-banner bad">${esc(answer.error)}</p>` : H(`Result, ${answer.rows.length} rows`) + table((answer.columns || []).map(esc), answer.rows.map(r => answer.columns.map(c => esc(String(r[c] ?? '')))), 'No rows.')}
-        ${answer.traceId ? `<p>Answered in ${dur(answer.ms || 0)}. ${btn('trace:' + answer.traceId, 'Open this question’s own waterfall', 'data-fxfresh="1"')}</p>` : ''}` : ''}`;
+    const sim = simulated();
+    if (SNAP) return '<p class="fx-empty">Ask a question needs Live or Simulated mode.</p>';
+    if (CTX) return '<p class="fx-empty" data-ctxempty>Ask a question looks across every agent’s recorded activity, so its answers cannot be held to ' + me() + '. It is not offered while the filter is on. ' + btn('ctxclear', 'Show all agents') + '</p>';
+    const blocked = sim ? '' : mayNot('ask');
+    const current = answer && !!answer.simulated === sim ? answer : null;
+    const working = asking && askingSim === sim;
+    const suggestions = '<div class="fx-ask-suggestions" aria-label="Suggested questions">' + askExamples.map((e, i) => btn('example:' + i, esc(e), blocked || asking ? 'disabled' : '')).join('') + '</div>';
+    let result = '';
+    if (working) result = '<p class="fx-ask-working" role="status">Working it out…</p>';
+    else if (current?.error) result = '<p class="fx-banner bad fx-ask-error" role="alert">' + esc(askKnownErrors.includes(current.error) ? current.error : askFailure) + '</p>';
+    else if (current) result = askResult(current);
+    const intro = sim ? 'Simulated mode. Choose a suggested question to see a sample answer.' : 'Ask about your agents and their recorded activity. AI reads the records and explains what it finds.';
+    const open = sim && current?.custom ? ' open' : '';
+    const more = current || working ? '<details class="fx-ask-more"' + open + '><summary>Suggested questions</summary>' + suggestions + '</details>' : '<div class="fx-ask-suggest"><h3>Try a question</h3>' + suggestions + '</div>';
+    return '<div id="askpanel">' + note(intro) +
+      '<form id="fxask" class="fx-controls"><label class="fx-field grow">Your question<input data-fxset="q" value="' + esc(F.q) + '" maxlength="500" placeholder="For example, which agents were busiest today?"></label><button class="fx-btn primary" ' + (asking || blocked ? 'disabled' : '') + '>Ask</button></form>' +
+      (blocked ? '<p class="fx-note" data-fxwho>' + blocked + '</p>' : '') + result + more + '</div>';
   }
   /* Asking and running the demo make real calls, so the server takes them from a signed-in admin only. */
   const mayNot = what => typeof adminWhy === 'function' ? adminWhy(what) : '';
@@ -379,11 +454,20 @@
   };
   window.onAuth = () => { if (F.open && (F.tool === 'ask' || F.tool === 'demo')) paint(); };
   async function ask() {
-    if (asking || !F.q.trim() || mayNot('ask')) return;
-    asking = true; answer = null; paint();
+    const sim = simulated();
+    if (asking || SNAP || !F.q.trim() || (!sim && mayNot('ask'))) return;
+    const question = F.q.trim();
+    asking = true; askingSim = sim; answer = null; paint();
     try {
-      answer = await adminPost('api/factory/ask', { question: F.q });
-    } catch (e) { answer = { error: e.message, rows: [] }; }
+      if (sim) {
+        const i = askExamples.findIndex(e => e.toLowerCase() === question.toLowerCase());
+        answer = i >= 0 ? { ...askSamples[i], simulated: true } : { simulated: true, custom: true, rows: [], answer: 'Simulated mode has sample answers for the suggested questions. Choose one below, or switch to Live to ask your own question.' };
+      } else {
+        const j = await adminPost('api/factory/ask', { question });
+        // Copy only the fields this panel uses.
+        answer = { answer: j.answer, columns: j.columns || [], rows: j.rows || [], error: j.error, traceId: j.traceId, ms: j.ms, simulated: false };
+      }
+    } catch (e) { answer = { error: askKnownErrors.includes(e.message) ? e.message : askFailure, rows: [], simulated: sim }; }
     asking = false; announce(answer.error ? 'The question failed' : 'Answer ready'); paint();
   }
 

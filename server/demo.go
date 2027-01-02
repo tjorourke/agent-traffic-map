@@ -399,7 +399,14 @@ SpanName String, ServiceName String, ScopeName String ('agentgateway' for gatewa
 SpanAttributes is a JSON column; read a field as toString(SpanAttributes.` + "`gen_ai.request.model`" + `). Fields: route, reason (why a request was refused),
 http.status, http.response.status_code, mcp.method.name, mcp.target, gen_ai.tool.name, gen_ai.request.model, gen_ai.usage.input_tokens,
 gen_ai.usage.output_tokens, agw.ai.usage.cost.total (US dollars), agentgateway.keyName, jwt.sub. Numbers come back as text, so use toFloat64OrZero.
-Missing fields are empty strings or NULL. Always filter Timestamp (default: now() - INTERVAL 24 HOUR) and LIMIT 50 or fewer. Never use SELECT *.`
+Missing fields are empty strings or NULL. Always filter Timestamp (default: now() - INTERVAL 24 HOUR) and LIMIT 50 or fewer. Never use SELECT *.
+Further otel_traces_json fields, read the same way: agentgateway.agent (the agent), protocol, http.path.
+Table genai_spans, one row per agent activity: Timestamp DateTime64(9), ScopeName, ServiceName, Operation, AgentName, MainAgentName, Model, ToolName, InputTokens, OutputTokens, Duration, StatusCode.
+For LLM calls per agent use genai_spans WHERE ScopeName != 'agentgateway' AND Operation IN ('generate_content', 'chat') and group by AgentName; the gateway records the same calls again.
+For tool calls, otel_traces_json has mcp.method.name = 'tools/call'. The gateway denies a request when reason is Authorization, JwtAuth, APIKeyAuth, Guardrail, RateLimit, ExtAuth, BasicAuth, CSRF, BudgetExceeded or Budget.
+A denied tool request may be refused before the tool name is read: recognise it by position(toString(SpanName), '/mcp') > 0 or by a non-empty mcp.method.name, mcp.target or gen_ai.tool.name.
+'Today' starts at midnight in Europe/London: Timestamp >= toStartOfDay(now(), 'Europe/London').
+Give result columns short, readable aliases. For questions about whether something happened, return the matching records grouped meaningfully rather than an aggregate count of everything, so that no matches returns no rows.`
 
 var (
 	sqlBlock    = regexp.MustCompile("(?s)```(?:sql)?\\s*(.*?)```")
@@ -467,7 +474,7 @@ func extractSQL(answer string) string {
 
 type AskAnswer struct {
 	Question string           `json:"question"`
-	SQL      string           `json:"sql,omitempty"`
+	Answer   string           `json:"answer,omitempty"`
 	Columns  []string         `json:"columns,omitempty"`
 	Rows     []map[string]any `json:"rows"`
 	Error    string           `json:"error,omitempty"`
@@ -480,60 +487,87 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		Question string `json:"question"`
 	}
 	if json.NewDecoder(r.Body).Decode(&req) != nil || strings.TrimSpace(req.Question) == "" || len(req.Question) > 500 {
-		fail(w, 400, errors.New("ask a question of up to 500 characters"))
+		fail(w, 400, errors.New("Please ask a question of up to 500 characters."))
 		return
 	}
 	c, ok := demoSettings()
 	if !ok || c.analyst == "" {
-		fail(w, 503, errors.New("the demo login is not mounted (see connect-demo.sh)"))
+		fail(w, 503, errors.New(askFailure))
 		return
 	}
 	if !s.Builder.visibility().scope.All() {
-		fail(w, 403, errors.New("not available while the watched namespaces are limited"))
+		fail(w, 403, errors.New("Questions are not available while the watched namespaces are limited."))
 		return
 	}
 	d := &s.fx.demo
 	d.mu.Lock()
 	if time.Since(d.asks) < 3*time.Second {
 		d.mu.Unlock()
-		fail(w, 429, errors.New("one question at a time"))
+		fail(w, 429, errors.New("Please wait a moment before asking another question."))
 		return
 	}
 	d.asks = time.Now()
 	d.mu.Unlock()
-	ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+	// Two model calls: one to look up the data, one to explain it.
+	ctx, cancel := context.WithTimeout(r.Context(), 150*time.Second)
 	defer cancel()
 	started := time.Now()
 	out := AskAnswer{Question: req.Question, Rows: []map[string]any{}, TraceID: randomHex(16)}
 	done := func() {
+		hideAskSQL(&out)
 		out.Ms = time.Since(started).Milliseconds()
 		writeJSON(w, 200, out)
 	}
+	failed := func(stage string, err error) {
+		out.Columns, out.Rows, out.Answer = nil, []map[string]any{}, ""
+		out.Error = askFailed(stage, err)
+		done()
+	}
 	token, err := c.token(ctx)
 	if err != nil {
-		out.Error = err.Error()
-		done()
+		failed("sign-in", err)
 		return
 	}
-	code, answer, err := c.askAgent(ctx, c.analyst, token, out.TraceID, askSchema+"\n\nQuestion: "+req.Question)
+	code, answer, err := c.askAgent(ctx, c.analyst, token, out.TraceID, askSchema+"\nCurrent time: "+askNow()+"\n\nQuestion: "+req.Question)
 	if err != nil || code != 200 {
-		out.Error = fmt.Sprintf("the analyst agent did not answer (HTTP %d)", code)
-		if err != nil {
-			out.Error = "the analyst agent did not answer: " + err.Error()
+		if err == nil {
+			err = fmt.Errorf("HTTP %d", code)
 		}
-		done()
+		failed("lookup", err)
 		return
 	}
-	out.SQL = extractSQL(answer)
-	q, err := selectOnly(out.SQL)
+	generated := extractSQL(answer)
+	askDebug("ask statement", "trace", out.TraceID, "statement", generated)
+	q, err := selectOnly(generated)
 	if err != nil {
-		out.Error = "The statement was not run: " + err.Error()
-		done()
+		failed("validation", err)
 		return
 	}
 	out.Columns, out.Rows, err = s.Builder.CH.table(ctx, "SELECT * FROM ("+q+") LIMIT 100")
 	if err != nil {
-		out.Error = "ClickHouse did not run it: " + err.Error()
+		failed("read", err)
+		return
+	}
+	hideAskSQL(&out)
+	if len(out.Rows) == 0 {
+		out.Answer = askEmpty
+		done()
+		return
+	}
+	prompt, included := askSummaryPrompt(req.Question, out)
+	code, summary, err := c.askAgent(ctx, c.analyst, token, out.TraceID, prompt)
+	if err != nil || code != 200 {
+		if err == nil {
+			err = fmt.Errorf("HTTP %d", code)
+		}
+		failed("summary", err)
+		return
+	}
+	if clean, ok := validAskSummary(summary, req.Question, included); ok {
+		out.Answer = clean
+	} else {
+		askDebug("ask summary replaced", "trace", out.TraceID)
+		out.Answer = fallbackAskSummary(out)
 	}
 	done()
 }
