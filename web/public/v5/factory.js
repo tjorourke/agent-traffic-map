@@ -179,7 +179,7 @@
     return `<div class="fx-controls">${btn('incident', F.incident ? 'Leave incident mode (i)' : 'Filter the page to this (i)', `aria-pressed="${F.incident}"`)}</div>
       ${tiles(tile(x.agents.length, 'Failing agents', 'last 24 hours', x.agents.length ? 'bad' : ''), tile(x.denials.length, 'Denied requests', '', x.denials.length ? 'bad' : ''), tile(x.blocked.length, 'Egress blocked', '', x.blocked.length ? 'bad' : ''), CTX ? '' : tile(x.full.length, 'Workers with no free slot', `${workersNow().length} workers`, x.full.length ? 'bad' : ''))}
       ${CTX ? note(`Workers are shared by every agent, so the free-slot check is left out. The latest change is the latest to ${me()}’s own objects.`) : ''}
-      ${H('Latest configuration change')}${x.change ? `<p><b>${esc(x.change.kind)} ${esc(x.change.namespace)}/${esc(x.change.name)}</b> at ${when(Date.parse(x.change.changed))}</p><pre class="fx-pre">${esc(x.change.yaml.slice(0, 1500))}</pre>` : '<p class="fx-empty">None read.</p>'}
+      ${H('Latest configuration change')}${x.change ? `<p><b>${esc(x.change.kind)} ${esc(x.change.namespace)}/${esc(x.change.name)}</b> at ${when(Date.parse(x.change.changed))}</p><pre class="fx-pre">${esc(x.change.yaml)}</pre>` : '<p class="fx-empty">None read.</p>'}
       ${H('Failing agents')}${table(['Agent', 'Denied', 'Errors', 'Egress blocked', 'Last'], x.agents.map(a => [nameOf(a.agent), a.denied, a.errors, a.egress, when(a.last)]), 'Nothing is failing.')}
       ${H('Denials and errors')}${table(['When', 'Agent', 'What', 'Why', ''], x.denials.concat(x.errors).sort((a, b) => b.t - a.t).slice(0, 25).map(c => [when(c.t), nameOf(c.agent), esc(`${c.route} ${c.tool || c.model}`), chip(esc(c.reason || c.outcome), c.outcome === 'denied' ? 'bad' : 'warn'), traceBtn(c.trace)]), 'None.')}
       ${x.full.length ? H('Full slots') + table(['Worker', 'Used'], x.full.map(w => [esc(w.id), `${w.used}/${w.capacity}`]), '') : ''}`;
@@ -217,7 +217,7 @@
       const key = kind + ':' + r.name, b = +set[key] || 0;
       return [esc(r.name), fmt(r.tokens), fmt(r.perDay), fmt(r.projected), r.projectedCost ? money(r.projectedCost) : 'not priced',
         `<input class="fx-num" type="number" min="0" data-fxbudget="${esc(key)}" value="${b || ''}" placeholder="tokens" aria-label="Planning budget for ${esc(r.name)}">`,
-        !b ? '' : r.projected > b ? chip('forecast over by ' + fmt(r.projected - b), 'bad') : chip(Math.round(r.projected / b * 100) + '% forecast', 'ok')];
+        !b ? '' : r.projected > b ? '<span class="fx-chip bad" title="Forecast over by ' + esc(fmt(r.projected - b)) + ' tokens">Over by ' + esc(fmt(r.projected - b)) + '</span>' : chip(Math.round(r.projected / b * 100) + '% forecast', 'ok')];
     }), 'No model call this month in the range.');
     return `${select('range', [['24h', 'Last 24 hours'], ['7d', 'Last 7 days']], F.range, 'Rate from ')}
       ${note(`Month to date from records since ${when(f.from)} (${f.days.toFixed(1)} days held; ${f.daysLeft.toFixed(1)} days left). Earlier days of the month are not in the records and are not guessed. A planning figure is yours, stored in this browser and enforced nowhere.`)}
@@ -526,8 +526,8 @@
   async function exportSnapshot() {
     await load(true);
     const text = async u => (await fetch(u, { cache: 'no-cache' })).text();
-    const names = ['backdrop', 'data', 'proto', 'links', 'help', 'typeahead', 'tools', 'pool', 'fleet', 'drag', 'advisor', 'model', 'live', 'factory-core', 'factory-sim', 'wholetrace', 'egressui', 'levels', 'fixit', 'factory', 'boot'];
-    const [css, fx2, s2, ...js] = await Promise.all([text('v5/proto.css'), text('v5/factory.css'), text('v5/stage2.css'), ...names.map(n => text(`v5/${n}.js`))]);
+    const names = ['backdrop', 'data', 'proto', 'links', 'help', 'typeahead', 'tools', 'pool', 'fleet', 'drag', 'advisor', 'model', 'live', 'factory-core', 'factory-sim', 'wholetrace', 'egressui', 'levels', 'fixit', 'factory', 'explore-readable', 'boot'];
+    const [css, fx2, s2, ...js] = await Promise.all([text('v5/proto.css'), text('v5/factory.css'), text('v5/stage2.css').then(async t => t + '\n' + await text('v5/readable.css')), ...names.map(n => text(`v5/${n}.js`))]);
     const fx = fx2 + '\n' + s2;
     const snap = { at: new Date().toISOString(), v5: liveData, records: data.records, config: data.config, snaps: data.snaps };
     const inline = s => s.replace(/<\/(script|style)/gi, '<\\/$1');

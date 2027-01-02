@@ -235,11 +235,17 @@ function paintApprovalToast() {
 
 /* Dedicated Approvals page (full-stage Solo glass view). */
 function approvalsPage() {
-  const pCount = APPROVALS.pending.length;
-  const hCount = APPROVALS.audit.length;
-  const sub = pCount
-    ? pCount + ' tool ' + (pCount === 1 ? 'call' : 'calls') + ' waiting for your sign-off. Decisions are sent with your Keycloak identity.'
-    : 'No tool calls waiting right now. Decisions are sent with your Keycloak identity and logged in History.';
+  if (approvalsSimulated() && !SAMPLE_APPROVALS.seeded) loadSampleApprovals();
+  const blocked = approvalBlock();
+  const pCount = blocked ? 0 : APPROVALS.pending.length;
+  const hCount = blocked ? 0 : APPROVALS.audit.length;
+  const sub = blocked
+    ? (blocked.kind === 'group' ? 'Approvals are not available to this account.' : 'Sign in with Keycloak to see approvals.')
+    : approvalsSimulated()
+      ? (pCount ? pCount + ' sample tool ' + (pCount === 1 ? 'call' : 'calls') + ' waiting. ' : 'No sample tool calls waiting. ') + 'Showing all agents. Decisions change only this page’s sample data.'
+      : pCount
+        ? pCount + ' tool ' + (pCount === 1 ? 'call' : 'calls') + ' waiting for your sign-off across all agents. Decisions are sent with your Keycloak identity.'
+        : 'No tool calls waiting right now for any agent. Decisions are sent with your Keycloak identity and logged in History.';
   const right =
     '<div class="row" style="gap:10px">' +
       '<div class="seg glass mini" role="tablist" aria-label="Approvals view">' +
@@ -254,25 +260,64 @@ function approvalsPage() {
     '<div class="abs appr-stage" id="appr-stage" style="left:32px;right:32px;top:172px;bottom:24px"></div>';
 }
 
+// The approvals queue covers every agent. The agent filter on the other pages
+// does not apply here, so counts and the visible list always agree.
+function approvalBlock() {
+  if (approvalsSimulated()) return null;
+  const a = typeof AUTH === 'object' && AUTH;
+  if (!a || !a.configured) return null;
+  if (!a.signedIn) return { kind: 'signin' };
+  if (a.approvalSessionExpired) return { kind: 'expired' };
+  if (!a.approver) return { kind: 'group' };
+  return null;
+}
+
+function paintApprovalCounts() {
+  const blocked = approvalBlock();
+  const pendingBtn = document.querySelector('[data-appr-tab="pending"]');
+  const histBtn = document.querySelector('[data-appr-tab="history"]');
+  if (pendingBtn) pendingBtn.textContent = 'Pending (' + (blocked ? 0 : APPROVALS.pending.length) + ')';
+  if (histBtn) histBtn.textContent = 'History (' + (blocked ? 0 : APPROVALS.audit.length) + ')';
+}
+
+let approvalAuthLoading = null;
+async function refreshApprovalAuth() {
+  if (!approvalAuthLoading) {
+    approvalAuthLoading = (async () => {
+      try {
+        const r = await fetch('api/auth/me', { cache: 'no-store' });
+        if (r.ok) {
+          const next = await r.json();
+          if (typeof AUTH !== 'undefined') AUTH = next;
+        }
+      } catch { /* keep the last known identity */ }
+      finally { approvalAuthLoading = null; }
+    })();
+  }
+  return approvalAuthLoading;
+}
+
 function renderApprovalsPageBody() {
   const host = document.getElementById('appr-stage');
   if (!host) return;
 
   const isAuth = typeof AUTH === 'object' && AUTH;
-  const signedIn = isAuth && AUTH.signedIn;
-  const isApprover = isAuth && AUTH.approver;
   const groupName = (isAuth && AUTH.approverGroup) || 'solo-team-agent-creators';
 
-  if (isAuth && AUTH.configured && !signedIn) {
+  const blocked = approvalBlock();
+  if (blocked && blocked.kind !== 'group') {
+    const expired = blocked.kind === 'expired';
     host.innerHTML =
       '<div class="appr-empty-card glass">' +
-        '<h2>Sign in to review approvals</h2>' +
-        '<p class="muted">Approvals use your Keycloak identity and require membership in <code>' + esc(groupName) + '</code>.</p>' +
+        '<h2>' + (expired ? 'Sign in again to review approvals' : 'Sign in to review approvals') + '</h2>' +
+        '<p class="muted">' + (expired
+          ? 'Your approval session has ended. Sign in again to load your Keycloak permissions.'
+          : 'Approvals use your Keycloak identity and require membership in <code>' + esc(groupName) + '</code>.') + '</p>' +
         '<a class="appr-primary-btn" href="auth/login?return=' + encodeURIComponent(location.pathname + location.search) + '">Sign in with Keycloak</a>' +
       '</div>';
     return;
   }
-  if (isAuth && AUTH.configured && signedIn && !isApprover) {
+  if (blocked) {
     host.innerHTML =
       '<div class="appr-empty-card glass">' +
         '<h2>Approver group required</h2>' +
@@ -385,14 +430,37 @@ function renderApprovalsPageBody() {
     '</div>';
 }
 
+let approvalPageRefreshing = false;
 function mountApprovalsPage() {
   renderApprovalsPageBody();
-  loadApprovals(true);
+  const a = typeof AUTH === 'object' && AUTH;
+  if (approvalsSimulated() || !a || !a.configured) {
+    loadApprovals(true);
+    return;
+  }
+  // Read the identity again: the server may have restarted since this page loaded.
+  if (approvalPageRefreshing) return;
+  approvalPageRefreshing = true;
+  const before = JSON.stringify(AUTH);
+  refreshApprovalAuth().then(async () => {
+    approvalPageRefreshing = false;
+    if (typeof view !== 'string' || view !== 'approvals') return;
+    await loadApprovals(true);
+    if (typeof view === 'string' && view === 'approvals' && before !== JSON.stringify(AUTH)) {
+      const head = document.querySelector('#page > .pagehead');
+      const fresh = document.createElement('template');
+      fresh.innerHTML = approvalsPage();
+      const next = fresh.content.querySelector('.pagehead');
+      if (head && next) head.replaceWith(next);
+      paintApprovalCounts();
+      renderApprovalsPageBody();
+    }
+  });
 }
 
 function openApprovalsPage(selectId, tabName) {
   if (selectId) APPROVALS.selectedId = selectId;
-  if (tabName) APPROVALS.tab = tabName;
+  APPROVALS.tab = tabName || 'pending';
   if (typeof go === 'function') {
     go('approvals');
   } else if (typeof show === 'function') {
@@ -459,10 +527,7 @@ async function loadApprovals(silent) {
     renderApprovalToast();
     if (typeof view === 'string' && view === 'approvals') {
       // Update tab counts in title bar without losing focus
-      const pendingBtn = document.querySelector('[data-appr-tab="pending"]');
-      const histBtn = document.querySelector('[data-appr-tab="history"]');
-      if (pendingBtn) pendingBtn.textContent = 'Pending (' + APPROVALS.pending.length + ')';
-      if (histBtn) histBtn.textContent = 'History (' + APPROVALS.audit.length + ')';
+      paintApprovalCounts();
       renderApprovalsPageBody();
     }
   }
@@ -535,7 +600,9 @@ document.addEventListener('click', (e) => {
   }
   if (t.hasAttribute('data-approvals-refresh')) {
     e.stopPropagation();
-    loadApprovals(false);
+    if (!approvalsSimulated() && typeof AUTH === 'object' && AUTH && AUTH.configured) {
+      refreshApprovalAuth().then(async () => { await loadApprovals(false); if (typeof view === 'string' && view === 'approvals') show('approvals'); });
+    } else loadApprovals(false);
     return;
   }
   if (t.hasAttribute('data-approval-review')) {

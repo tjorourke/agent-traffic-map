@@ -207,8 +207,8 @@ function setContext(id, keep) {
 }
 const title = (h, sub, right = '', noteKey = '') => `
 <div class="abs pagehead" style="left:32px;top:74px"><h1>${h}</h1><div class="muted pagesub" style="font-size:14px">${sub}</div></div>
-<div class="abs pagecrumbs" style="left:0;right:0;top:76px">${h === 'Advisor' ? advTrail() : pageTrail()}</div>
-${CTX ? `<div class="abs ctxbar" style="left:0;right:0;top:100px;text-align:center">${typeof tlaMovesChip === 'function' && tlaMovesChip(noteKey) ? '' : ctxChip()} ${BY && !routesOf(CTX).length ? `<span class="ctxidle" data-ctxidle>no requests in the ${M.span}</span> ` : ''}${openBtn(CTX, 'Open details')}${typeof kagentLink === 'function' ? ' ' + kagentLink(CTX) : ''}</div>` : ''}
+<div class="abs pagecrumbs" style="left:0;right:0;top:76px">${h === 'Approvals' ? '' : h === 'Advisor' ? advTrail() : pageTrail()}</div>
+${CTX && h !== 'Approvals' ? `<div class="abs ctxbar" style="left:0;right:0;top:100px;text-align:center">${typeof tlaMovesChip === 'function' && tlaMovesChip(noteKey) ? '' : ctxChip()} ${BY && !routesOf(CTX).length ? `<span class="ctxidle" data-ctxidle>no requests in the ${M.span}</span> ` : ''}${openBtn(CTX, 'Open details')}${typeof kagentLink === 'function' ? ' ' + kagentLink(CTX) : ''}</div>` : ''}
 <div class="abs row page-actions" style="right:32px;top:93px">${right}<div data-toolbar></div></div>`;
 
 /* Small status label sitting on a line. */

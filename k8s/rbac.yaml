@@ -21,6 +21,10 @@ rules:
   - apiGroups: [""]
     resources: ["pods", "services", "nodes", "namespaces"]
     verbs: ["get", "list", "watch"]
+  # ReplicaSets name the Deployment that owns a pod (server/source.go, ownerOf).
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
   - apiGroups: ["discovery.k8s.io"]
     resources: ["endpointslices"]
     verbs: ["get", "list", "watch"]
