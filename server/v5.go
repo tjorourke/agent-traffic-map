@@ -122,6 +122,7 @@ type V5Event struct {
 	AgentSession string        `json:"agentSession,omitempty"`
 	Source       string        `json:"identitySource,omitempty"`
 	Caller       *CallerSource `json:"caller,omitempty"`
+	Route        *V5Route      `json:"route,omitempty"`
 }
 
 type V5Policy struct {
@@ -218,6 +219,7 @@ type v5Input struct {
 	posture  Posture
 	workerOf map[string]string // sandbox -> worker pod
 	clusters clusterSnapshot
+	timeline bool
 	agent    string // when set, only this agent's calls and events are counted
 }
 
@@ -835,6 +837,10 @@ func buildV5(in v5Input) V5 {
 				addCaller(have, c)
 			}
 		}
+		if in.timeline {
+			x := r
+			ev.Route = &x
+		}
 		out.Events = append(out.Events, ev)
 	}
 	p95 := func(l []int64) int64 {
@@ -864,7 +870,9 @@ func buildV5(in v5Input) V5 {
 	}
 	sort.SliceStable(out.Events, func(i, j int) bool { return out.Events[i].Ts.After(out.Events[j].Ts) })
 	out.EventTotal = len(out.Events)
-	out.Events = out.Events[:min(len(out.Events), 300)]
+	if !in.timeline {
+		out.Events = out.Events[:min(len(out.Events), 300)]
+	}
 
 	listed, twice := map[string]string{}, []string{}
 	for _, a := range in.agents {

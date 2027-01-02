@@ -491,7 +491,7 @@ addEventListener('resize', () => {
   if (is !== phoneWas) { phoneWas = is; if (typeof repaintTopo === 'function') repaintTopo(); }
 });
 
-function topology() {
+function topologyDraw() {
   const { AX, G1, DX } = TOPO, lod = lodOn(), live = isLive();
   // The left column first: it says how tall the canvas has to be, and the rest is laid out to that height.
   TOPO.GROW = Math.round(DY * 704 / 672); TOPO.EXT = TOPO.GROW;
@@ -577,6 +577,10 @@ function topology() {
   const egressRoutes = ROUTES.filter(r => isEgress(r) && !r.historicalGateway), blockedOut = egressRoutes.filter(r => r.denied), blockedN = callsOf(blockedOut);
 
   topoTick = t => {
+    if (typeof tlScrubbed === 'function' && tlScrubbed()) {
+      document.querySelectorAll('#topo .pk').forEach(g => { g.style.display = 'none'; });
+      return;
+    }
     paths.forEach((o, i) => {
       if (o.hist) return;
       const el = document.getElementById('ln' + i); if (!el) return;
@@ -1154,7 +1158,7 @@ function pathsModal(what, ev) {
 
 /* ---------- events, fixes, tokens ---------- */
 function eventModal(i) {
-  const [tm, ag, what, det, k, dest, item] = EVENTS[+i], a = A[ag], llm = dest.startsWith('llm-');
+  const [tm, ag, what, det, k, dest, item] = tlDetailEvent(+i), a = A[ag], llm = dest.startsWith('llm-');
   const policyText = n => D.gateways.flatMap(g => g.policies).find(p => p.name === n).text;
   const bypass = k === 2, refused = k === 1, pol = llm ? 'token-budget' : 'tool-authz';
   const steps = [{ key: 'agent:' + ag, c: a.c, name: ag === OUTSIDERS ? 'Direct call (no agent)' : esc(A[ag]?.name || ag), sub: 'sends the request' }];
@@ -1351,7 +1355,7 @@ function openRecorded() {
 function setMode(m) {
   window.endFinance?.();
   if (m !== 'recorded' && m !== 'replay' && typeof ACT !== 'undefined') {
-    tlStop(); ACT.at = null; ACT.zoom = null; ACT.zoomHistory = []; ACT.dragWindow = null; tlClearTopo();
+    tlStop(); ACT.at = null; ACT.frozen = null; ACT.zoom = null; ACT.zoomHistory = []; ACT.dragWindow = null; tlClearTopo();
   }
   if (m === 'recorded') return openRecorded();
   if (m !== 'replay') RECORDED = false;

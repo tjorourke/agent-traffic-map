@@ -284,7 +284,7 @@ function eventIdentity(ev) {
     ${idRow('Agent identity source', esc(x.source || 'not recorded on this call'))}</div>`;
 }
 function liveEventModal(i) {
-  const [tm, ag, what, det, k, dest, item, trace, ms, tok] = EVENTS[+i], a = A[ag], c = k === 1 ? 'var(--red)' : k === 2 ? 'var(--amber)' : a?.c || 'var(--accent)';
+  const [tm, ag, what, det, k, dest, item, trace, ms, tok] = tlDetailEvent(+i), a = A[ag], c = k === 1 ? 'var(--red)' : k === 2 ? 'var(--amber)' : a?.c || 'var(--accent)';
   const route = ROUTES.find(r => r.agent === ag && r.to === dest && r.item === item && (k !== 1 || r.denied));
   const steps = [{ key: 'agent:' + ag, c: a?.c, name: a?.name || ag, sub: k === 3 ? 'actor' : 'sends the request' }];
   for (const id of route?.via || []) { const g = D.gateways.find(x => x.id === id); if (g) steps.push({ key: 'gateway:' + id, icon: 'gate', name: esc(gwLabel(g)), sub: route.denied?.at === id ? 'refused by ' + route.denied.policy : 'passed', bad: route.denied?.at === id }); if (route.denied?.at === id) break; }
@@ -295,7 +295,7 @@ function liveEventModal(i) {
     ${head('pulse', esc(what), `${tm} · ${a?.name || ag}`, '', c)}
     ${stats([[['Allowed', 'Denied', 'Bypass', 'Lifecycle'][k], 'Decision', k === 1 ? 'var(--red)' : k === 2 ? 'var(--amber)' : 'var(--ok)'], [ms ? msText(ms) : 'n/a', 'Duration'], [tok ? fmtN(tok) : 'n/a', 'Tokens']])}
     <div class="tile muted" style="margin-top:12px">${esc(det)}${trace ? ` · trace <span class="mono">${esc(trace)}</span>` : ' · no trace id recorded'}</div>${window.wtEventLink?.(i, 'modal') || ''}
-    ${eventIdentity(EVENTS[+i])}
+    ${eventIdentity(tlDetailEvent(+i))}
     ${section('Path of this request')}${tileOf(steps.map((s, n) => line({ ...s, right: `<span class="faint">step ${n + 1}</span>` })).join(''))}
     ${t >= 0 ? tileOf(line({ key: 'trace:' + t, icon: 'pulse', name: 'Traced end to end', sub: 'open the joined trace', right: 'open' })) : ''}
     ${route?.kind === 'mcp' && !route.bypass ? section('Tool') + tileOf(line({ key: `tool:${dest}:${item}`, icon: 'tool', name: item, sub: destName(dest), right: 'open tool' })) : ''}`) };

@@ -212,28 +212,86 @@ function eventType(ev) {
 }
 let SRCF = '';
 const callerKeyOf = e => { const c = Array.isArray(e) ? e[15] : e?.caller; return c?.pod ? c.namespace + '/' + c.pod : ''; };
-const eventsShown = () => { const ids = agFiltered() ? new Set(matchAgents().map(a => a.id)) : null; return (EVF === 'all' ? EVENTS : EVENTS.filter(e => eventType(e) === EVF)).filter(e => (!SRCF || callerKeyOf(e) === SRCF) && (!ids || ids.has(e[1])) && (typeof tlEventVisible !== 'function' || tlEventVisible(e))); };
+const eventsBase = () => {
+  const ids = agFiltered() ? new Set(matchAgents().map(a => a.id)) : null;
+  const scrub = typeof tlScrubbed === 'function' && tlScrubbed();
+  const source = scrub ? tlReplayRows() : EVENTS;
+  return source.filter(e => (!SRCF || callerKeyOf(e) === SRCF) && (!ids || ids.has(e[1])) && (!scrub || tlEventVisible(e)));
+};
+const eventsShown = () => { const list = eventsBase(); return EVF === 'all' ? list : list.filter(e => eventType(e) === EVF); };
 function eventsFilterBar() {
-  const n = { all: EVENTS.length, agents: 0, mcp: 0, llm: 0, chat: 0 };
-  for (const e of EVENTS) n[eventType(e)]++;
-  return `<div class="seg mini evfilter" role="group" aria-label="Filter events">${EV_FILTERS.map(([k, label]) => `<button type="button" data-evfilter="${k}" class="${EVF === k ? 'on' : ''}" aria-pressed="${EVF === k}" title="${k === 'chat' ? 'Chat: agent to agent calls over A2A' : label}">${label} <span class="evn">${fmtN(n[k])}</span></button>`).join('')}</div>`;
+  const list = eventsBase();
+  const n = { all: list.length, agents: 0, mcp: 0, llm: 0, chat: 0 };
+  for (const e of list) n[eventType(e)]++;
+  return '<div class="seg mini evfilter" role="group" aria-label="Filter events">' + EV_FILTERS.map(([k, label]) =>
+    '<button type="button" data-evfilter="' + k + '" class="' + (EVF === k ? 'on' : '') + '" aria-pressed="' + (EVF === k) + '" title="' + (k === 'chat' ? 'Chat: agent to agent calls over A2A' : label) + '">' + label + ' <span class="evn">' + fmtN(n[k]) + '</span></button>').join('') + '</div>';
+}
+function eventsHeader() {
+  if (typeof tlScrubbed === 'function' && tlScrubbed()) {
+    const w = tlEventsWindow();
+    return '<span class="faint" data-ev-summary title="' + esc(tlFullWindow(w)) + '">' + esc(tlWindowShort(w)) + ' · newest first</span>';
+  }
+  const shown = eventsBase();
+  return '<span class="faint" data-ev-summary>' + (isLive() && M.eventTotal > EVENTS.length && shown.length === EVENTS.length ? 'newest ' + EVENTS.length + ' of ' + fmtN(M.eventTotal) : fmtN(shown.length) + ' · newest first') + '</span>';
+}
+function eventsEmpty(shown) {
+  if (shown.length) return '';
+  const kind = EVF === 'all' ? '' : EV_FILTERS.find(f => f[0] === EVF)[1] + ' ';
+  let when = 'in the ' + M.span;
+  if (typeof tlScrubbed === 'function' && tlScrubbed()) {
+    when = 'in ' + tlWindowShort(tlEventsWindow());
+    if (isLive() && ACT.historyLoading && !ACT.historyData) return '<div class="ev-empty" data-ev-empty role="status">Loading events...</div>';
+  }
+  return '<div class="ev-empty" data-ev-empty role="status">No ' + kind + 'events ' + (CTX ? 'for ' + esc(ctxName()) + ' ' : '') + esc(when) + '</div>';
 }
 function eventsPanel() {
   const shown = eventsShown();
-  return `<div class="abs glass events" style="left:calc(1560px + var(--dx,0px) * .75);top:332px;width:calc(328px + var(--dx,0px) * .25);height:calc(724px + var(--dy,0px));padding:14px 16px 8px">
-  <div class="row sp"><h2 class="row">${ic('pulse')}Events</h2><span class="faint">${isLive() && M.eventTotal > EVENTS.length ? `newest ${EVENTS.length} of ${fmtN(M.eventTotal)}` : `${fmtN(EVENTS.length)} · newest first`}</span></div>
-  ${eventsFilterBar()}
-  ${shown.length ? '' : `<div class="empty" style="margin-top:12px">No ${EVF === 'all' ? '' : EV_FILTERS.find(f => f[0] === EVF)[1] + ' '}events ${CTX ? 'for ' + esc(ctxName()) + ' ' : ''}in the ${M.span}</div>`}
-  <div id="evlist" class="vl" data-vl="events"></div></div>`;
+  return '<div class="abs glass events' + (shown.length ? '' : ' ev-is-empty') + '" style="left:calc(1560px + var(--dx,0px) * .75);top:332px;width:calc(328px + var(--dx,0px) * .25);height:calc(724px + var(--dy,0px));padding:14px 16px 8px">' +
+    '<div class="row sp"><h2 class="row">' + ic('pulse') + 'Events</h2>' + eventsHeader() + '</div>' +
+    eventsFilterBar() + eventsEmpty(shown) +
+    '<div id="evlist" class="vl" data-vl="events"></div></div>';
 }
+let eventsPaintKey = '';
 function paintEvents(force) {
   const box = document.getElementById('evlist'); if (!box) return;
-  if (force || !box.firstElementChild?.classList.contains('vlpad')) box.innerHTML = '<div class="vlpad"></div>';
+  const panel = box.closest('.events');
   const EVS = eventsShown();
+  const scrub = typeof tlScrubbed === 'function' && tlScrubbed();
+  const bucket = scrub ? tlCurrentBucket() : null;
+  const ew = scrub ? tlEventsWindow() : null;
+  const key = scrub ? ['replay', Math.round(ew.start), Math.round(ew.end), Math.round(bucket.start)].join('|') : 'live';
+  if (panel && (force || !box.firstElementChild)) {
+    const replace = (selector, html) => {
+      const el = panel.querySelector(selector);
+      if (el && el._evHtml !== html) {
+        el.outerHTML = html;
+        const next = panel.querySelector(selector);
+        if (next) next._evHtml = html;
+      }
+    };
+    replace('[data-ev-summary]', eventsHeader());
+    replace('.evfilter', eventsFilterBar());
+    panel.querySelectorAll('[data-ev-empty]').forEach(e => e.remove());
+    panel.classList.toggle('ev-is-empty', !EVS.length);
+    if (!EVS.length) box.insertAdjacentHTML('beforebegin', eventsEmpty(EVS));
+  }
+  if (force || !box.firstElementChild?.classList.contains('vlpad')) box.innerHTML = '<div class="vlpad"></div>';
+  if (eventsPaintKey !== key) {
+    if (scrub && ew.selection) {
+      const at = EVS.findIndex(e => tlTs(e) < bucket.end || (bucket.last && tlTs(e) <= bucket.end));
+      box.scrollTop = (at < 0 ? Math.max(0, EVS.length - 1) : at) * EVH;
+    } else box.scrollTop = 0;
+    eventsPaintKey = key;
+  } else if (box.scrollTop > Math.max(0, EVS.length * EVH - (box.clientHeight || 0))) {
+    box.scrollTop = Math.max(0, EVS.length * EVH - (box.clientHeight || 0));
+  }
   const top = box.scrollTop, lo = Math.max(0, Math.floor(top / EVH) - 2), end = Math.min(EVS.length, Math.ceil((top + (box.clientHeight || 660)) / EVH) + 2), pad = box.firstElementChild;
   if (!force && pad.dataset.win === EVF + lo + ':' + end) return;
   pad.dataset.win = EVF + lo + ':' + end; pad.style.height = EVS.length * EVH + 'px';
-  pad.innerHTML = `<div style="position:absolute;left:8px;right:8px;top:${lo * EVH}px">${EVS.slice(lo, end).map(e => eventRow(e, EVENTS.indexOf(e))).join('')}</div>`;
+  pad.innerHTML = '<div style="position:absolute;left:8px;right:8px;top:' + (lo * EVH) + 'px">' + EVS.slice(lo, end).map(e => {
+    const t = tlTs(e), current = scrub && tlIn(t, bucket);
+    return eventRow(e, tlDetailIndex(e)).replace('<div class="hit evrow"', '<div class="hit evrow' + (current ? ' ev-current' : '') + '" data-ts="' + t + '"');
+  }).join('') + '</div>';
 }
 
 /* ---------- topology, grouped by namespace ---------- */
@@ -339,10 +397,16 @@ let lodPts = [];
 function lodSample() {
   lodPts = lodPathsData.map((_, i) => { const el = document.getElementById('tr' + i); if (!el) return { len: 1, p: [], dots: [] }; const len = el.getTotalLength(); return { len, p: Array.from({ length: 101 }, (_, k) => el.getPointAtLength(len * k / 100)), dots: [...document.querySelectorAll(`[id^="lp${i}_"]`)] }; });
 }
-const lodTick = t => lodPts.forEach((o, i) => o.p.length && o.dots.forEach((d, k) => {
+const lodTick = t => {
+  if (typeof tlScrubbed === 'function' && tlScrubbed()) {
+    document.querySelectorAll('#topo .lodpk').forEach(d => { d.style.display = 'none'; });
+    return;
+  }
+  lodPts.forEach((o, i) => o.p.length && o.dots.forEach((d, k) => {
   const u = ((t * (110 / o.len) + k / o.dots.length + i * .173) % 1) * 100, a = o.p[Math.floor(u)], b = o.p[Math.min(100, Math.floor(u) + 1)], f = u % 1;
   d.setAttribute('cx', a.x + (b.x - a.x) * f); d.setAttribute('cy', a.y + (b.y - a.y) * f);
-}));
+  }));
+};
 function mountLOD() {
   lodSample();
   lodRaise(asList(picked));
@@ -364,13 +428,16 @@ function repaintTopo() {
   if (tqFocus) { const i = page.querySelector('[data-topoq]'); if (i) { i.focus({ preventScroll: true }); try { i.setSelectionRange(tqFocus[0], tqFocus[1]); } catch { /* search inputs may not support it */ } } tqFocus = null; }
   pinGateway();
   window.frame?.(now);
-  if (typeof tlScrubbed === 'function' && tlScrubbed()) tlPaintTopo();
+  if (typeof tlScrubbed === 'function' && tlScrubbed()) {
+    tlTopoSig = tlReplaySignature();
+    tlPaintTopo();
+  }
 }
 function setTopoGrouped(on) { if (topoForced() && !on) return; TG.grouped = on; tgSave(); repaintTopo(); }
 function toggleNamespace(ns) { TG.open.has(ns) ? TG.open.delete(ns) : TG.open.add(ns); tgSave(); repaintTopo(); }
 function expandAll(on) { TG.open = new Set(on ? lodGroups.filter(g => !g.more).map(g => g.ns) : []); tgSave(); repaintTopo(); }
 /* One line per destination for each selected agent. */
-function lodRaise(ids) {
+function lodRaiseBase(ids) {
   const g = document.getElementById('lodsel'); if (!g) return;
   const list = (ids.length ? ids : AG.q.trim() || AG.sel.length ? agMatches.map(a => a.id) : []).filter(id => A[id]);
   // An agent of an open namespace already has its own lines: they are lit, not drawn again.
@@ -400,7 +467,7 @@ function lodRaise(ids) {
   }).join('');
   if (typeof TD !== 'undefined') TD.refresh();
 }
-function paintTopoLOD() {
+function paintTopoLODBase() {
   if (lodPlanNow && lodPlanNow.agents.length) return; // open namespaces keep their place until the next full draw
   lodPlan();
   const g = document.getElementById('lodnodes'); if (g) g.innerHTML = lodNodes();
@@ -783,3 +850,7 @@ function paintFilteredKpis() {
   set(2, fmtN(callsOf(R.filter(r => r.kind === 'mcp'))));
   set(3, fmtN(denOf(R)));
 }
+
+/* Namespace interactions use the routes drawn for the current replay interval. */
+function lodRaise(...args) { return typeof tlWithReplay === 'function' ? tlWithReplay(() => lodRaiseBase(...args)) : lodRaiseBase(...args); }
+function paintTopoLOD(...args) { return typeof tlWithReplay === 'function' ? tlWithReplay(() => paintTopoLODBase(...args)) : paintTopoLODBase(...args); }

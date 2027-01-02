@@ -493,6 +493,7 @@ light and dark, and changes nothing.
 | `GET /healthz` | liveness |
 | `GET /api/snapshot?limit=` | KPIs, pools, agents, recent events, source health, watched namespaces |
 | `GET /api/activity` | the last 30 days per agent (actions, lifecycle, newest trace) and per MCP server (which agents, how often); cached for a minute |
+| `GET /api/timeline?range=` | `1h`, `24h`, `7d` (default) or `30d`:  all normalised events and their routes for the Overview timeline, replay Topology and Events, with the earliest event and any shorter source retention; cached for a minute |
 | `GET /api/tokens?range=15m\|1h\|6h\|24h\|7d` | exact LLM tokens per agent, model and namespace; default `1h` |
 | `GET /api/events` | SSE: `hello`, `flow`, `heartbeat` |
 | `GET /api/trace/{id}` | events and allow-listed span attributes for one trace |

@@ -24,14 +24,15 @@ type Server struct {
 	// KagentUIURL is the kagent UI's base address with no trailing slash, or empty.
 	KagentUIURL string
 
-	tokens    tokenCache
-	fx        factory
-	auth      *authState
-	eg        egressAdmin
-	fix       fixAdmin
-	status    *statusState
-	approvals *approvalState
-	mock      *mockState // set by MOCK=1 only
+	timelineCache timelineCache
+	tokens        tokenCache
+	fx            factory
+	auth          *authState
+	eg            egressAdmin
+	fix           fixAdmin
+	status        *statusState
+	approvals     *approvalState
+	mock          *mockState // set by MOCK=1 only
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -80,6 +81,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tokens", s.tokenUsage)
 	mux.HandleFunc("GET /api/v5", s.v5)
 	mux.HandleFunc("GET /api/activity", s.activity)
+	mux.HandleFunc("GET /api/timeline", s.timeline)
 	mux.HandleFunc("GET /api/telemetry/sessions", s.listRuns("session"))
 	mux.HandleFunc("GET /api/telemetry/traces", s.listRuns("trace"))
 	mux.HandleFunc("GET /api/telemetry/replay", s.replayTelemetry)

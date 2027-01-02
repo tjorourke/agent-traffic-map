@@ -504,3 +504,33 @@ html.dark #page>.timeline,.dark .timeline{background:#1f1846}
 html #page>.timeline .tl-tip,html #page>.timeline .tl-brush-label{background:#fff;color:#141029;opacity:1}
 html.dark #page>.timeline .tl-tip,html.dark #page>.timeline .tl-brush-label{background:#1f1846;color:#fff;opacity:1}
 .timeline .tl-legend{font-size:10px}
+
+/* Replay window, timeline presets and compact empty Events panel */
+.timeline .tl-presets{display:flex;align-items:center;gap:3px;flex:none;order:2}
+.timeline .tl-availability{order:3;flex:1 1 160px;min-width:0;color:var(--ink);font-size:11px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timeline .tl-head .tl-window{flex:0 1 auto;order:0}
+.timeline .tl-head .tl-legend{order:1}
+.timeline .tl-head .tl-zoom{order:4}
+.timeline .tl-head .tl-recorded{order:5}
+.timeline .tl-presets .pill.on{background:#6f2bd9;border-color:#6f2bd9;color:#fff;font-weight:700}
+html.dark .timeline .tl-presets .pill.on{background:#b082fb;border-color:#b082fb;color:#141029}
+.timeline .tl-axis{touch-action:none;cursor:ns-resize}
+html.narrow .timeline .tl-head{display:flex;flex-wrap:wrap;gap:5px}
+html.narrow .timeline .tl-head .tl-window{flex:1 1 55%;min-width:0}
+html.narrow .timeline .tl-presets{order:1;flex:0 0 auto}
+html.narrow .timeline .tl-head .tl-zoom{order:2}
+html.narrow .timeline .tl-availability{order:6;flex:1 1 100%;white-space:normal;overflow:visible;font-size:12px}
+html.narrow .timeline .tl-head .tl-recorded{order:4;margin-left:auto}
+@media(max-width:699px){
+ html.narrow .timeline .tl-head .tl-window{flex:0 0 100%}
+ html.narrow .timeline .tl-presets{flex:1 1 100%}
+ html.narrow .timeline .tl-presets .pill{flex:1 1 0}
+}
+html:root #page .events.ev-is-empty{height:auto!important;min-height:0!important;flex:0 0 auto!important;padding-bottom:12px!important}
+html:root #page .events.ev-is-empty>#evlist{display:none!important}
+.events .ev-empty{margin-top:8px;padding:10px 4px;color:var(--muted);font-size:13px;line-height:1.35;text-align:center;border:1px dashed var(--hair);border-radius:8px}
+.events [data-ev-summary]{text-align:right;font-size:11px}
+html.narrow .events>.row:first-child{flex-wrap:wrap;gap:4px 10px}
+#evlist .evrow.ev-current{background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:6px}
+.tl-topo-note{margin:8px 18px 0;padding:5px 9px;border-radius:7px;background:color-mix(in srgb,var(--accent) 9%,var(--solid));color:var(--ink);font-size:12px;line-height:1.35;flex:none}
+html.tl-scrubbing #topo .pk,html.tl-scrubbing #topo .lodpk{display:none!important}

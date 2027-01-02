@@ -428,7 +428,7 @@
   });
   /* An event's link. In Live it needs a trace id, or the sandbox and the time; in Simulated every event has a sample trace. */
   function eventTarget(i) {
-    const e = typeof EVENTS !== 'undefined' ? EVENTS[+i] : null; if (!e) return '';
+    const e = typeof EVENTS !== 'undefined' ? tlDetailEvent(+i) : null; if (!e) return '';
     if (simulated()) return `data-wtrace="sim-event.${+i}"`;
     if (e[7]) return `data-wtrace="${h(e[7])}"${e[10] ? ` data-wspan="${h(e[10])}"` : ''}`;
     if (e[11] && e[12]) return `data-wtrace="" data-wsession="${h(e[11])}" data-wat="${h(e[12])}"`;
@@ -448,7 +448,7 @@
     const agents = AGENTS.filter(a => a.id !== 'not-an-agent');
     let agentId = '', feat = null, runId = '', t0 = SIM_NOW - 95000, traceId = '';
     if (key.startsWith('sim-event.')) {
-      const e = EVENTS[+key.slice(10)];
+      const e = tlDetailEvent(+key.slice(10));
       if (!e) throw Object.assign(new Error('The sample has no event with this number.'), { status: 404 });
       agentId = e[1];
       feat = { to: e[5], item: e[6], denied: e[4] === 1, bypass: e[4] === 2 };
