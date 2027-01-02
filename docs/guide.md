@@ -236,6 +236,8 @@ During replay or scrubbing, agents with events at the playhead are outlined in t
 
 Tap a timeline bar to list the agents in that interval with their event counts. Tap an agent in that list to scroll to and highlight it in the Topology and the Agents panel. Tapping an agent itself filters the timeline to that agent; remove the **Timeline** chip to show all agents. **Show agents** expands rows for the busiest agents in the visible window.
 
+To move the timeline left or right without changing the zoom, swipe sideways on the strip with one finger. With a mouse or trackpad, scroll horizontally or hold Shift while scrolling. The ‹ and › buttons beside **Back** move the window by half its width, as do the Left and Right arrow keys when the timeline has focus. **Back** returns to the window before a continuous pan. The timeline stops at the beginning of the recorded data and at the present.
+
 ### Focus and drill-down
 
 Click an agent card or slot to focus it. The connectors, stages, chips and destinations it used are lit, the
@@ -499,7 +501,7 @@ light and dark, and changes nothing.
 | `GET /healthz` | liveness |
 | `GET /api/snapshot?limit=` | KPIs, pools, agents, recent events, source health, watched namespaces |
 | `GET /api/activity` | the last 30 days per agent (actions, lifecycle, newest trace) and per MCP server (which agents, how often); cached for a minute |
-| `GET /api/timeline?range=` | `1h`, `24h`, `7d` (default) or `30d`:  all normalised events and their routes for the Overview timeline, replay Topology and Events, with the earliest event and any shorter source retention; cached for a minute |
+| `GET /api/timeline?range=` | `1h`, `24h`, `7d` (default) or `30d`:  all normalised events and their routes for the Overview timeline, replay Topology and Events, with the earliest event and any shorter source retention; cached for a minute. Use `from` and `to` (RFC 3339) instead of `range` to load a specific window within the last 30 days. |
 | `GET /api/tokens?range=15m\|1h\|6h\|24h\|7d` | exact LLM tokens per agent, model and namespace; default `1h` |
 | `GET /api/events` | SSE: `hello`, `flow`, `heartbeat` |
 | `GET /api/trace/{id}` | events and allow-listed span attributes for one trace |

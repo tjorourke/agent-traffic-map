@@ -78,3 +78,44 @@ func TestTimelineRetention(t *testing.T) {
 		t.Errorf("Loki duration: %v, %v", d, err)
 	}
 }
+
+func TestTimelineReturnsRequestedPanWindow(t *testing.T) {
+	withCluster(t)
+	b := testBuilder(t)
+	now := time.Now().UTC()
+	s := &Server{Builder: b}
+	for i := 0; i < 4; i++ {
+		b.Store.Add(Event{ID: fmt.Sprintf("pan:%d", i), Ts: now.Add(-time.Duration(i+1) * time.Hour),
+			Stage: "gateway", Actor: "bot", Target: "mcp-kagent-api", Hop: "agent>gateway>services",
+			FlowType: FlowMCP, Tool: fmt.Sprintf("tool-%d", i), Verdict: VerdictAllow, Source: "loki"})
+	}
+	from, to := now.Add(-150*time.Minute), now.Add(-90*time.Minute)
+	get := func(query string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		s.timeline(w, httptest.NewRequest("GET", "/api/timeline?"+query, nil))
+		return w
+	}
+	w := get("from=" + from.Format(time.RFC3339Nano) + "&to=" + to.Format(time.RFC3339Nano))
+	if w.Code != 200 {
+		t.Fatalf("window returned %d: %s", w.Code, w.Body.String())
+	}
+	var d timelineData
+	if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil {
+		t.Fatal(err)
+	}
+	if !d.From.Equal(from) || !d.To.Equal(to) {
+		t.Fatalf("wrong window: %s to %s", d.From, d.To)
+	}
+	if len(d.Events) != 1 {
+		t.Fatalf("expected one event in the window, got %d", len(d.Events))
+	}
+	for _, q := range []string{
+		"from=" + from.Format(time.RFC3339Nano),
+		"from=" + to.Format(time.RFC3339Nano) + "&to=" + from.Format(time.RFC3339Nano),
+		"from=bad&to=bad",
+	} {
+		if w := get(q); w.Code != 400 {
+			t.Errorf("%s returned %d, want 400", q, w.Code)
+		}
+	}
+}
