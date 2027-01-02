@@ -23,7 +23,7 @@ const taKey = x => x.type + ':' + x.id;
 function taMatch(a, st) {
   const q = (st.q || '').trim().toLowerCase();
   if (st.sel?.length && !st.sel.some(x => x.type === 'ns' ? a.namespace === x.id : a.id === x.id)) return false;
-  return !q || a.id.toLowerCase().includes(q) || (a.name || '').toLowerCase().includes(q) || a.namespace.toLowerCase().includes(q);
+  return !q || a.id.toLowerCase().includes(q) || (a.name || '').toLowerCase().includes(q) || a.namespace.toLowerCase().includes(q) || String(a.instance || '').toLowerCase().includes(q);
 }
 function taOptions(st) {
   const q = (st.q || '').trim().toLowerCase(), pool = st.agents ? st.agents() : AGENTS, has = new Set((st.sel || []).map(taKey));

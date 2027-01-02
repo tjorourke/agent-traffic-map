@@ -1,0 +1,80 @@
+/* Search, sort and filter bars, compact MCP rows, period picker and charts. */
+.lf-period{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 6px;font-size:12.5px}
+.lf-period .pill{padding:4px 10px;font-size:12.5px;cursor:pointer}
+.lf-period .pill.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+.lf-period .pill[disabled]{opacity:.45;cursor:default}
+.lf-lab{color:var(--muted);margin-right:2px}
+.lf-note{color:var(--muted);flex-basis:100%;font-size:12px}
+.lf-custom{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lf-custom input{font:inherit;color:var(--ink);background:var(--solid);border:1px solid var(--hair);border-radius:8px;padding:3px 6px}
+.lf-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 10px}
+.lf-search{display:flex;align-items:center;gap:6px;flex:1 1 240px;min-width:180px;border:1px solid var(--hair);border-radius:10px;padding:5px 10px;background:var(--solid)}
+.lf-search input{border:0;outline:0;background:transparent;color:var(--ink);font:inherit;width:100%}
+.lf-search svg{width:15px;height:15px;color:var(--muted);flex:none}
+.lf-sel{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted)}
+.lf-sel select{font:inherit;color:var(--ink);background:var(--solid);border:1px solid var(--hair);border-radius:8px;padding:4px 6px;max-width:190px}
+.lf-count{font-size:12.5px;color:var(--muted);margin-left:auto;white-space:nowrap}
+.lf-clear{font-size:12.5px;padding:4px 10px}
+.lf-list{border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:var(--solid)}
+.lf-row{display:grid;grid-template-columns:minmax(120px,1.6fr) minmax(120px,1.6fr) 70px 76px 100px 84px 14px;gap:10px;align-items:center;padding:7px 12px;border-top:1px solid var(--hair);cursor:pointer;font-size:13px;color:var(--ink)}
+.lf-row:first-child{border-top:0}
+.lf-row:hover,.lf-row:focus-visible{background:color-mix(in srgb,var(--accent) 8%,transparent);outline:none}
+.lf-head{cursor:default;font-size:11.5px;color:var(--muted);background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.lf-head:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.lf-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lf-where{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lf-num{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.lf-bad{color:var(--red)}
+.lf-go{text-align:right}
+.lf-quiet>summary{cursor:pointer;padding:7px 12px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--hair)}
+.lf-quiet .lf-row{opacity:.8}
+.lf-empty{padding:14px 12px;color:var(--muted)}
+.lf-panelctl{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+.agents .lf-period{margin:6px 0 2px}
+.agents .lf-period .pill{padding:2px 8px;font-size:11.5px}
+.albar .lf-sel,.albar .lf-count,.albar .lf-clear{margin-left:4px}
+@media (max-width:700px){
+  .lf-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) 64px 70px;font-size:12px}
+  .lf-row>span:nth-child(3),.lf-row>span:nth-child(4),.lf-head>span:nth-child(3),.lf-head>span:nth-child(4){display:none}
+  .lf-row>.lf-go,.lf-head>span:nth-child(7){display:none}
+}
+.agents .agtools > label:has([data-agsort]){display:none}
+.albar > .alsel:has([data-alsort]){display:none}
+.lf-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.lf-chart{border:1px solid var(--hair);border-radius:12px;padding:10px 12px;background:var(--solid);min-width:0}
+.lf-chart h3{font-size:13.5px;margin:0 0 2px;color:var(--ink)}
+.lf-chart .lf-sub{font-size:11.5px;color:var(--muted);margin-bottom:6px}
+.lf-chart.wide{grid-column:1/-1}
+.lf-brow{display:grid;grid-template-columns:minmax(80px,34%) 1fr auto;gap:8px;align-items:center;width:100%;border:0;background:transparent;color:var(--ink);font:inherit;font-size:12.5px;padding:3px 0;text-align:left;cursor:pointer}
+.lf-brow[disabled]{cursor:default}
+.lf-brow .lf-bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lf-track{height:10px;border-radius:5px;background:color-mix(in srgb,var(--ink) 7%,transparent);overflow:hidden;display:flex}
+.lf-track i{display:block;height:100%}
+.lf-bv{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
+.lf-more{border:0;background:none;color:var(--accent);font:inherit;font-size:12px;cursor:pointer;padding:4px 0}
+.lf-cempty{color:var(--muted);font-size:12.5px;padding:6px 0}
+.lf-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:4px}
+.lf-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.lf-kpis{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:12px;padding:8px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--solid)}
+.lf-kpis div{display:flex;flex-direction:column}
+.lf-kpis b{font-size:20px;letter-spacing:-.02em;color:var(--ink)}
+.lf-kpis span{font-size:11.5px;color:var(--muted)}
+.lf-kpis small{font-size:11.5px;color:var(--muted)}
+@media (max-width:760px){.lf-charts{grid-template-columns:minmax(0,1fr)}}
+.lf-page{left:32px;right:32px;top:176px;bottom:16px;overflow:auto;padding:14px 16px;border-radius:18px;background:var(--glass, var(--solid));border:1px solid var(--hair)}
+.lf-kpis{display:flex!important;flex-wrap:wrap;gap:6px 26px!important;margin-top:12px!important}
+.lf-kpis>.tile{border:0;background:transparent;padding:0;box-shadow:none;display:flex;flex-direction:column;min-width:0}
+.lf-kpis>.tile>div[style*="font-size:24px"]{font-size:20px!important}
+.lf-kpis>.tile>.lab{order:2}
+.lf-kpis>.tile>div[style*="font-size:24px"]{order:1}
+.lf-kpis>.tile>.muted{order:3}
+.albar .alsearch{flex:1 1 200px;min-width:170px}
+.albar{flex-wrap:wrap}
+[data-lf-mclear][hidden],[data-lf-aclear][hidden]{display:none!important}
+.albar[data-lf-agents]{align-items:center}
+.albar[data-lf-agents] .lf-sel>span{display:none}
+.albar[data-lf-agents] .ta{flex:1 1 210px;min-width:190px}
+.albar[data-lf-agents] select{max-width:160px}
+.albar[data-lf-agents] .lf-count{margin-left:auto}
+.lf-where{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+@media (min-width:701px){.lf-row{grid-template-columns:minmax(100px,1fr) minmax(180px,2.4fr) 64px 68px 90px 76px 14px}}

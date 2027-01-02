@@ -79,6 +79,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /api/tokens", s.tokenUsage)
+	mux.HandleFunc("GET /api/token-series", s.tokenSeries)
 	mux.HandleFunc("GET /api/v5", s.v5)
 	mux.HandleFunc("GET /api/activity", s.activity)
 	mux.HandleFunc("GET /api/timeline", s.timeline)
