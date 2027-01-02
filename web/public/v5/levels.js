@@ -21,7 +21,7 @@ function lvName(key, label) {
     case 'agent': return A[a[0]]?.name || a[0];
     case 'edge': return `${A[lvDec(a[0])]?.name || lvDec(a[0])} to ${destName(lvDec(a[1]))}`;
     case 'paths': return a[0] === 'ns' ? lvDec(a[1]) : label;
-    case 'event': return EVENTS[+a[0]] ? `${EVENTS[+a[0]][2]} · ${EVENTS[+a[0]][0]}` : label;
+    case 'event': return tlDetailEvent(+a[0]) ? `${tlDetailEvent(+a[0])[2]} · ${tlDetailEvent(+a[0])[0]}` : label;
     case 'kpi': return ({ requests: 'Requests', tokens: 'Tokens', mcp: 'MCP servers', denied: 'Denied', latency: 'Latency' })[a[0]] || label;
     case 'gateway': return lvGwName(a[0]);
     case 'policy': return a[1];
@@ -49,7 +49,7 @@ function lvAbove(key) {
   switch (type) {
     case 'agent': return lvOfAgent(a[0]).slice(0, -1);
     case 'edge': return lvOfAgent(lvDec(a[0]));
-    case 'event': return EVENTS[+a[0]] ? lvOfAgent(EVENTS[+a[0]][1]) : [lvFleet()];
+    case 'event': return tlDetailEvent(+a[0]) ? lvOfAgent(tlDetailEvent(+a[0])[1]) : [lvFleet()];
     case 'tokens': return lvOfAgent(a[0]);
     case 'agentid': return lvOfAgent(a[0]);
     case 'idchecks': return [{ cap: 'Advisor', t: 'All advisories', act: 'advisor' }];
