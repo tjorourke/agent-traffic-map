@@ -22,7 +22,7 @@ window.selfCheck = () => {
     eq('agents panel live count', txt('.agents .livecount'), liveCount());
     if (CTX) { eq('every route is the filtered agent', ROUTES.every(r => r.agent === CTX), true); eq('every event is the filtered agent', EVENTS.every(e => e[1] === CTX), true); }
     for (const g of D.gateways) eq(`${g.id} card`, txt(`#topo [data-open="gateway:${g.id}"] .count`), countLines(gwSeen(g.id))[0]);
-    if (lodOn()) eq('namespace nodes add up to the fleet', add(lodNamespaces().map(g => g.agents.length)), AGENTS.length);
+    if (lodOn()) eq('namespace nodes add up to the fleet', add(lodNamespaces().map(g => g.agents.length)), topoAgents().length);
   }
   return { checked: n, failed: bad };
 };
@@ -56,7 +56,7 @@ const linked = ['trace', 'span'].filter(k => Q.get(k)).map(k => `&${k}=${encodeU
 if (asked || Q.has('party') || financeLink) { mode = 'party'; derive(S.fleet); show(view); started(); }
 else {
   setTheme(S.theme, false);
-  loadLive(true).then(() => { if (REPLAY && !M) { mode = 'party'; derive(S.fleet); show(view); } started(); });
+  loadLive(true).then(() => { if (REPLAY && !M) { mode = 'party'; derive(S.fleet); show(view); } if (REPLAY) { RECORDED = true; show(view); writeEmbedURL(); } started(); });
 }
 if (embedOn()) syncEmbed(linked);
 if (financeLink) startFinance();

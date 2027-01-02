@@ -244,7 +244,7 @@ function liveModel(v) {
     const wk = sub.workers.find(w => w.id === a.worker), slot = wk ? wk.slots.indexOf(a.id) : -1;
     sub.actors[a.id] = { worker: wk ? wk.id : null, slot: slot < 0 ? null : slot, running: a.running, since: a.since, resumeMs: a.resumeMs || 0, pool: sub.pools.find(p => p.id === a.pool || p.id.endsWith('/' + a.pool))?.id || null };
   }
-  const events = v.events.map(e => [hhmmss(e.ts), e.agent, e.title, [e.detail, e.ms ? msText(e.ms) : '', e.tokens ? e.tokens.toLocaleString('en-GB') + ' tokens' : ''].filter(Boolean).join(' · '), e.kind, e.to || '', e.item || '', e.traceId || '', e.ms || 0, e.tokens || 0, e.spanId || '', e.session || '', e.ts || '', e.agentId ? { agent: e.agentId, uid: e.agentUid || '', session: e.agentSession || '', source: e.identitySource || '' } : e.identitySource ? { agent: '', uid: '', session: '', source: e.identitySource } : null]);
+  const events = v.events.map(e => [hhmmss(e.ts), e.agent, e.title, [e.detail, e.ms ? msText(e.ms) : '', e.tokens ? e.tokens.toLocaleString('en-GB') + ' tokens' : ''].filter(Boolean).join(' · '), e.kind, e.to || '', e.item || '', e.traceId || '', e.ms || 0, e.tokens || 0, e.spanId || '', e.session || '', e.ts || '', e.agentId ? { agent: e.agentId, uid: e.agentUid || '', session: e.agentSession || '', source: e.identitySource || '' } : e.identitySource ? { agent: '', uid: '', session: '', source: e.identitySource } : null, e.caller || null]);
   const fixes = {}, wide = [];
   for (const x of v.advisories) {
     const f = [x.kind, x.title, x.desc, x.loc, x.before, x.after, x.evidence, x.sev, x.yaml || ''];

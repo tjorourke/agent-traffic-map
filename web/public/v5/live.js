@@ -31,7 +31,19 @@ function setHistory(on) { HIST = !!on; histSave(); repaintTopo(); document.query
 const histToggle = () => liveLines() ? `<button type="button" class="pill histtoggle${HIST ? ' on' : ''}" data-history aria-pressed="${HIST}" title="${HIST ? 'Hide' : 'Draw'} the paths used in the ${M.span} as faded, still lines. Lines with moving dots are requests from the last ${LIVE_SECS} seconds">${ic('clock', 'width:13px;height:13px')}Show traffic history</button>` : '';
 /* What the lines stand for, under the controls. */
 const linesNote = n => !liveLines() ? '' : n ? `${plural(n, 'live path')} (last ${LIVE_SECS} s) · counts${HIST ? ' and faded lines' : ''}: ${M.span}` : `counts${HIST ? ' and faded lines' : ''}: ${M.span}`;
-const topoFilter = () => CTX ? [CTX] : AG.q.trim() || AG.sel.length ? matchAgents().map(a => a.id) : null;
+/* The Topology's own search, beside its Agents / Namespaces switch. It matches an agent's name, namespace or
+   kagent instance, and narrows only the Topology. It is kept in the address (?topoq=) across refreshes. */
+const TQ = { q: new URLSearchParams(location.search).get('topoq') || '' };
+function tqSave() {
+  const u = new URL(location.href); TQ.q.trim() ? u.searchParams.set('topoq', TQ.q.trim()) : u.searchParams.delete('topoq');
+  if (u.href !== location.href) history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+const tqMatch = a => { const q = TQ.q.trim().toLowerCase(); return !q || [a.name, a.namespace, a.instance].some(v => String(v || '').toLowerCase().includes(q)); };
+const topoFilter = () => {
+  const base = CTX ? [CTX] : AG.q.trim() || AG.sel.length ? matchAgents().map(a => a.id) : null;
+  if (!TQ.q.trim()) return base;
+  return (base ? base.map(id => A[id]).filter(Boolean) : AGENTS).filter(tqMatch).map(a => a.id);
+};
 const topoAgents = () => { const f = topoFilter(); return f ? f.map(id => A[id]).filter(Boolean) : AGENTS; };
 const topoForced = () => AGENTS.length > TOPO_FORCE;
 const lodOn = () => { const f = topoFilter(); return f ? f.length > TOPO_FORCE : topoForced() || (TG.grouped && AGENTS.length > 1); };

@@ -51,9 +51,9 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   const geo = await page.evaluate(a => {
     const k = document.getElementById('topo').getBoundingClientRect().width / 1194
     const n = document.querySelector(`#topo g[data-open="agent:${CSS.escape(a)}"] rect`).getBoundingClientRect(), p = document.querySelector('#topo .openpill rect').getBoundingClientRect()
-    return { gap: (p.left - n.right) / k, dy: Math.abs((p.top + p.bottom) / 2 - (n.top + n.bottom) / 2) / k, w: p.width / k, h: p.height / k, text: document.querySelector('#topo .openpill text').textContent, label: document.querySelector('#topo .openpill').getAttribute('aria-label') }
+    return { gap: (p.left - n.right) / k, above: Math.max(n.top - p.bottom, p.top - n.bottom) / k, w: p.width / k, h: p.height / k, text: document.querySelector('#topo .openpill text').textContent, label: document.querySelector('#topo .openpill').getAttribute('aria-label') }
   }, AG)
-  ok(geo.text === 'Open' && geo.gap >= 0 && geo.gap <= 12 && geo.dy <= 2 && geo.w <= 60 && geo.h <= 24, `the pill says Open, is small and sits right beside the agent's box`, JSON.stringify(geo))
+  ok(geo.text === 'Open' && geo.above >= 0 && geo.above <= 40 && geo.w <= 60 && geo.h <= 24, `the pill says Open, is small and sits just above the agent's box, or below it near the top`, JSON.stringify(geo))
   ok(/^Open the details of /.test(geo.label), `it is labelled for a screen reader: ${geo.label}`)
   await page.evaluate(() => document.querySelector('#page .topo').scrollIntoView({ block: 'start' })); await waitSettled(page, 300); await shot('1-selected-open-pill')
 
@@ -92,7 +92,7 @@ for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
   };
 
   // ---- 4. Replay stays in the home page
-  await press(page.locator('#page button[data-mode="replay"]'))
+  await press(page.locator('#timeline [data-recorded]'))
   await page.locator('#replaybar').waitFor({ timeout: 30000 }); await waitSettled(page, 1200)
   await inPage('Replay')
   ok(await page.locator('#page button[data-mode="replay"]').getAttribute('aria-pressed') === 'true' && new URL(page.url()).searchParams.get('mode') === 'replay', 'Replay is the pressed mode and the address says mode=replay')

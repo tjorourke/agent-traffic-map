@@ -767,5 +767,5 @@ a.authchip{padding-left:11px;font-weight:600}
 #topo .kagentbox,#topo .gwbox{cursor:grab}
 #topo.topodragging,#topo.topodragging *{cursor:grabbing!important}
 .narrow #page>.topo{position:relative!important}
-.topo .toporeset{position:absolute;right:14px;bottom:12px;z-index:5;font-size:11.5px;padding:3px 10px;background:var(--solid)}
+.topo .toporeset{position:absolute;right:14px;top:12px;z-index:5;font-size:11.5px;padding:3px 10px;background:var(--solid)}
 .topo .toporeset[hidden]{display:none}

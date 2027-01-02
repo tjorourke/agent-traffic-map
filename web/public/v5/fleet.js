@@ -54,7 +54,37 @@ const ROW = 104, HEAD = 46, HEADD = 60;
 const listed = a => a.all ? { ...a, ...a.all, running: a.running } : a;
 const counted = () => CTX ? AGENTS.filter(a => a.id === CTX) : AGENTS;
 /* Every agent is listed, running or not, so the header gives both figures. */
-const liveCount = () => `${plural(realAgents().length, 'agent')} · ${fmtN(realAgents().filter(a => a.running).length)} running`;
+const agFiltered = () => !!(AG.q.trim() || AG.sel.length || AG.f.size);
+const liveCount = () => {
+  const all = realAgents(), n = all.length, run = all.filter(a => a.running).length;
+  if (!agFiltered()) return `${plural(n, 'agent')} · ${fmtN(run)} running`;
+  const shown = agMatches.filter(a => a.id !== OUTSIDERS);
+  return `${fmtN(shown.length)} of ${plural(n, 'agent')} · ${fmtN(shown.filter(a => a.running).length)} running`;
+};
+/* Faceted chip counts in one pass: agents matching the search, namespaces and selected agents,
+   plus the other active chips, if this chip were added. State chips replace each other. */
+function facetCounts() {
+  const preds = AG_FILTERS.map(f => f[2]);
+  const counts = AG_FILTERS.map(() => 0);
+  for (const raw of AGENTS) {
+    const a = listed(raw);
+    if (a.id === OUTSIDERS || !taMatch(a, AG)) continue;
+    const hit = preds.map(f => !!f(a));
+    for (let k = 0; k < AG_FILTERS.length; k++) {
+      if (!hit[k]) continue;
+      const key = AG_FILTERS[k][0];
+      let ok = true;
+      for (const other of AG.f) {
+        if (other === key) continue;
+        if (AG_STATES.includes(key) && AG_STATES.includes(other)) continue;
+        const j = AG_FILTERS.findIndex(f => f[0] === other);
+        if (j >= 0 && !hit[j]) { ok = false; break; }
+      }
+      if (ok) counts[k]++;
+    }
+  }
+  return counts;
+}
 const grouped = () => AG.group ?? true;
 let agItems = [], agTotal = 0, agMatches = [];
 
@@ -119,7 +149,7 @@ function paintAgents(reset) {
   const el = document.querySelector('.agents'); if (!el) return;
   buildAgItems();
   el.querySelector('.livecount').textContent = liveCount();
-  el.querySelector('.agpills').innerHTML = AG_FILTERS.map(([k, n, f]) => `<button data-agf="${k}" class="${AG.f.has(k) ? 'on' : ''}" aria-pressed="${AG.f.has(k)}" title="${n}: ${fmtN(counted().filter(f).length)}">${n}<b>${fmtN(counted().filter(f).length)}</b></button>`).join('') + (AG.f.size || AG.q || AG.sel.length ? '<button type="button" data-agf-clear class="agclear" title="Clear all agent filters">Clear all</button>' : '');
+  el.querySelector('.agpills').innerHTML = (() => { const fc = facetCounts(); return AG_FILTERS.map(([k, n], i) => `<button data-agf="${k}" class="${AG.f.has(k) ? 'on' : ''}${fc[i] ? '' : ' zero'}" aria-pressed="${AG.f.has(k)}" title="${n}: ${fmtN(fc[i])} with the current search">${n}<b>${fmtN(fc[i])}</b></button>`).join(''); })() + (AG.f.size || AG.q || AG.sel.length ? '<button type="button" data-agf-clear class="agclear" title="Clear all agent filters">Clear all</button>' : '');
   el.querySelector('.agmatch').textContent = AG.q || AG.f.size || AG.sel.length ? `${plural(agMatches.length, 'match').replace('matchs', 'matches')}` : '';
   const ta = el.querySelector('[data-ta]'); if (ta && document.activeElement !== ta.querySelector('input')) taPaint(ta);
   const g = el.querySelector('[data-aggroup]'); g.classList.toggle('on', grouped()); g.setAttribute('aria-pressed', grouped());
@@ -131,7 +161,7 @@ function paintAgents(reset) {
 function agentsPanel() {
   return `<div class="abs glass agents" style="left:32px;top:332px;width:calc(300px + var(--dx,0px) * .18);height:calc(724px + var(--dy,0px));padding:14px 16px 10px">
   <div class="row sp"><h2 class="row">${ic('bot')}Agents</h2><span class="faint livecount"></span></div>
-  ${(taBind('agpanel', AG, () => { paintAgents(true); repaintTopo(); window.onAgFilter?.(); }), taHtml('agpanel', 'Find an agent or namespace', 'agsearch'))}
+  ${(taBind('agpanel', AG, () => { paintAgents(true); repaintTopo(); paintEvents(true); paintFilteredKpis(); window.onAgFilter?.(); }), taHtml('agpanel', 'Find an agent or namespace', 'agsearch'))}
   <div class="agpills" role="group" aria-label="Filter agents"></div>
   <div class="row sp agtools"><label class="faint">Sort <select data-agsort>${AG_SORTS.map(([k, n]) => `<option value="${k}"${AG.sort === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label><span class="faint agmatch" aria-live="polite"></span><button class="pill" data-aggroup>By namespace</button></div>
   <div class="vl" data-vl="agents"><div class="vlpad"></div></div></div>`;
@@ -139,26 +169,51 @@ function agentsPanel() {
 
 /* ---------- events ---------- */
 const EVH = 77;
+/* Events filter: All / Agents / MCP / LLM / Chat. Agents are Agent Substrate lifecycle events (sandbox created,
+   resumed, suspended, deleted); the rest follow the destination kind of the call. */
+const EVF_KEY = 'afv5.events';
+let EVF = 'all';
+try { const v = localStorage.getItem(EVF_KEY); if (['all', 'agents', 'mcp', 'llm', 'chat'].includes(v)) EVF = v; } catch { /* default */ }
+const EV_FILTERS = [['all', 'All'], ['agents', 'Agents'], ['mcp', 'MCP'], ['llm', 'LLM'], ['chat', 'Chat']];
+function eventType(ev) {
+  const e = Array.isArray(ev) ? { agent: ev[1], title: ev[2], detail: ev[3], kind: ev[4], to: ev[5] } : ev;
+  if (e.kind === 3 || e.detail === 'Agent Substrate') return 'agents';
+  const to = String(e.to || ''), t = DEST[to]?.type;
+  if (t === 'llm' || /^LLM call/.test(e.title || '')) return 'llm';
+  if (t === 'a2a' || to.startsWith('a2a-')) return 'chat';
+  return 'mcp';
+}
+let SRCF = '';
+const callerKeyOf = e => { const c = Array.isArray(e) ? e[15] : e?.caller; return c?.pod ? c.namespace + '/' + c.pod : ''; };
+const eventsShown = () => { const ids = agFiltered() ? new Set(matchAgents().map(a => a.id)) : null; return (EVF === 'all' ? EVENTS : EVENTS.filter(e => eventType(e) === EVF)).filter(e => (!SRCF || callerKeyOf(e) === SRCF) && (!ids || ids.has(e[1])) && (typeof tlEventVisible !== 'function' || tlEventVisible(e))); };
+function eventsFilterBar() {
+  const n = { all: EVENTS.length, agents: 0, mcp: 0, llm: 0, chat: 0 };
+  for (const e of EVENTS) n[eventType(e)]++;
+  return `<div class="seg mini evfilter" role="group" aria-label="Filter events">${EV_FILTERS.map(([k, label]) => `<button type="button" data-evfilter="${k}" class="${EVF === k ? 'on' : ''}" aria-pressed="${EVF === k}" title="${k === 'chat' ? 'Chat: agent to agent calls over A2A' : label}">${label} <span class="evn">${fmtN(n[k])}</span></button>`).join('')}</div>`;
+}
 function eventsPanel() {
+  const shown = eventsShown();
   return `<div class="abs glass events" style="left:calc(1560px + var(--dx,0px) * .75);top:332px;width:calc(328px + var(--dx,0px) * .25);height:calc(724px + var(--dy,0px));padding:14px 16px 8px">
   <div class="row sp"><h2 class="row">${ic('pulse')}Events</h2><span class="faint">${isLive() && M.eventTotal > EVENTS.length ? `newest ${EVENTS.length} of ${fmtN(M.eventTotal)}` : `${fmtN(EVENTS.length)} · newest first`}</span></div>
-  ${EVENTS.length ? '' : `<div class="empty" style="margin-top:12px">No events ${CTX ? 'for ' + esc(ctxName()) + ' ' : ''}in the ${M.span}</div>`}
+  ${eventsFilterBar()}
+  ${shown.length ? '' : `<div class="empty" style="margin-top:12px">No ${EVF === 'all' ? '' : EV_FILTERS.find(f => f[0] === EVF)[1] + ' '}events ${CTX ? 'for ' + esc(ctxName()) + ' ' : ''}in the ${M.span}</div>`}
   <div id="evlist" class="vl" data-vl="events"></div></div>`;
 }
 function paintEvents(force) {
   const box = document.getElementById('evlist'); if (!box) return;
   if (force || !box.firstElementChild?.classList.contains('vlpad')) box.innerHTML = '<div class="vlpad"></div>';
-  const top = box.scrollTop, lo = Math.max(0, Math.floor(top / EVH) - 2), end = Math.min(EVENTS.length, Math.ceil((top + (box.clientHeight || 660)) / EVH) + 2), pad = box.firstElementChild;
-  if (!force && pad.dataset.win === lo + ':' + end) return;
-  pad.dataset.win = lo + ':' + end; pad.style.height = EVENTS.length * EVH + 'px';
-  pad.innerHTML = `<div style="position:absolute;left:8px;right:8px;top:${lo * EVH}px">${EVENTS.slice(lo, end).map((e, i) => eventRow(e, lo + i)).join('')}</div>`;
+  const EVS = eventsShown();
+  const top = box.scrollTop, lo = Math.max(0, Math.floor(top / EVH) - 2), end = Math.min(EVS.length, Math.ceil((top + (box.clientHeight || 660)) / EVH) + 2), pad = box.firstElementChild;
+  if (!force && pad.dataset.win === EVF + lo + ':' + end) return;
+  pad.dataset.win = EVF + lo + ':' + end; pad.style.height = EVS.length * EVH + 'px';
+  pad.innerHTML = `<div style="position:absolute;left:8px;right:8px;top:${lo * EVH}px">${EVS.slice(lo, end).map(e => eventRow(e, EVENTS.indexOf(e))).join('')}</div>`;
 }
 
 /* ---------- topology, grouped by namespace ---------- */
 let lodPathsData = [], lodGroups = [], lodIds = [];
 const LOD_MAX = 30, NSN = 11;
 function lodNamespaces() {
-  const all = namespaceStats(AGENTS);
+  const all = namespaceStats(topoAgents());
   if (all.length <= NSN + 1) return all;
   const rest = all.slice(NSN);
   return all.slice(0, NSN).concat({ ns: `${rest.length} others`, more: true, agents: rest.flatMap(g => g.agents), running: rest.reduce((n, g) => n + g.running, 0), denied: rest.reduce((n, g) => n + g.denied, 0), deniedAgents: rest.reduce((n, g) => n + g.deniedAgents, 0), calls: rest.reduce((n, g) => n + g.calls, 0) });
@@ -197,8 +252,8 @@ function lodNodes() {
     const isOpen = lodIsOpen(g), issues = typeof nsIssueCount === 'function' ? nsIssueCount(g.ns) : 0;
     return `<g class="nsnode${isOpen ? ' open' : ''}" data-ns="${g.ns}" tabindex="0" role="button" aria-expanded="${isOpen}" aria-label="${g.ns}: ${n} agents. ${g.more ? 'Select' : isOpen ? 'Collapse' : 'Expand'}"><rect x="18" y="${y - 20}" width="204" height="40" rx="10" style="fill:var(--glass2);stroke:var(--hair)"/>
       ${g.more ? '' : `<text class="chev" x="27" y="${y - 3.5}" font-size="11" style="fill:var(--muted)">${isOpen ? '▾' : '▸'}</text>`}
-      <text x="${g.more ? 28 : 40}" y="${y - 4}" font-size="12" font-weight="600" style="fill:var(--ink)">${g.ns.length > 17 ? g.ns.slice(0, 16) + '…' : g.ns}<title>${g.ns}</title></text>${issues ? `<g class="nsfix" data-fixit="ns:${esc(g.ns)}" tabindex="0" role="button" aria-label="${issues} issues in ${g.ns}. Open Fix it"><rect x="226" y="${y - 9}" width="38" height="18" rx="9"/><text x="245" y="${y + 4}" text-anchor="middle" font-size="10.5" font-weight="700">! ${issues}</text></g>` : ''}<text class="count" x="212" y="${y - 4}" font-size="11" text-anchor="end" style="fill:var(--muted)">${fmtN(n)} ${n === 1 ? 'agent' : 'agents'}</text>
-      ${seg.map(([v, c]) => { const w = v / n * W, r = `<rect x="${x.toFixed(1)}" y="${y + 6}" width="${w.toFixed(1)}" height="7" rx="2" style="fill:${c};opacity:${c === 'var(--faint)' ? .35 : .9}"/>`; x += w; return r; }).join('')}</g>`;
+      ${g.ns === 'Not from an agent (source unknown)' ? `<text x="${g.more ? 28 : 40}" y="${y - 7}" font-size="10.5" font-weight="600" style="fill:var(--ink)">Not from an agent<tspan x="${g.more ? 28 : 40}" dy="12">(source unknown)</tspan><title>` : `<text x="${g.more ? 28 : 40}" y="${y - 4}" font-size="12" font-weight="600" style="fill:var(--ink)">${g.ns.length > 17 ? g.ns.slice(0, 16) + '…' : g.ns}<title>`}${esc(g.ns === 'Not from an agent (source unknown)' ? 'Not from an agent (source unknown): calls that did not come from an agent, and whose source workload could not be matched to a pod' : g.agents.some(a => String(a.id).startsWith('workload:')) ? g.ns + ': includes workloads that are not agents, shown with a square icon' : g.ns)}</title></text>${issues ? `<g class="nsfix" data-fixit="ns:${esc(g.ns)}" tabindex="0" role="button" aria-label="${typeof nsIssueWhy === 'function' ? esc(nsIssueWhy(g.ns)) : issues + ' issues'} in ${esc(g.ns)}. Open Fix it"><rect x="226" y="${y - 9}" width="${issues > 9 ? 62 : 54}" height="18" rx="9"/><text x="${226 + (issues > 9 ? 31 : 27)}" y="${y + 4}" text-anchor="middle" font-size="10.5" font-weight="700">${issues} ${issues === 1 ? 'issue' : 'issues'}<title>${typeof nsIssueWhy === 'function' ? esc(nsIssueWhy(g.ns)) : issues + ' issues'}</title></text></g>` : ''}<text class="count" x="212" y="${y - 4}" font-size="11" text-anchor="end" style="fill:var(--muted)">${fmtN(n)} ${g.agents.every(a => a.id === 'not-an-agent' || String(a.id).startsWith('workload:')) ? (n === 1 ? 'caller' : 'callers') : g.agents.some(a => String(a.id).startsWith('workload:')) ? (n === 1 ? 'item' : 'items') : (n === 1 ? 'agent' : 'agents')}</text>
+      ${seg.map(([v, c]) => { const w = v / n * W, tip = c === 'var(--red)' ? `${v} ${v === 1 ? 'agent' : 'agents'} with denied requests` : c === 'var(--accent)' ? `${v} running` : `${v} suspended or idle`; const r = `<rect x="${x.toFixed(1)}" y="${y + 6}" width="${w.toFixed(1)}" height="7" rx="2" style="fill:${c};opacity:${c === 'var(--faint)' ? .35 : .9}"><title>${tip}</title></rect>`; x += w; return r; }).join('')}</g>`;
   }).join('');
 }
 const LANE = {}, DEST_Y = {};
@@ -279,6 +334,8 @@ function repaintTopo() {
   if (!lodOn()) raise(picked);
   const sc = page.querySelector('.toposcroll'); if (sc) sc.scrollTop = top;
   if (had) page.querySelector(had)?.focus({ preventScroll: true });
+  if (tqFocus) { const i = page.querySelector('[data-topoq]'); if (i) { i.focus({ preventScroll: true }); try { i.setSelectionRange(tqFocus[0], tqFocus[1]); } catch { /* search inputs may not support it */ } } tqFocus = null; }
+  pinGateway();
   window.frame?.(now);
 }
 function setTopoGrouped(on) { if (topoForced() && !on) return; TG.grouped = on; tgSave(); repaintTopo(); }
@@ -295,7 +352,7 @@ function lodRaise(ids) {
   svg.classList.toggle('sel', !!list.length);
   svg.querySelectorAll('.ln[data-a]:not(#lodsel *), .pk[data-a], .ingroup').forEach(e => e.classList.toggle('hi', lit.has(e.dataset.a || e.dataset.open?.slice(6))));
   const note = document.getElementById('lodnote');
-  if (note) note.textContent = list.length ? `showing ${fmtN(lodIds.length + lit.size)} of ${fmtN(list.length)} selected agents` : `${plural(lodGroups.length, 'namespace')} · open one to see its agents`;
+  if (note) note.textContent = list.length ? `showing ${fmtN(lodIds.length + lit.size)} of ${fmtN(list.length)} selected agents` : `${plural(lodGroups.length, 'namespace')} · open one to see its agents · bar: blue running, red denied, grey suspended or idle`;
   // Drawn again only when the selection changed: a hover must not replace a line between press and release.
   const sig = lodIds.join('|'); if (g.dataset.sig === sig) return;
   g.dataset.sig = sig;
@@ -329,11 +386,12 @@ function mountPage() {
   ev.addEventListener('scroll', () => paintEvents());
   taPaint(agents.querySelector('[data-ta]'));
   agents.querySelector('[data-agsort]').addEventListener('change', e => { AG.sort = e.target.value; paintAgents(true); });
-  paintAgents(); paintEvents(true);
+  paintAgents(); paintEvents(true); if (typeof paintTimeline === 'function') paintTimeline();
   anim.push(t => { if (lodPts.length) lodTick(t); });
   lodPts = [];
   if (lodOn()) mountLOD();
   tzMount();
+  pinGateway();
   // Only the rows on screen animate.
   let last = -1;
   if (!isLive()) anim.push(t => { const f = Math.floor(t * 12); if (f === last) return; last = f; box.querySelectorAll('svg.sp').forEach(s => s.firstElementChild.setAttribute('points', rowSpark(A[s.dataset.a], t))); });
@@ -350,8 +408,8 @@ function pickNamespace(ns) {
 function pageClick(t) {
   if (view === 'advisor') return advisorClick(t);
   const f = t.closest('[data-agf]');
-  if (t.closest('[data-agf-clear]')) { AG.f.clear(); AG.q = ''; AG.sel = []; agfSaveURL(); paintAgents(true); return true; }
-  if (f) { const k = f.dataset.agf; AG.f.has(k) ? AG.f.delete(k) : AG.f.add(k); if (AG_STATES.includes(k) && AG.f.has(k)) AG_STATES.filter(x => x !== k).forEach(x => AG.f.delete(x)); agfSaveURL(); paintAgents(true); return true; }
+  if (t.closest('[data-agf-clear]')) { AG.f.clear(); AG.q = ''; AG.sel = []; agfSaveURL(); paintAgents(true); repaintTopo(); paintEvents(true); paintFilteredKpis(); return true; }
+  if (f) { const k = f.dataset.agf; AG.f.has(k) ? AG.f.delete(k) : AG.f.add(k); if (AG_STATES.includes(k) && AG.f.has(k)) AG_STATES.filter(x => x !== k).forEach(x => AG.f.delete(x)); agfSaveURL(); paintAgents(true); repaintTopo(); paintEvents(true); paintFilteredKpis(); return true; }
   if (t.closest('[data-aggroup]')) { AG.group = !grouped(); paintAgents(true); return true; }
   const gr = t.closest('[data-group]');
   if (gr) { const k = gr.dataset.group; AG.shut.has(k) ? AG.shut.delete(k) : AG.shut.add(k); paintAgents(); document.querySelector(`[data-group="${k}"]`)?.focus({ preventScroll: true }); return true; }
@@ -361,6 +419,11 @@ function pageClick(t) {
   if (t.closest('[data-history]')) { setHistory(!HIST); return true; }
   const tg = t.closest('[data-topogroup]'); if (tg) { setTopoGrouped(tg.dataset.topogroup === 'ns'); return true; }
   const te = t.closest('[data-topoexpand]'); if (te) { expandAll(te.dataset.topoexpand === 'all'); return true; }
+  if (t.closest('[data-topoq-clear]')) { setTopoQuery('', true); return true; }
+  const ef = t.closest('[data-evfilter]');
+  const cp = t.closest('[data-copy-cmd]'); if (cp) { navigator.clipboard?.writeText(cp.dataset.copyCmd); cp.textContent = 'Copied'; return true; }
+  const ct = t.closest('[data-caller-traffic]'); if (ct) { SRCF = ct.dataset.callerTraffic; const ev = page.querySelector('.events'); if (ev) { ev.outerHTML = eventsPanel(); paintEvents(true); } document.querySelector('.events')?.scrollIntoView({ block: 'nearest' }); return true; }
+  if (ef) { EVF = ef.dataset.evfilter; try { localStorage.setItem(EVF_KEY, EVF); } catch { /* not saved */ } const ev = page.querySelector('.events'); if (ev) { ev.outerHTML = eventsPanel(); paintEvents(true); page.querySelector(`[data-evfilter="${EVF}"]`)?.focus({ preventScroll: true }); } return true; }
   const ns = t.closest('[data-ns]'); if (ns) { pickNamespace(ns.dataset.ns); return true; }
   if (t.closest('[data-unlit]')) { pick(null); return true; }
   // Clicking inside a list or a control must not clear the selection.
@@ -459,3 +522,235 @@ function tzStep(how) {
 }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-tz]'); if (b) { e.preventDefault(); e.stopPropagation(); tzStep(b.dataset.tz); } }, true);
 addEventListener('resize', () => { if (typeof page !== 'undefined' && page.querySelector?.('.topo')) tzMount(); });
+
+/* ---------- Topology search ---------- */
+let tqTimer = 0, tqFocus = null;
+function setTopoQuery(q, focus) {
+  clearTimeout(tqTimer);
+  const i = page.querySelector('[data-topoq]');
+  tqFocus = focus ? [q.length, q.length] : i && document.activeElement === i ? [i.selectionStart ?? i.value.length, i.selectionEnd ?? i.value.length] : null;
+  TQ.q = q; tqSave();
+  const sc = page.querySelector('.toposcroll'); if (sc) sc.scrollTop = 0;
+  repaintTopo();
+}
+document.addEventListener('input', e => {
+  const i = e.target.closest?.('[data-topoq]'); if (!i) return;
+  const v = i.value;
+  clearTimeout(tqTimer);
+  tqTimer = setTimeout(() => setTopoQuery(v, false), 180);
+});
+document.addEventListener('keydown', e => {
+  const i = e.target.closest?.('[data-topoq]'); if (!i) return;
+  if (e.key === 'Escape' && (i.value || TQ.q)) { e.preventDefault(); e.stopPropagation(); i.value = ''; setTopoQuery('', true); }
+  else if (e.key === 'Enter') { e.preventDefault(); setTopoQuery(i.value, true); }
+}, true);
+
+/* ---------- agentgateway stays centred in the visible Topology ----------
+   The canvas grows with the agent column and scrolls, so a gateway laid out in the middle of the whole
+   canvas sits low on screen. The gateway boxes are moved to the middle of the visible part, and every line
+   that meets a gateway is redrawn to the moved lanes. Lines that go over the gateway (bypass, egress) stay. */
+const GP = { dy: 0 };
+const GWMAN_KEY = 'afv5.gw-manual';
+function gwManual() { try { const v = JSON.parse(localStorage.getItem(GWMAN_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }
+function gwManualSave(v) { try { localStorage.setItem(GWMAN_KEY, JSON.stringify(v)); } catch { /* not saved */ } }
+const gwIdOf = g => (g.dataset.open || '').slice(8);
+function gwDyFor(id, auto, manual) { return Object.prototype.hasOwnProperty.call(manual, id) ? +manual[id] || 0 : auto; }
+function gpNums(d) { return (String(d || '').match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).map(Number); }
+function gpParse(d) {
+  if (/[a-zHhVvSsQqTtAaZz]/.test(d)) return null;
+  const cmds = [], pts = [];
+  for (const m of d.matchAll(/([MCL])([^MCL]*)/g)) { const n = gpNums(m[2]); cmds.push([m[1], n.length / 2]); for (let i = 0; i + 1 < n.length; i += 2) pts.push([n[i], n[i + 1]]); }
+  return pts.length ? { cmds, pts } : null;
+}
+const gpFmt = n => String(Math.round(n * 100) / 100);
+function gpBuild(q) {
+  let i = 0, out = '';
+  for (const [c, n] of q.cmds) { out += c + q.pts.slice(i, i + n).map(p => gpFmt(p[0]) + ',' + gpFmt(p[1])).join(' '); i += n; }
+  return out;
+}
+const gpNear = (x, t) => Math.abs(x - t) < 1.5;
+/* Move the gateway-side points of one path by dy. Returns the new d, or null when the path does not meet a gateway. */
+function gpShiftPath(d, dy, boxes) {
+  const q = gpParse(d); if (!q) return null;
+  const P = q.pts, C = q.cmds.map(c => c[0]).join(''), [G0, G1] = TOPO.G1;
+  const inBox = y => boxes.some(b => y >= b.y0 - 2 && y <= b.y1 + 2);
+  const mid = (a, b) => (a + b) / 2;
+  let moved = false;
+  const mv = i => { P[i] = [P[i][0], P[i][1] + dy]; moved = true; };
+  if ((C === 'MCLC' || C === 'MCL') && P.length >= 4 && gpNear(P[3][0], G0) && inBox(P[3][1])) {
+    // Agent to gateway: the second control point and the end of the curve, then the line across the gateway.
+    mv(2); mv(3);
+    if (C === 'MCL' || C === 'MCLC') {
+      mv(4);
+      if (P.length === 8 && P[5][0] > G1 - 1 && P[7][0] > G1 + 1) { mv(5); } // onwards to the destination
+    }
+  } else if (C === 'MC' && P.length === 4 && gpNear(P[3][0], G0) && inBox(P[3][1])) {
+    mv(2); mv(3);
+  } else if (C === 'MLC' && P.length === 5 && gpNear(P[0][0], G0) && gpNear(P[1][0], G1) && inBox(P[0][1])) {
+    // Gateway onwards to a destination.
+    mv(0); mv(1); mv(2);
+  }
+  return moved ? gpBuild(q) : null;
+}
+function gpShiftEl(el, dy, boxes, attr = 'd') {
+  if (el.__gp0 == null) el.__gp0 = el.getAttribute(attr);
+  // Dragging a cluster rewrites the line from the path stored before the pin,
+  // so take that rewritten path as the new base instead of restoring the old one.
+  else if (el.__gpOut != null && el.getAttribute(attr) !== el.__gpOut && el.getAttribute(attr) !== el.__gp0) el.__gp0 = el.getAttribute(attr);
+  const base = el.__gp0;
+  if (!dy) { if (el.getAttribute(attr) !== base) el.setAttribute(attr, base); el.__gpOut = el.getAttribute(attr); return; }
+  const nd = gpShiftPath(base, dy, boxes);
+  if (nd) el.setAttribute(attr, nd);
+  el.__gpOut = el.getAttribute(attr);
+}
+function gpMoveY(el, attr, dy) {
+  if (el.__gp0y == null) el.__gp0y = +el.getAttribute(attr) || 0;
+  el.setAttribute(attr, gpFmt(el.__gp0y + dy));
+}
+function pinGateway() {
+  const topo = page.querySelector('.topo'), sc = topo?.querySelector('.toposcroll'), svg = document.getElementById('topo');
+  if (!topo || !sc || !svg || svg.classList.contains('xp')) return;
+  const gws = [...svg.querySelectorAll('g.gwbox')];
+  if (!gws.length) return;
+  // Original gateway boxes, before any pin.
+  const boxes = gws.map(g => { const r = g.querySelector(':scope > rect'); if (r.__gp0y == null) r.__gp0y = +r.getAttribute('y') || 0; const h = +r.getAttribute('height') || 0; return { y0: r.__gp0y, y1: r.__gp0y + h }; });
+  const vb = svg.viewBox.baseVal, sr = svg.getBoundingClientRect(), cr = sc.getBoundingClientRect();
+  const scale = sr.height / (vb.height || 1) || 1;
+  const visTop = Math.max(0, (cr.top - sr.top) / scale), visBot = Math.min(vb.height, (cr.bottom - sr.top) / scale);
+  const visH = Math.max(1, visBot - visTop);
+  const top = Math.min(...boxes.map(b => b.y0)), bot = Math.max(...boxes.map(b => b.y1)), gh = bot - top;
+  let want = visTop + visH / 2;
+  // Keep the gateway inside the canvas, and inside the visible part when it fits.
+  want = Math.max(gh / 2 + 4, Math.min(vb.height - gh / 2 - 4, want));
+  const dy = Math.round((want - (top + bot) / 2) * 10) / 10;
+  GP.dy = dy;
+  svg.dataset.gwpin = String(dy);
+  const manual = gwManual();
+  const dyOf = new Map();
+  gws.forEach((g, i) => dyOf.set(g, gwDyFor(gwIdOf(g), dy, manual)));
+  const dyAt = y => {
+    let best = dy, dist = Infinity;
+    gws.forEach((g, i) => { const b = boxes[i]; const d = y < b.y0 ? b.y0 - y : y > b.y1 ? y - b.y1 : 0; if (d < dist) { dist = d; best = dyOf.get(g); } });
+    return best;
+  };
+  for (const g of gws) {
+    const gdy = dyOf.get(g);
+    for (const el of g.querySelectorAll('rect, text')) gpMoveY(el, 'y', gdy);
+    for (const el of g.querySelectorAll('line')) { gpMoveY(el, 'y1', gdy); gpMoveY(el, 'y2', gdy); }
+  }
+  for (const el of svg.querySelectorAll('.gwpoltip')) {
+    const owner = gws.find(g => gwIdOf(g) === el.dataset.gwpoltip);
+    gpMoveY(el, 'y', owner ? dyOf.get(owner) : dy);
+  }
+  for (const el of svg.querySelectorAll('path.ln, path.trunk, path.lnhit')) {
+    if (el.__gp0 == null) el.__gp0 = el.getAttribute('d');
+    const q = gpParse(el.__gp0);
+    let gdy = dy;
+    if (el.dataset.gw) {
+      const owner = gws.find(g => gwIdOf(g) === el.dataset.gw);
+      if (owner) gdy = dyOf.get(owner);
+    } else if (q) {
+      const hit = q.pts.find(pt => pt[0] >= TOPO.G1[0] - 2 && pt[0] <= TOPO.G1[1] + 2);
+      if (hit) gdy = dyAt(hit[1]);
+    }
+    gpShiftEl(el, gdy, boxes);
+  }
+  // Denial crosses drawn inside a gateway.
+  for (const el of svg.querySelectorAll('path.end')) {
+    if (el.__gp0 == null) el.__gp0 = el.getAttribute('d');
+    const n = gpNums(el.__gp0);
+    if (n.length >= 4) { const x = n[0] + n[2] / 2, y = n[1] + n[3] / 2; if (x >= TOPO.G1[0] && x <= TOPO.G1[1] && boxes.some(b => y >= b.y0 - 2 && y <= b.y1 + 2)) { el.setAttribute('d', dyAt(y) ? el.__gp0.replace(/^M\s*(-?[\d.]+)[, ]+(-?[\d.]+)/, (m, x0, y0) => 'M' + x0 + ',' + gpFmt(+y0 + dyAt(y))) : el.__gp0); } }
+  }
+  // Credential keys placed at the gateway's right edge.
+  for (const el of svg.querySelectorAll('g.credkey')) {
+    if (el.__gp0 == null) el.__gp0 = el.getAttribute('transform') || '';
+    const [x, y] = gpNums(el.__gp0);
+    if (x > TOPO.G1[1] && x < TOPO.G1[1] + 30 && boxes.some(b => y >= b.y0 - 2 && y <= b.y1 + 2)) el.setAttribute('transform', `translate(${x},${gpFmt(y + dyAt(y))})`);
+  }
+  const clip = svg.querySelector('#offgw path');
+  if (clip) {
+    if (clip.__gp0 == null) clip.__gp0 = clip.getAttribute('d');
+    clip.setAttribute('d', 'M0,0H' + vb.width + 'V' + vb.height + 'H0Z' + boxes.map((b, i) => { const gdy = dyOf.get(gws[i]); return `M${TOPO.G1[0]},${gpFmt(b.y0 + gdy)}H${TOPO.G1[1]}V${gpFmt(b.y1 + gdy)}H${TOPO.G1[0]}Z`; }).join(''));
+  }
+  if (typeof lodSample === 'function' && svg.dataset.mode === 'ns') lodSample();
+  if (window.ready && typeof topoTick === 'function') topoTick(typeof now === 'number' ? now : 0);
+  if (typeof TD !== 'undefined' && !TD.dragging()) TD.refresh();
+  paintGwRecentre();
+}
+let gpFrame = 0;
+document.addEventListener('scroll', e => {
+  if (!e.target?.classList?.contains('toposcroll')) return;
+  if (gpFrame) return;
+  gpFrame = requestAnimationFrame(() => { gpFrame = 0; pinGateway(); });
+}, true);
+addEventListener('resize', () => requestAnimationFrame(() => pinGateway()));
+
+function paintGwRecentre() {
+  const topo = page.querySelector('.topo'); if (!topo) return;
+  const manual = gwManual();
+  let b = topo.querySelector('[data-gw-recentre]');
+  const ids = Object.keys(manual);
+  if (!ids.length) { b?.remove(); return; }
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button'; b.className = 'pill gwrecentre'; b.dataset.gwRecentre = '';
+    b.textContent = 'Re-centre';
+    b.title = 'Return dragged gateways to auto-centre';
+    topo.appendChild(b);
+  }
+}
+function clearGwManual(id) {
+  const manual = gwManual();
+  const ids = id ? [id] : Object.keys(manual);
+  if (id) delete manual[id]; else for (const k of Object.keys(manual)) delete manual[k];
+  gwManualSave(manual);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith('afv5.topo-layout.v1:')) continue;
+      const saved = JSON.parse(localStorage.getItem(key) || '{}');
+      let changed = false;
+      for (const gid of ids) if (saved['gateway:' + gid]) { delete saved['gateway:' + gid]; changed = true; }
+      if (changed) localStorage.setItem(key, JSON.stringify(saved));
+    }
+  } catch { /* storage blocked */ }
+  if (typeof repaintTopo === 'function') repaintTopo(); else pinGateway();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('[data-gw-recentre]');
+  if (!b) return;
+  e.preventDefault();
+  clearGwManual();
+}, true);
+// The first click of a double-click can open the gateway card, so the second
+// click lands on that card. Remember the gateway under the last two presses.
+let gwPress = { id: '', at: 0, prevId: '', prevAt: 0 };
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest?.('#topo g.gwbox');
+  gwPress = { id: g ? (g.dataset.open || '').slice(8) : '', at: Date.now(), prevId: gwPress.id, prevAt: gwPress.at };
+}, true);
+document.addEventListener('dblclick', e => {
+  let g = e.target.closest?.('#topo g.gwbox');
+  let recent = gwPress.id || (gwPress.prevId && Date.now() - gwPress.prevAt < 800 ? gwPress.prevId : '');
+  if (!g && recent) g = document.querySelector(`#topo g.gwbox[data-open="gateway:${CSS.escape(recent)}"]`);
+  if (!g && !e.target.closest?.('#topo')) return;
+  if (!g) return;
+  const id = (g.dataset.open || '').slice(8);
+  if (!Object.prototype.hasOwnProperty.call(gwManual(), id)) return;
+  e.preventDefault();
+  clearGwManual(id);
+}, true);
+
+function paintFilteredKpis() {
+  const cards = [...document.querySelectorAll('.kpi')];
+  if (!cards.length || typeof agFiltered !== 'function') return;
+  const on = agFiltered();
+  const ids = on ? new Set(matchAgents().map(a => a.id)) : null;
+  const R = ids ? ROUTES.filter(r => ids.has(r.agent)) : ROUTES;
+  const set = (i, v) => { const b = cards[i]?.querySelector('.kv'); if (!b) return; if (b.dataset.kpiOrig == null) b.dataset.kpiOrig = b.innerHTML; b.textContent = v; };
+  if (!on) { for (const c of cards) { const b = c.querySelector('.kv'); if (b && b.dataset.kpiOrig != null) { b.innerHTML = b.dataset.kpiOrig; delete b.dataset.kpiOrig; } } return; }
+  set(0, fmtN(callsOf(R)));
+  set(2, fmtN(callsOf(R.filter(r => r.kind === 'mcp'))));
+  set(3, fmtN(denOf(R)));
+}

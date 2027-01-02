@@ -126,7 +126,7 @@ func runLoki(ctx context.Context, base string, store *Store, backfill time.Durat
 		go func() {
 			defer wg.Done()
 			window := backfill
-			limit := 1000
+			limit := 4000
 			every(ctx, 2*time.Second, func() {
 				now := time.Now()
 				err := lokiQuery(ctx, base, src.query, now.Add(-window), now.Add(time.Minute), limit, func(ts int64, l string) {

@@ -283,7 +283,7 @@ const TD = (() => {
   const schedule = () => {
     if (!active || active.frame) return;
     const a = active;
-    a.frame = requestAnimationFrame(() => { a.frame = 0; apply(a.S); });
+    a.frame = requestAnimationFrame(() => { a.frame = 0; apply(a.S); if (!a.id.startsWith('gateway:') && typeof pinGateway === 'function') pinGateway(); });
   };
   const clear = (S, id) => {
     delete S.pos[id];
@@ -349,6 +349,11 @@ const TD = (() => {
           const p = a.S.pos[a.id];
           if (p && !p[0] && !p[1]) clear(a.S, a.id);
           save(a.S); apply(a.S);
+          if (a.id.startsWith('gateway:') && typeof gwManual === 'function') {
+            const id = a.id.slice(8), manual = gwManual();
+            if (!Object.prototype.hasOwnProperty.call(manual, id)) { manual[id] = typeof GP !== 'undefined' ? GP.dy : 0; gwManualSave(manual); }
+            if (typeof pinGateway === 'function') pinGateway();
+          }
         }
       }
       a.S.svg.classList.remove('topodragging');
@@ -385,6 +390,7 @@ const TD = (() => {
     const S = current(); if (!S) return;
     for (const k of Object.keys(S.pos)) delete S.pos[k];
     save(S); apply(S);
+    if (typeof clearGwManual === 'function') clearGwManual();
   }, true);
 
   window.addEventListener('storage', e => {

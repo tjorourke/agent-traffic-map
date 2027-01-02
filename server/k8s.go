@@ -32,6 +32,8 @@ var resources = map[string]schema.GroupVersionResource{
 	"endpointslices":    gvr("discovery.k8s.io", "v1", "endpointslices"),
 	"entbackends":       gvr("enterpriseagentgateway.solo.io", "v1alpha1", "enterpriseagentgatewaybackends"),
 	"pods":              gvr("", "v1", "pods"),
+	"replicasets":       gvr("apps", "v1", "replicasets"),
+	"jobs":              gvr("batch", "v1", "jobs"),
 	"workerpools":       gvr("ate.dev", "v1", "workerpools"),
 	"agents":            gvr("api.kagent.dev", "v1alpha3", "agents"),
 	"harnesses":         gvr("api.kagent.dev", "v1alpha3", "harnesses"),
@@ -51,7 +53,7 @@ var resources = map[string]schema.GroupVersionResource{
 
 // Read only for the credential posture. Without them the rest still works, and
 // the posture says what it could not see.
-var optional = map[string]bool{"modelconfigs": true, "agenttemplates": true, "sandboxtemplates": true}
+var optional = map[string]bool{"modelconfigs": true, "agenttemplates": true, "sandboxtemplates": true, "replicasets": true, "jobs": true}
 
 // synced is a Lister that can say whether a kind has been read at all.
 type synced interface{ Synced(kind string) bool }
