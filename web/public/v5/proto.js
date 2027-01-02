@@ -212,7 +212,7 @@ ${CTX ? `<div class="abs ctxbar" style="left:0;right:0;top:100px;text-align:cent
 <div class="abs row page-actions" style="right:32px;top:93px">${right}<div data-toolbar></div></div>`;
 
 /* Small status label sitting on a line. */
-const linePill = (x, y, t, c, key, label) => { const w = Math.round(t.length * 5.9 + 18); return `<g class="linepill" ${key ? `data-open="${key}" tabindex="0" role="button" aria-label="${esc(label || t)}"` : 'style="pointer-events:none"'}><rect x="${x - w / 2}" y="${y - 8.5}" width="${w}" height="17" rx="8.5" style="fill:var(--solid);stroke:color-mix(in srgb,${c} 45%,transparent)"/><text x="${x}" y="${y + 3.7}" text-anchor="middle" font-size="10.5" font-weight="600" style="fill:${c}">${t}</text></g>`; };
+const linePill = (x, y, t, c, key, label) => { const w = Math.round(t.length * 5.9 + 18); return `<g class="linepill" ${key ? `data-open="${key}" tabindex="0" role="button" aria-label="${esc(label || t)}"` : 'style="pointer-events:none"'}><rect x="${x - w / 2}" y="${y - 8.5}" width="${w}" height="17" rx="8.5" style="fill:var(--solid);stroke:color-mix(in srgb,${c} 45%,transparent)"/><text x="${x}" y="${y + 3.7}" text-anchor="middle" font-size="10.5" font-weight="600" style="fill:${c}">${t}${M && M.range === 'replay' ? '<title>' + esc(M.span) + '</title>' : ''}</text></g>`; };
 const deniedTo = to => sum(r => r.denied && r.to === to);
 /* Every line and label on the Topology opens the card of the path it draws. A path is one agent, one
    destination, and whether it went through the gateway or round it. A label that stands for several

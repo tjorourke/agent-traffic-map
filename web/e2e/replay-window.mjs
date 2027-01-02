@@ -40,6 +40,28 @@ function fixtures() {
   }
   events.push(event(now - 20 * 86400e3, { title:'Twenty days earlier' }));
   events.push(event(now - 10 * 60000, { title:'Recent event' }));
+  let zoomWindow;
+  const zoomEvents = [];
+  {
+    const start = now - 4 * 86400e3;
+    const other = v.agents.find(a => a.id !== route.agent)?.id || route.agent;
+    const gw = route.via?.[0] || v.gateways[0].id;
+    const definitions = [
+      [1, { agent:route.agent, to:'bypass-test', kind:'mcp', item:'direct-test', calls:31, via:[], bypass:true }, 2],
+      [1, { agent:other, to:'egress-test', kind:'egress', item:'egress-test', calls:3, via:[], denied:{ at:'egress', policy:'atenet-egress' } }, 1],
+      [2, { agent:route.agent, to:'mcp-ledger', kind:'mcp', item:'read_ledger', calls:3, via:[gw], denied:{ at:gw, policy:'tool-authz' } }, 1]
+    ];
+    for (const [count, r, kind] of definitions) {
+      v.routes.push({ ...r, last:new Date(start + 8 * 60000).toISOString() });
+      for (let i = 0; i < count; i++) {
+        const ts = start + 8 * 60000 + zoomEvents.length * 100;
+        zoomEvents.push({ ts:new Date(ts).toISOString(), agent:r.agent, title:'Zoomed request', detail:'', kind, to:r.to, item:r.item,
+          route:{ ...r, calls:1, last:new Date(ts).toISOString() } });
+      }
+    }
+    zoomWindow = { start, busy:start + 8 * 60000 + 200, empty:start + (14 * 60 + 43) * 1000 };
+  }
+  events.push(...zoomEvents);
   events.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
   // The live feed contains only recent events, as the capped server feed does.
   const recent = events.filter(e => Date.parse(e.ts) > now - 3600e3).map(({ route, ...e }) => e);
@@ -52,7 +74,7 @@ function fixtures() {
       events:list, servers:v.servers, llms:v.llms, coverage:[], truncated:false,
       retention:[{ source:'ClickHouse traces', hours:168, detail:'ClickHouse traces are kept for 7 days' }], warnings:[] };
   };
-  return { v, history, busy:now - 2 * 86400e3 + 5000, empty:now - 2 * 86400e3 - 12 * 3600e3 };
+  return { v, history, zoomWindow, busy:now - 2 * 86400e3 + 5000, empty:now - 2 * 86400e3 - 12 * 3600e3 };
 }
 
 async function state(page) {
@@ -78,6 +100,139 @@ async function state(page) {
       availability:document.querySelector('[data-tl-availability]')?.textContent || ''
     };
   });
+}
+
+
+async function zoomedReplay(page, f, liveSite, label, shot) {
+  const times = liveSite ? {
+    start:Date.parse('2027-01-01T11:28:00Z'),
+    busy:Date.parse('2027-01-01T11:36:30Z'),
+    empty:Date.parse('2027-01-01T11:42:43Z')
+  } : f.zoomWindow;
+  const previous = await page.evaluate(() => ({ grouped:TG.grouped, speed:ACT.speed }));
+  const read = () => page.evaluate(() => {
+    window.frame?.(7);
+    const visible = e => {
+      for (let n = e; n && n.nodeType === 1; n = n.parentElement) {
+        const st = getComputedStyle(n);
+        if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false;
+      }
+      return true;
+    };
+    const svg = document.querySelector('#topo'), b = tlCurrentBucket();
+    const info = tlWithReplay(() => ({
+      routes:ROUTES.map(r => ({ to:r.to, calls:r.calls })),
+      total:TOTAL,
+      bypass:callsOf(ROUTES.filter(r => r.bypass && !r.historicalGateway)),
+      destinations:Object.fromEntries([...svg.querySelectorAll('.destcard')].map(c => {
+        const id = c.dataset.dest;
+        return [id, callsOf(id === 'more' ? [] : routesTo(id))];
+      }))
+    }));
+    return {
+      at:ACT.at, width:tlWindow().end - tlWindow().start,
+      events:tlReplayRows().filter(e => tlIn(tlTs(e), b)).length,
+      pixels:[...svg.querySelectorAll('.pk, .lodpk, .tl-replay-dot')].filter(visible).length,
+      replayDots:[...svg.querySelectorAll('.tl-replay-dot')].filter(visible).length,
+      lines:svg.querySelectorAll('path.ln, path.trunk').length,
+      pills:[...svg.querySelectorAll('.linepill')].filter(visible).map(e => e.querySelector('text')?.firstChild?.textContent.trim()),
+      destinations:[...svg.querySelectorAll('.destcard')].filter(c => c.dataset.dest !== 'more').map(c => ({
+        id:c.dataset.dest, text:c.textContent, count:c.querySelector('.destcount tspan')?.textContent
+      })),
+      phone:[...document.querySelectorAll('.topomobile .tm-dest')].map(e => e.textContent),
+      note:document.querySelector('[data-tl-topo-note]')?.textContent || '',
+      info
+    };
+  });
+
+  for (const grouped of [false, true]) {
+    const busy = await page.evaluate(({ times, grouped }) => {
+      tlStop();
+      TG.grouped = grouped;
+      tlScrub(times.busy);
+      tlSetWindow(times.start, times.start + 15 * 60000, null, true);
+      let at = times.busy;
+      if (!tlBucketRows().some(e => e[5] && e[4] !== 3)) {
+        const e = tlReplayRows().filter(e => tlTs(e) >= times.start && tlTs(e) < times.start + 15 * 60000 && e[5] && e[4] !== 3 && A[e[1]])
+          .sort((a, b) => Math.abs(tlTs(a) - times.busy) - Math.abs(tlTs(b) - times.busy))[0];
+        if (e) at = tlTs(e);
+      }
+      tlScrub(at);
+      if (document.querySelector('.topo.phone-list')) document.querySelector('[data-phone-diagram]').click();
+      ACT.speed = 10;
+      ACT.playing = true;
+      tlPaintTopo();
+      return at;
+    }, { times, grouped });
+    await waitSettled(page, 100);
+    await page.evaluate(() => { ACT.playing = true; tlPaintTopo(); });
+    const active = await read();
+    const name = label + (grouped ? ' namespaces' : ' agents');
+    assert.equal(active.width, 15 * 60000, name + ': zoomed to 15 minutes');
+    assert.ok(active.events > 0, name + ': zoomed busy bucket has events');
+    assert.ok(active.replayDots > 0, name + ': zoomed busy bucket shows replay packets ' + JSON.stringify(active));
+    assert.ok(!active.destinations.some(d => /(?:^|\s)(7d|24h|1h|30d)$/.test(d.text)), name + ': destination cards do not show the whole range');
+    for (const d of active.destinations) {
+      assert.equal(d.count, active.info.destinations[d.id] + ' req', name + ': destination count matches the current bucket ' + JSON.stringify(d));
+      assert.match(d.text, /replay$/, name + ': destination identifies replay');
+    }
+    const bypass = active.pills.filter(t => t.startsWith('bypass ·'));
+    if (active.info.bypass) {
+      assert.equal(bypass.length, 1, name + ': bypass pill ' + JSON.stringify(active.pills));
+      assert.ok(bypass[0].includes(active.info.bypass + (active.info.bypass === 1 ? ' request' : ' requests')), name + ': bypass pill count ' + bypass[0]);
+    } else assert.equal(bypass.length, 0);
+    if (!liveSite) {
+      assert.equal(active.info.total, 4);
+      assert.ok(active.pills.some(t => t.startsWith('bypass ·')), name + ': busy bypass pill');
+      assert.ok(active.pills.some(t => t.startsWith('egress blocked ·')), name + ': busy egress pill');
+      assert.ok(active.pills.some(t => /^2 denied requests/.test(t)), name + ': busy denied pill ' + JSON.stringify(active.pills));
+    }
+    if (!grouped) await shot('zoom-busy-topology', '.topo');
+    const playback = await page.evaluate(() => {
+      ACT.playing = true; ACT.speed = 10;
+      let steps = 0, bad = [];
+      while (ACT.at < tlWindow().end && steps++ < 100) {
+        const before = ACT.at;
+        tlTick(100);
+        window.frame?.(steps);
+        if (!tlBucketRows().length) {
+          const dots = document.querySelectorAll('#topo .tl-replay-dot').length;
+          const normal = [...document.querySelectorAll('#topo .pk, #topo .lodpk')].filter(e => getComputedStyle(e).display !== 'none').length;
+          if (dots || normal) bad.push({ at:new Date(ACT.at).toISOString(), dots, normal });
+        }
+        if (ACT.at <= before || !ACT.playing) break;
+      }
+      tlStop();
+      return { steps, bad };
+    });
+    assert.deepEqual(playback.bad, [], name + ': playback at 10x has no packets in empty buckets');
+    await page.evaluate(t => {
+      tlScrub(t);
+      ACT.playing = true;
+      tlPaintTopo();
+      window.frame?.(8);
+    }, times.empty);
+    const empty = await read();
+    assert.equal(empty.events, 0, name + ': selected zoomed playhead is empty');
+    assert.equal(empty.pixels, 0, name + ': no visible packets after the active bucket ' + JSON.stringify(empty));
+    assert.equal(empty.lines, 0, name + ': no remaining lines');
+    assert.deepEqual(empty.pills, [], name + ': no bypass, egress or denied pills');
+    assert.match(empty.note, /Nothing happened at this time/);
+    for (const d of empty.destinations) {
+      assert.equal(d.count, '0 req', name + ': empty destination count ' + JSON.stringify(d));
+      assert.match(d.text, /replay$/);
+    }
+    if (!grouped) await shot('zoom-empty-topology', '.topo');
+    await page.evaluate(() => { ACT.playing = false; });
+    console.log('ok   ' + name + ': 15-minute window and 10x playback');
+  }
+  await page.evaluate(previous => {
+    tlStop();
+    TG.grouped = previous.grouped;
+    ACT.speed = previous.speed;
+    document.querySelector('[data-evfilter="all"]')?.click();
+    tlResetZoom();
+  }, previous);
 }
 
 try {
@@ -233,6 +388,8 @@ try {
         assert.match(month.availability, /ClickHouse traces are kept for 7 days/);
       }
       await shot('month', '#timeline');
+
+      await zoomedReplay(page, f, !server, label, shot);
 
       // Every zoom-out control reaches the month level.
       await page.evaluate(() => tlResetZoom());
