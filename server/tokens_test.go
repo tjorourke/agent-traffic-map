@@ -43,7 +43,7 @@ func TestStaticCacheHeaders(t *testing.T) {
 		"/assets/gone.js":  "",
 		"/v5/day2.webp":    "public, max-age=604800",
 		"/v5/gone.webp":    "",
-		"/v5/proto.js":     "",
+		"/v5/proto.js":     "no-cache",
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

@@ -46,7 +46,7 @@ func TestStaticIcons(t *testing.T) {
 	if w := get("/icon-missing.png"); w.Code != 404 || w.Header().Get("Cache-Control") != "" {
 		t.Errorf("missing icon: %d %q", w.Code, w.Header().Get("Cache-Control"))
 	}
-	if w := get("/v5/app.js"); w.Header().Get("Cache-Control") != "" {
+	if w := get("/v5/app.js"); w.Header().Get("Cache-Control") != "no-cache" {
 		t.Errorf("script picked up the icon cache header: %q", w.Header().Get("Cache-Control"))
 	}
 	if w := get("/"); w.Header().Get("Cache-Control") != "no-cache, no-store, must-revalidate" {

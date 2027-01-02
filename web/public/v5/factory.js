@@ -440,7 +440,7 @@
   }
   async function exportSnapshot() {
     await load(true);
-    const text = async u => (await fetch(u)).text();
+    const text = async u => (await fetch(u, { cache: 'no-cache' })).text();
     const names = ['backdrop', 'data', 'proto', 'links', 'help', 'typeahead', 'tools', 'pool', 'fleet', 'drag', 'advisor', 'model', 'live', 'factory-core', 'factory-sim', 'wholetrace', 'egressui', 'levels', 'fixit', 'factory', 'boot'];
     const [css, fx2, s2, ...js] = await Promise.all([text('v5/proto.css'), text('v5/factory.css'), text('v5/stage2.css'), ...names.map(n => text(`v5/${n}.js`))]);
     const fx = fx2 + '\n' + s2;
