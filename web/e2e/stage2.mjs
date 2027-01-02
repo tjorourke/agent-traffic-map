@@ -41,7 +41,7 @@ for (const mode of ['simulated', 'live']) {
   await page.keyboard.press('?'); await waitSettled(page, 250)
   ok(P('? opens the help panel'), await page.locator('#helppanel [role=dialog]').isVisible())
   const help = await page.locator('#helppanel').innerText()
-  for (const w of ['Overview', 'Agents', 'MCP', 'LLM', 'Advisor', 'Live / Simulated', 'Exploded', 'Replay', 'Run demo', 'Request waterfall', 'Time travel', 'Incident', 'Alerts', 'Blast radius', 'Delegation', 'Cost heat', 'Budgets', 'Slot sizing', 'What-if and PR', 'Egress builder', 'Fleet', 'Ask a question', 'Share', 'Shortcuts'])
+  for (const w of ['Overview', 'Agents', 'MCP', 'LLM', 'Advisor', 'Live / Simulated', 'Replay', 'Run demo', 'Request waterfall', 'Time travel', 'Incident', 'Alerts', 'Blast radius', 'Delegation', 'Cost heat', 'Budgets', 'Slot sizing', 'What-if and PR', 'Egress builder', 'Fleet', 'Ask a question', 'Share', 'Shortcuts'])
     if (!help.includes(w)) fails.push(P(`help panel explains ${w}`))
   passes.push(P('help panel lists every page, tab and switch'))
   ok(P('help has no em-dash'), !help.includes('\u2014'))
@@ -107,47 +107,10 @@ for (const mode of ['simulated', 'live']) {
   await page.mouse.move(4, 4); await waitSettled(page, 250)
   ok(P('leaving the line clears the hover'), await page.locator('#topo .hot').count() === 0)
 
-  /* ---- Flow / Exploded in the Topology panel ---- */
-  const tgl = page.locator('.topo [data-topoview="exploded"]')
-  ok(P('the Exploded switch is inside the Topology panel'), await tgl.count() === 1 && await page.locator('.topo [data-topoview="flow"]').count() === 1)
-  const d0 = await page.evaluate(() => document.querySelector('#topo .ln, #topo .trunk').getAttribute('d'))
-  const t0 = Date.now(); await tgl.click()
-  await waitSettled(page, 280)
-  const mid = await page.evaluate(() => ({ t: XP.t, frames: document.querySelectorAll('iframe#embed').length, init: /Initialising/i.test(document.body.innerText) }))
-  ok(P('the switch starts straight away, in place, with no iframe and no wait'), mid.t > 0 && mid.t < 1 && mid.frames === 0 && !mid.init, mid)
-  await page.waitForFunction(() => XP.t === 1, null, { timeout: 3000 }); const took = Date.now() - t0
-  ok(P('the morph takes under a second'), took < 1300, took)
-  const d1 = await page.evaluate(() => document.querySelector('#topo .ln, #topo .trunk').getAttribute('d'))
-  ok(P('the same lines moved (no second scene)'), d1 !== d0 && await page.locator('#topo').count() === 1)
-  ok(P('three floors are drawn'), await page.locator('#xpfloors polygon').count() === 3)
-  ok(P('the Flow switch stays visible in Exploded'), await page.locator('.topo [data-topoview="flow"]').isVisible())
-  ok(P('no floor buttons or sliders'), await page.locator('.topo input[type=range], .topo button[data-floor], .topo .floorctl').count() === 0)
-  ok(P('the address says view=exploded'), page.url().includes('view=exploded'))
-  await shot(page, `10-exploded-${mode}`)
-  const box = await page.locator('#topo').boundingBox()
-  const a0 = await page.evaluate(() => ({ yaw: XP.yaw, tilt: XP.tilt, lift: [...XP.lift] }))
-  await page.mouse.move(box.x + 30, box.y + 50); await page.mouse.down(); await page.mouse.move(box.x + 170, box.y + 110, { steps: 10 }); await page.mouse.up()
-  const a1 = await page.evaluate(() => ({ yaw: XP.yaw, tilt: XP.tilt, lift: [...XP.lift] }))
-  ok(P('dragging the background turns and tilts the floors'), a1.yaw !== a0.yaw && a1.tilt !== a0.tilt, [a0, a1])
-  const slab = await page.locator('#xpfloors polygon').first().boundingBox()
-  const sx = slab.x + slab.width * .5, sy = slab.y + slab.height * .85
-  const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('#xpfloors polygon') ? 1 : 0, [sx, sy])
-  await page.mouse.move(sx, sy); await page.mouse.down(); await page.mouse.move(sx, sy - 70, { steps: 10 }); await page.mouse.up()
-  const a2 = await page.evaluate(() => ({ lift: [...XP.lift] }))
-  ok(P('dragging a floor raises it'), hit ? a2.lift.join() !== a1.lift.join() : true, [hit, a1.lift, a2.lift])
-  const d2 = await page.evaluate(() => document.querySelector('#topo .ln, #topo .trunk').getAttribute('d'))
-  ok(P('the lines follow the drag'), d2 !== d1)
-  await shot(page, `10-exploded-dragged-${mode}`)
-  await page.locator('[data-xpreset]').click(); await waitSettled(page, 500)
-  const a3 = await page.evaluate(() => ({ yaw: XP.yaw, tilt: XP.tilt, lift: [...XP.lift] }))
-  ok(P('Reset view puts it back'), JSON.stringify(a3) === JSON.stringify(a0), a3)
-  await page.keyboard.press('Escape'); await page.waitForFunction(() => XP.t === 0, null, { timeout: 3000 }).catch(() => {})
-  const back = await page.evaluate(() => ({ on: XP.on, d: document.querySelector('#topo .ln, #topo .trunk').getAttribute('d') }))
-  ok(P('Esc goes back to Flow, lines where they were'), !back.on && back.d === d0)
+  /* ---- Exploded view is gone ---- */
+  ok(P('there is no Flow / Exploded switch, no floors and no Reset view button'), await page.locator('[data-topoview], #xpfloors, #xpbar, [data-xpreset]').count() === 0)
   await page.goto(base + (mode === 'live' ? '?view=exploded' : '?fleet=5&view=exploded')); await page.waitForFunction(() => window.ready); await waitSettled(page, 900)
-  ok(P('an old ?view=exploded link opens Exploded in the panel'), await page.evaluate(() => XP.on && XP.t === 1 && !document.querySelector('iframe#embed')))
-  await page.locator('.topo [data-topoview="flow"]').click(); await page.waitForFunction(() => XP.t === 0, null, { timeout: 3000 }).catch(() => {})
-  ok(P('the Flow switch goes back'), await page.evaluate(() => !XP.on))
+  ok(P('an old ?view=exploded link opens Flow and drops the parameter'), await page.evaluate(() => !!document.querySelector('#topo') && !document.querySelector('[data-topoview], #xpfloors, iframe#embed') && !new URL(location.href).searchParams.has('view')))
 
   /* ---- Agents panel: everyone, full contrast, a badge each ---- */
   const ag = await page.evaluate(() => {
@@ -310,30 +273,8 @@ for (const [w, h] of [[1440, 900], [1280, 800], [1024, 768], [390, 844]]) {
   await page.context().close()
 }
 
-/* ---- a short film of Flow, Exploded, a drag and back ---- */
-if (shots) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: shots, size: { width: 1440, height: 900 } } })
-  const page = await ctx.newPage()
-  await page.goto(base + '?fleet=5'); await page.waitForFunction(() => window.ready); await waitSettled(page, 1500)
-  await page.locator('.topo [data-topoview="exploded"]').click(); await waitSettled(page, 1900)
-  const box = await page.locator('#topo').boundingBox()
-  await page.mouse.move(box.x + 40, box.y + box.height - 50); await page.mouse.down()
-  for (let i = 1; i <= 30; i++) { await page.mouse.move(box.x + 40 + i * 7, box.y + box.height - 50 - i * 2); await page.waitForTimeout(25) }
-  for (let i = 30; i >= 8; i--) { await page.mouse.move(box.x + 40 + i * 7, box.y + box.height - 50 - i * 2); await page.waitForTimeout(25) }
-  await page.mouse.up(); await waitSettled(page, 500)
-  const slab = await page.locator('#xpfloors polygon').first().boundingBox(), sx = slab.x + slab.width * .5, sy = slab.y + slab.height * .85
-  await page.mouse.move(sx, sy); await page.mouse.down()
-  for (let i = 1; i <= 24; i++) { await page.mouse.move(sx, sy - i * 3); await page.waitForTimeout(25) }
-  await page.mouse.up(); await waitSettled(page, 700)
-  await page.locator('[data-xpreset]').click(); await waitSettled(page, 900)
-  await page.locator('.topo [data-topoview="flow"]').click(); await waitSettled(page, 1700)
-  const video = page.video(); await ctx.close()
-  const p = await video.path(); renameSync(p, `${shots}/10-flow-exploded-drag-back.webm`)
-  passes.push('film written')
-}
-
 await browser.close()
-if (process.env.VERBOSE) passes.forEach(p => console.log('  ok  ' + p))
-fails.forEach(f => console.log('FAIL  ' + f))
+if (process.env.VERBOSE) passes.forEach(p => console.log("  ok  " + p))
+fails.forEach(f => console.log("FAIL  " + f))
 console.log(`${passes.length} passed, ${fails.length} failed`)
 process.exit(fails.length ? 1 : 0)

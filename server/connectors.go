@@ -183,6 +183,12 @@ func (s *Server) listConnectorReconnects(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusOK, map[string]any{"items": []connectorNudge{}})
 		return
 	}
+	// The cluster image has no Docker CLI. Skip the lookup there and return
+	// an empty list; the server running on the host still reads grant metadata.
+	if connectorsUnavailableInCluster() {
+		writeJSON(w, http.StatusOK, map[string]any{"items": []connectorNudge{}})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
 	rows, err := readGrantMeta(ctx)
@@ -209,6 +215,14 @@ func appendMissingYoutube(items []connectorNudge, rows []grantMeta) []connectorN
 		Title: "Reconnect YouTube: not connected", Reason: "not connected",
 		ConsentURL: consentURL(audience), RefreshHeld: false,
 	})
+}
+
+func connectorsUnavailableInCluster() bool {
+	if os.Getenv("KUBERNETES_SERVICE_HOST") == "" && os.Getenv("POD_NAMESPACE") == "" {
+		return false
+	}
+	_, err := exec.LookPath(connectorDocker())
+	return err != nil
 }
 
 func (s *Server) connectorRoutes(mux *http.ServeMux) {

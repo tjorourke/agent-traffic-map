@@ -208,3 +208,8 @@ html.oncall #stage,html.oncall #fxbar{display:none}
 .narrow #finance .story-layout{display:flex;flex-direction:column;margin-top:14px}
 .narrow #finance .story-centre{order:-1}
 .narrow #finance article{padding:16px}
+
+#finance .story-instance{margin-top:12px;padding:8px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--hair));border-radius:12px}
+#finance .story-agents .story-instance-head{padding:2px 6px 8px;font-size:16px;gap:6px;flex-wrap:wrap}
+#finance .story-clash{color:var(--amber);font-size:13px;font-weight:600}
+#finance header .row{flex-wrap:wrap;gap:8px}

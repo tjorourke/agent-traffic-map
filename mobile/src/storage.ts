@@ -10,26 +10,33 @@ import { STATES } from './shared/sample'
 /** Sample data instead of the server: off, or one of the three sample states. */
 export type Demo = 'off' | Health
 
-const K = { url: 'server-url', token: 'api-token', demo: 'demo-state', seen: 'seen', last: 'last-snapshot' }
+const K = { url: 'server-url', token: 'api-token', demo: 'demo-state', lastSample: 'last-sample-state', seen: 'seen', last: 'last-snapshot' }
 
 export interface Settings extends Connection {
   demo: Demo
+  lastSample?: Health
 }
 
 /** With no server entered the app shows sample data, which is also what App Review sees. */
 export const usesSample = (s: Settings): boolean => s.demo !== 'off' || !s.serverUrl.trim() || !s.token.trim()
 
 export async function loadSettings(): Promise<Settings> {
-  const [[, url], [, demo]] = await AsyncStorage.multiGet([K.url, K.demo])
+  const [[, url], [, demo], [, lastSample]] = await AsyncStorage.multiGet([K.url, K.demo, K.lastSample])
   const token = await SecureStore.getItemAsync(K.token).catch(() => null)
+  const selected: Demo = demo === 'off' || STATES.includes(demo as Health) ? (demo as Demo) : url && token ? 'off' : 'healthy'
   return {
     serverUrl: url ?? '',
     token: token ?? '',
-    demo: demo === 'off' || STATES.includes(demo as Health) ? (demo as Demo) : url && token ? 'off' : 'healthy',
+    demo: selected,
+    // An existing installation may have a sample selected before last-sample-state was saved.
+    lastSample: selected !== 'off' ? selected : STATES.includes(lastSample as Health) ? (lastSample as Health) : 'warning',
   }
 }
 
-export const saveDemo = (d: Demo) => AsyncStorage.setItem(K.demo, d)
+export const saveDemo = (d: Demo, lastSample?: Health) => {
+  const last = d !== 'off' ? d : lastSample
+  return last ? AsyncStorage.multiSet([[K.demo, d], [K.lastSample, last]]) : AsyncStorage.setItem(K.demo, d)
+}
 
 export async function saveConnection(c: Connection) {
   await AsyncStorage.setItem(K.url, c.serverUrl.trim())

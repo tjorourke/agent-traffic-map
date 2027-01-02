@@ -7,6 +7,7 @@ import {
 } from '../shared/agent-filters'
 import { groupAgents, type Agent } from '../shared/model'
 import { useStore } from '../state'
+import { groupInstances } from '../shared/instances'
 import { AgentDetail } from '../ui/AgentDetail'
 import { agentKey, AgentRow } from '../ui/AgentRow'
 import { Columns, Glass, Label, Rise, Screen } from '../ui/kit'
@@ -35,7 +36,17 @@ export default function Agents() {
   const [picked, pick] = useState<string | null>(null)
   const all = s?.fleet?.agents
   const shown = useMemo(() => filterAgents(all ?? [], filter), [all, filter])
-  const groups = useMemo(() => groupAgents(shown), [shown])
+  const groups = useMemo(() => {
+    if (all?.some((a) => a.kagentInstance)) {
+      return groupInstances(shown, all).map((g) => ({
+        instance: g.instance, namespace: g.instance, clash: g.nameClash,
+        agents: groupAgents(g.agents).flatMap((x) => x.agents),
+        running: g.agents.filter((a) => a.state === 'running').length,
+        denied: g.agents.reduce((n, a) => n + a.denied, 0),
+      }))
+    }
+    return groupAgents(shown).map((g) => ({ ...g, instance: null as string | null, clash: false }))
+  }, [shown, all])
   const namespaces = useMemo(() => namespaceFacets(all ?? [], filter), [all, filter])
   if (!s || !all) return <Screen title="Agents" health={s?.health}><NoFleet waiting={!s} /></Screen>
 
@@ -77,8 +88,13 @@ export default function Agents() {
       </Rise>
       {groups.map((g, i) => (
         <Rise key={g.namespace} i={i + 1}>
+          <View testID={g.instance ? 'instance-group-' + g.instance : undefined}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 4, marginHorizontal: 4, marginBottom: 8, gap: 8 }}>
-            <Label>{g.namespace}</Label>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }} testID={g.instance ? 'instance-' + g.instance : undefined}>
+              <Label>{g.namespace}</Label>
+              {g.instance ? [...new Set(g.agents.map((a) => a.namespace))].map((ns) => <Text key={ns} style={{ fontFamily: font.medium, fontSize: 12.5, color: p.muted }}>{ns}</Text>) : null}
+              {g.clash ? <Text style={{ fontFamily: font.semi, fontSize: 12.5, color: p.warn }}>name clash</Text> : null}
+            </View>
             <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: font.medium, fontSize: 12.5, color: p.muted }}>
               {g.running} running · {g.agents.length - g.running} not running{g.denied ? <Text style={{ color: p.block }}> · {g.denied} denied</Text> : null}
             </Text>
@@ -86,6 +102,7 @@ export default function Agents() {
           <Glass style={{ paddingVertical: 6 }}>
             {g.agents.map((a, k) => <AgentRow key={agentKey(a)} agent={a} last={k === g.agents.length - 1} selected={wide && current ? agentKey(current) === agentKey(a) : false} onPress={() => open(a)} />)}
           </Glass>
+          </View>
         </Rise>
       ))}
       {groups.length ? null : (

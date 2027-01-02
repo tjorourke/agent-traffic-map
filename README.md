@@ -1,4 +1,4 @@
-# Agent Traffic Map
+# kagent Traffic Map
 
 A web app that draws the traffic of AI agents in a Kubernetes cluster: which agent called which
 model, MCP server, other agent or external host, whether the call went through
@@ -78,6 +78,8 @@ The server exits at start-up if it has no Kubernetes configuration, unless `MOCK
 | `KUBE_CONTEXT` | kubeconfig context when run outside a cluster | current context |
 | `CLUSTER_NAME` | name shown in the header | the context name |
 | `WATCH_NAMESPACES` | comma-separated namespaces to show agents from | all |
+| `EXTRA_KUBECONFIG` | kubeconfig whose contexts are additional read-only kagent clusters | mounted Secret, when connected |
+| `SUBSTRATE_NAMESPACE`, `KAGENT_NAMESPACE` | namespaces of the issuer ConfigMaps read for multi-cluster inventory | `ate-system`, `kagent` |
 | `DATA_DIR` | recordings, snapshots and change history | the system temp directory |
 | `LOKI_URL`, `TEMPO_URL`, `PROM_URL`, `DASHBOARD_URL` | override Service discovery | discovered |
 | `CLICKHOUSE_URL`, `CLICKHOUSE_DATABASE`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | trace history; use a read-only login | not configured |
@@ -114,6 +116,7 @@ Optional connections each take a private env file that stays outside the reposit
 
 ```sh
 ./connect-clickhouse.sh /path/to/clickhouse.env   # CLICKHOUSE_*
+./connect-clusters.sh second-cluster              # read kagent agents from another cluster
 ./connect-auth.sh /path/to/auth.env               # AUTH_*
 ./connect-demo.sh /path/to/demo.env               # DEMO_*
 ```

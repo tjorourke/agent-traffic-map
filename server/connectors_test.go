@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -87,5 +88,26 @@ func TestConnectorReconnectsLive(t *testing.T) {
 	}
 	if strings.TrimSpace(string(out)) != "on" {
 		t.Fatalf("transaction_read_only = %q", out)
+	}
+}
+
+func TestConnectorReconnectsClusterFallback(t *testing.T) {
+	t.Setenv("MOCK", "0")
+	t.Setenv("KUBERNETES_SERVICE_HOST", "192.0.2.1")
+	t.Setenv("DOCKER", filepath.Join(t.TempDir(), "missing-docker"))
+	mux := http.NewServeMux()
+	(&Server{}).connectorRoutes(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/connectors/reconnects", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HTTP %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"items":[]}` {
+		t.Fatalf("cluster fallback: %s", got)
+	}
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	t.Setenv("POD_NAMESPACE", "")
+	if connectorsUnavailableInCluster() {
+		t.Fatal("host fallback should keep the existing behaviour")
 	}
 }

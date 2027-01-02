@@ -7,11 +7,11 @@ const NOW = Date.parse('2027-01-02T12:00:00Z')
 const agents = sample('healthy', NOW).fleet!.agents
 
 test('sample finance agents can be narrowed by namespace and chip', () => {
-  assert.equal(agents.length, 5)
+  assert.equal(agents.length, 6)
   const payments = toggleNamespace(EMPTY_AGENT_FILTER, 'payments')
-  assert.deepEqual(filterAgents(agents, payments).map((a) => a.name).sort(), ['invoice-triage', 'refund-assistant'])
+  assert.deepEqual(filterAgents(agents, payments).map((a) => a.name).sort(), ['invoice-triage', 'invoice-triage', 'refund-assistant'])
   const both = toggleNamespace(payments, 'risk')
-  assert.equal(filterAgents(agents, both).length, 4)
+  assert.equal(filterAgents(agents, both).length, 5)
   const running = toggleChip(EMPTY_AGENT_FILTER, 'running')
   assert.ok(filterAgents(agents, running).every((a) => a.state === 'running'))
 })

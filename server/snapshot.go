@@ -221,13 +221,14 @@ func podRole(ns, name string, lbl map[string]string) string {
 // ---- snapshot ----
 
 type Builder struct {
-	CH     *ClickHouse
-	Lister Lister
-	Store  *Store
-	Dash   *Dash
-	Prom   *Prom
-	Scope  Scope
-	ext    externalCache
+	CH       *ClickHouse
+	Lister   Lister
+	Store    *Store
+	Dash     *Dash
+	Prom     *Prom
+	Scope    Scope
+	Clusters *clusterCollector
+	ext      externalCache
 }
 
 func resource(w dashWorker, name string) (int64, int64, bool) {

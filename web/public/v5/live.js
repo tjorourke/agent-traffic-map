@@ -60,7 +60,7 @@ async function fetchScoped(agent) {
   if (!res.ok) throw new Error(`/api/v5 answered ${res.status}`);
   return res.json();
 }
-const busy = () => stack.length || document.getElementById('moremenu')?.hidden === false || sheet || palette || document.activeElement?.matches('input,select') || mode !== 'live';
+const busy = () => (typeof TD !== 'undefined' && TD.dragging()) || stack.length || document.getElementById('moremenu')?.hidden === false || sheet || palette || document.activeElement?.matches('input,select') || mode !== 'live';
 let loading = 0;
 async function loadLive(force) {
   const ticket = ++loading;

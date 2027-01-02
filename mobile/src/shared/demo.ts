@@ -3,6 +3,7 @@
 // web app's Finance story (web/public/v5/data.js). Pure, so the timeline and
 // the state it maps to are tested without a phone, and Android and iOS share it.
 import { seedAgent, seedPools } from './fleet'
+import { sampleInstance } from './instances'
 import type { AgentEvent, AgentState, Alert, AlertKind, Counts, Fleet, Health, Snapshot, Traffic } from './model'
 
 export const DEMO_GATEWAY = 'agentgateway'
@@ -57,7 +58,7 @@ const BASE_CALLS = 1284
 export const DEMO_STEPS: DemoStep[] = [
   {
     id: 'healthy', at: 0, chapter: 'Healthy', title: 'Steady traffic',
-    caption: 'Five finance agents are calling models and tools, all through the gateway.',
+    caption: 'Five finance agents on two kagent instances are calling models and tools, all through the gateway.',
     traffic: { callsLastMinute: 46, deniedLastMinute: 0 },
   },
   {
@@ -190,13 +191,14 @@ export function demoFleet(index: number, now = Date.now()): Fleet {
     })).reverse()
     const share = state === 'running' ? Math.round(step.at * 0.16) : 0
     return seedAgent({
-      name, namespace: DEMO_AGENTS[name], state, pool: DEMO_POOL, sinceMinutes,
+      name, kagentInstance: sampleInstance(name), namespace: DEMO_AGENTS[name], state, pool: DEMO_POOL, sinceMinutes,
       requests: FLEET_START[name].requests + share,
       denied: open.reduce((n, o) => n + (o.alert.adds?.denied ?? 0), 0),
       bypass: open.reduce((n, o) => n + (o.alert.adds?.bypass ?? 0), 0),
       events,
     }, now)
   })
+  agents.push(seedAgent({ name: 'invoice-triage', kagentInstance: 'cluster-b', namespace: 'payments', state: 'suspended', pool: DEMO_POOL, sinceMinutes: 7, requests: 6 }, now))
   return { agents, pools: seedPools([{ id: DEMO_POOL, runtimeClass: 'gvisor', workers: [3, 2] }], agents) }
 }
 
@@ -264,7 +266,7 @@ export function demoSnapshot(index: number, now = Date.now()): Snapshot {
   const i = Math.min(Math.max(Math.trunc(index), 0), DEMO_STEPS.length - 1)
   const step = DEMO_STEPS[i]
   const list = standing(i)
-  const counts: Counts = { denied: 0, bypass: 0, budgetHits: 0, gatewaysDown: 0, gatewaysTotal: 1, agentsWithErrors: 0, agents: Object.keys(DEMO_AGENTS).length, calls: BASE_CALLS + Math.round(step.at * 0.8) }
+  const counts: Counts = { denied: 0, bypass: 0, budgetHits: 0, gatewaysDown: 0, gatewaysTotal: 1, agentsWithErrors: 0, agents: Object.keys(DEMO_AGENTS).length + 1, calls: BASE_CALLS + Math.round(step.at * 0.8) }
   const troubled = new Set<string>()
   for (const o of list) {
     if (o.resolved) continue
