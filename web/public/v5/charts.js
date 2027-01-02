@@ -165,7 +165,7 @@ function lfMountCharts(key, box) {
       const anchor = box.querySelector('.stag > div.row') || head; if (anchor) anchor.after(p.firstElementChild); else box.prepend(p.firstElementChild);
     }
   }
-  if (scope === 'llm') lfCompactLlm(box);
+  if (scope === 'llm') { lfCompactLlm(box); box.querySelector('.lf-kpis')?.after(host); }
   if (scope === 'agents' && !box.querySelector('[data-lf-agents-filter]')) {
     const f = document.createElement('div'); f.dataset.lfAgentsFilter = '';
     f.className = 'lf-bar';

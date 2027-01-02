@@ -68,8 +68,9 @@ function lfPeriodNote() {
 function lfPeriodHtml(where) {
   const cur = isLive() ? dataRange : '1h';
   const btn = ([k, n, ms]) => {
-    // A preset is only offered when recorded data reaches back to its start.
-    const uncovered = isLive() && LF.earliest && Date.now() - ms < LF.earliest - 3600e3 && k !== cur;
+    // Offer the first preset that includes the start of recorded data, but not longer ones that add nothing.
+    const i = LF_PERIODS.findIndex(p => p[0] === k);
+    const uncovered = isLive() && LF.earliest && i > 0 && Date.now() - LF_PERIODS[i - 1][2] <= LF.earliest + 3600e3 && k !== cur;
     const off = (!isLive() && k !== '1h') || uncovered;
     const why = uncovered ? ` disabled title="Recorded data starts ${esc(lfShort(LF.earliest))}, so this period is not covered"` : off ? ' disabled title="Simulated data covers the last hour only"' : '';
     return `<button type="button" class="pill${k === cur ? ' on' : ''}" data-lf-period="${k}" aria-pressed="${k === cur}"${why}>${n}</button>`;
@@ -284,7 +285,7 @@ function lfMcpBar(rows) {
 function lfMcpRow(r) {
   return `<div class="lf-row" role="listitem" ${open('mcp:' + r.id)} tabindex="0" data-lf-server="${esc(r.id)}" aria-label="${esc(r.name)}">
     <b class="lf-name">${esc(r.name)}</b>
-    <span class="lf-where">${esc(r.clusters.join(', '))} › ${esc(r.namespaces.join(', '))}</span>
+    <span class="lf-where" title="${esc(r.clusters.join(', '))} › ${esc(r.namespaces.join(', '))}">${esc(r.clusters.join(', '))} › ${esc(r.namespaces.join(', '))}</span>
     <span class="lf-num">${plural(r.tools.length, 'tool')}</span>
     <span class="lf-num">${plural(r.agents, 'agent')}</span>
     <span class="lf-num"><b>${fmtN(r.calls)}</b> ${r.calls === 1 ? 'request' : 'requests'}</span>
@@ -331,6 +332,8 @@ function lfMountAgentsModal(box) {
   const period = document.createElement('div'); period.innerHTML = lfPeriodHtml('agents');
   const head = box.querySelector('.mhead');
   const anchor = box.querySelector('.stag > div.row') || head; if (anchor) anchor.after(period.firstElementChild); else box.prepend(period.firstElementChild);
+  const search = al.querySelector('.albar input');
+  if (search) { search.placeholder = 'Search agents, cluster, namespace'; search.setAttribute('aria-label', 'Search agents by name, cluster or namespace'); }
   al.querySelector('.albar')?.appendChild(bar);
   // Move the controls into the existing bar so there is one row of controls.
   const albar = al.querySelector('.albar');
@@ -370,8 +373,7 @@ function lfMountAgentsPanel() {
   extra.className = 'lf-panelctl'; extra.dataset.lfAgents = 'panel';
   extra.innerHTML = lfAgentControls('panel');
   tools.appendChild(extra);
-  const period = document.createElement('div'); period.innerHTML = lfPeriodHtml('agents-panel');
-  el.querySelector('.agtools').before(period.firstElementChild);
+  // The Overview already has the shared time range at the top of the page.
   lfApplyPanel();
 }
 function lfApplyPanel() {
@@ -538,7 +540,7 @@ if (typeof mountPage === 'function') {
 /* The Overview range buttons change the same dataRange. Keep the address in step. */
 document.addEventListener('click', e => {
   const r = e.target instanceof Element && e.target.closest('[data-range]');
-  if (r && isLive()) setTimeout(lfWriteURL, 0);
+  if (r && isLive()) { LF.hist = null; LF.tokens = null; LF.histKey = ''; setTimeout(lfWriteURL, 0); }
 });
 
 /* Cards that gained filters and charts can be taller than the window. Keep them inside it and let them scroll. */

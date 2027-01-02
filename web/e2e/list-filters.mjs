@@ -136,8 +136,8 @@ for (const [w, h, theme] of [[1024, 720, 'light'], [1024, 720, 'dark'], [1440, 9
   ok(`${tag}: period picker offers hour, day, week, 30 days and custom`, ['Last hour', '24 hours', '7 days', '30 days', 'Custom'].every(x => periods.includes(x)), periods);
   // overview panel
   await page.evaluate(() => closeAll());
-  const panel = await modal(page, () => ({ cluster: !!document.querySelector('.agents [data-lf-ac]'), period: !!document.querySelector('.agents [data-lf-period-for]'), chips: document.querySelectorAll('.agents [data-agf]').length }));
-  ok(`${tag}: Overview Agents panel has cluster filter, period and its chips`, panel.cluster && panel.period && panel.chips > 0, panel);
+  const panel = await modal(page, () => ({ cluster: !!document.querySelector('.agents [data-lf-ac]'), period: !!document.querySelector('[data-range]') && !document.querySelector('.agents [data-lf-period-for]'), chips: document.querySelectorAll('.agents [data-agf]').length }));
+  ok(`${tag}: Overview Agents panel has cluster filter and its chips, with one shared period on the page`, panel.cluster && panel.period && panel.chips > 0, panel);
   ok(`${tag}: no page errors`, errors.length === 0, errors);
   await ctx.close();
 }
@@ -187,6 +187,10 @@ for (const [w, h, theme] of [[1024, 720, 'light'], [1024, 720, 'dark'], [1440, 9
   await page.waitForFunction(() => window.ready && document.querySelector('.agents'), null, { timeout: 60000 });
   s = await state();
   ok('period: 30 days survives a reload', s.range === '30d', s);
+  await page.evaluate(async () => { await loadLive(false); });
+  await page.waitForTimeout(500);
+  s = await state();
+  ok('period: the chosen period survives a background live refresh', s.range === '30d' && /range=30d/.test(s.url) && Math.abs(s.tl - 30 * 86400e3) < 120000, s);
   // Custom from and to
   await page.evaluate(() => go('charts'));
   await page.waitForSelector('[data-lf-period-for="charts"] [data-lf-period="custom"]', { timeout: 20000 });
@@ -230,7 +234,7 @@ if (server) {
   await page.waitForSelector('#layers [data-lf-period-for="mcp"]', { timeout: 20000 });
   await page.waitForTimeout(1500);
   const c = await page.evaluate(() => ({ btns: [...document.querySelectorAll('#layers [data-lf-period-for="mcp"] [data-lf-period]')].map(b => [b.dataset.lfPeriod, b.disabled]), note: document.querySelector('#layers [data-lf-period-for="mcp"] .lf-note')?.textContent || '' }));
-  ok('coverage: 7 days starts before the recorded data, so it is not offered, and the current 30 days stays shown', c.btns.length === 5 && c.btns.filter(([k]) => k === '7d').every(([, d]) => d) && c.btns.filter(([k]) => ['1h', '24h', '30d', 'custom'].includes(k)).every(([, d]) => !d), c);
+  ok('coverage: the first partially covered period is offered so all recorded data can be seen', c.btns.length === 5 && c.btns.every(([, d]) => !d), c);
   ok('coverage: the note says when recorded data starts', /Recorded data starts/.test(c.note) && /earlier part of this window is empty/.test(c.note), c);
   await ctx.close();
 
@@ -249,7 +253,7 @@ if (server) {
   await page2.waitForSelector('#layers [data-lf-period-for="mcp"]', { timeout: 20000 });
   await page2.waitForTimeout(1500);
   const c2 = await page2.evaluate(() => [...document.querySelectorAll('#layers [data-lf-period-for="mcp"] [data-lf-period]')].map(b => [b.dataset.lfPeriod, b.disabled]));
-  ok('coverage: with 3 days of data, hour, 24 hours and custom are offered, 7 and 30 days are not', ['1h', '24h', 'custom'].every(x => c2.some(([k, d]) => k === x && !d)) && ['7d', '30d'].every(x => c2.some(([k, d]) => k === x && d)), c2);
+  ok('coverage: with 3 days of data, 30 days is not offered because 7 days covers it all', ['1h', '24h', '7d', 'custom'].every(x => c2.some(([k, d]) => k === x && !d)) && c2.some(([k, d]) => k === '30d' && d), c2);
   await ctx2.close();
 }
 await browser.close();

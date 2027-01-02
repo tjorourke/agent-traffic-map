@@ -70,3 +70,11 @@
 .lf-kpis>.tile>.muted{order:3}
 .albar .alsearch{flex:1 1 200px;min-width:170px}
 .albar{flex-wrap:wrap}
+[data-lf-mclear][hidden],[data-lf-aclear][hidden]{display:none!important}
+.albar[data-lf-agents]{align-items:center}
+.albar[data-lf-agents] .lf-sel>span{display:none}
+.albar[data-lf-agents] .ta{flex:1 1 210px;min-width:190px}
+.albar[data-lf-agents] select{max-width:160px}
+.albar[data-lf-agents] .lf-count{margin-left:auto}
+.lf-where{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+@media (min-width:701px){.lf-row{grid-template-columns:minmax(100px,1fr) minmax(180px,2.4fr) 64px 68px 90px 76px 14px}}
