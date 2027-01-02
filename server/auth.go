@@ -1,9 +1,8 @@
 package main
 
 // Sign-in with OpenID Connect against Keycloak, and the session that guards the
-// write endpoints. Reads stay open. The session is a signed cookie and nothing
-// else: no server-side store, and no token from the identity provider is kept
-// once the callback has answered.
+// write endpoints. Reads stay open. The browser holds a signed cookie; the
+// identity provider's tokens stay on this server (auth_sessions.go).
 
 import (
 	"context"
@@ -40,11 +39,11 @@ const (
 var b64 = base64.RawURLEncoding
 
 type authState struct {
-	issuer       string // the realm as the browser reaches it
-	internal     string // the realm as this server reaches it
-	clientID     string
-	clientSecret string
-	redirect     string
+	issuer         string // the realm as the browser reaches it
+	internal       string // the realm as this server reaches it
+	clientID       string
+	clientSecret   string
+	redirect       string
 	adminRole      string
 	approverGroup  string
 	mobileClientID string
@@ -53,8 +52,9 @@ type authState struct {
 	client *http.Client
 	now    func() time.Time
 
-	tokMu  sync.Mutex
-	tokens map[string]userTokens
+	tokMu     sync.Mutex
+	tokens    map[string]userTokens
+	tokenFile string
 
 	// gw replaces the cluster client in tests. gwMu makes gateway writes one at a
 	// time, so a Secret and its registry entry are written as a pair.
@@ -67,10 +67,10 @@ type authState struct {
 
 func newAuthState() *authState {
 	a := &authState{
-		issuer:       strings.TrimRight(os.Getenv("AUTH_ISSUER"), "/"),
-		clientID:     os.Getenv("AUTH_CLIENT_ID"),
-		clientSecret: os.Getenv("AUTH_CLIENT_SECRET"),
-		redirect:     os.Getenv("AUTH_REDIRECT_URL"),
+		issuer:         strings.TrimRight(os.Getenv("AUTH_ISSUER"), "/"),
+		clientID:       os.Getenv("AUTH_CLIENT_ID"),
+		clientSecret:   os.Getenv("AUTH_CLIENT_SECRET"),
+		redirect:       os.Getenv("AUTH_REDIRECT_URL"),
 		adminRole:      env("AUTH_ADMIN_ROLE", "agent-flow-ui-admin"),
 		approverGroup:  env("AUTH_APPROVER_GROUP", "solo-team-agent-creators"),
 		mobileClientID: env("AUTH_MOBILE_CLIENT_ID", "agent-flow-mobile"),
@@ -144,11 +144,12 @@ type session struct {
 }
 
 type userTokens struct {
-	Access   string
-	Refresh  string
-	Exp      int64
-	Approver bool
-	Groups   []string
+	Access     string
+	Refresh    string
+	Exp        int64
+	Approver   bool
+	Groups     []string
+	SessionExp int64
 }
 
 type authIdentity struct {
@@ -351,9 +352,12 @@ func (a *authState) callback(w http.ResponseWriter, r *http.Request) {
 		authPage(w, http.StatusForbidden, "the ID token was not accepted", err)
 		return
 	}
+	// Both tokens were issued for this sign-in and have been verified.
 	groups := tokenGroups(ac)
-	if len(groups) == 0 {
-		groups = tokenGroups(ic)
+	for _, g := range tokenGroups(ic) {
+		if !slices.Contains(groups, g) {
+			groups = append(groups, g)
+		}
 	}
 	approver := a.hasApproverGroup(groups)
 	ses := session{
@@ -367,7 +371,7 @@ func (a *authState) callback(w http.ResponseWriter, r *http.Request) {
 			ses.Name = v
 		}
 	}
-	a.storeTokens(ses.CSRF, userTokens{Access: access, Refresh: refresh, Exp: exp, Approver: approver, Groups: groups})
+	a.storeTokens(ses.CSRF, userTokens{Access: access, Refresh: refresh, Exp: exp, Approver: approver, Groups: groups, SessionExp: ses.Exp})
 	http.SetCookie(w, a.cookie(sessionCookie, "/", a.seal("session", ses), sessionTTL))
 	log.Printf("auth: %q signed in (admin=%v approver=%v)", ses.Name, ses.Admin, approver)
 	w.Header().Set("Cache-Control", "no-store")
@@ -400,15 +404,16 @@ func (a *authState) logout(w http.ResponseWriter, r *http.Request) {
 
 func (a *authState) me(w http.ResponseWriter, r *http.Request) {
 	out := struct {
-		Configured     bool   `json:"configured"`
-		SignedIn       bool   `json:"signedIn"`
-		Name           string `json:"name"`
-		Admin          bool   `json:"admin"`
-		Approver       bool   `json:"approver,omitempty"`
-		ApproverGroup  string `json:"approverGroup,omitempty"`
-		MobileClientID string `json:"mobileClientId,omitempty"`
-		CSRF           string `json:"csrf,omitempty"`
-		AdminRole      string `json:"adminRole,omitempty"`
+		Configured             bool   `json:"configured"`
+		SignedIn               bool   `json:"signedIn"`
+		Name                   string `json:"name"`
+		Admin                  bool   `json:"admin"`
+		Approver               bool   `json:"approver,omitempty"`
+		ApprovalSessionExpired bool   `json:"approvalSessionExpired,omitempty"`
+		ApproverGroup          string `json:"approverGroup,omitempty"`
+		MobileClientID         string `json:"mobileClientId,omitempty"`
+		CSRF                   string `json:"csrf,omitempty"`
+		AdminRole              string `json:"adminRole,omitempty"`
 		// Where the browser is sent to sign in. It is public (the redirect shows it), and
 		// the page asks it for an answer first so that an unreachable provider is reported.
 		Issuer string `json:"issuer,omitempty"`
@@ -423,9 +428,10 @@ func (a *authState) me(w http.ResponseWriter, r *http.Request) {
 	}
 	if ses := a.session(r); ses != nil {
 		a.tokMu.Lock()
-		t := a.tokens[ses.CSRF]
+		t, ok := a.tokens[ses.CSRF]
 		a.tokMu.Unlock()
 		out.SignedIn, out.Name, out.Admin, out.Approver, out.CSRF = true, ses.Name, ses.Admin, t.Approver, ses.CSRF
+		out.ApprovalSessionExpired = !ok || t.Access == ""
 	}
 	writeJSON(w, 200, out)
 }
@@ -529,6 +535,7 @@ func (a *authState) storeTokens(sid string, t userTokens) {
 		a.tokens = map[string]userTokens{}
 	}
 	a.tokens[sid] = t
+	a.saveSessionsLocked()
 }
 
 func (a *authState) deleteTokens(sid string) {
@@ -538,6 +545,7 @@ func (a *authState) deleteTokens(sid string) {
 	a.tokMu.Lock()
 	defer a.tokMu.Unlock()
 	delete(a.tokens, sid)
+	a.saveSessionsLocked()
 }
 
 func (a *authState) sessionAccessToken(ctx context.Context, sid string) (string, bool, []string, error) {
@@ -559,7 +567,18 @@ func (a *authState) sessionAccessToken(ctx context.Context, sid string) (string,
 	}
 	refreshed.Approver = t.Approver
 	refreshed.Groups = t.Groups
-	a.storeTokens(sid, refreshed)
+	refreshed.SessionExp = t.SessionExp
+	// A sign-out while the refresh was in flight must stay signed out.
+	a.tokMu.Lock()
+	_, still := a.tokens[sid]
+	if still {
+		a.tokens[sid] = refreshed
+		a.saveSessionsLocked()
+	}
+	a.tokMu.Unlock()
+	if !still {
+		return "", false, nil, errors.New("session expired; please sign in again")
+	}
 	return refreshed.Access, refreshed.Approver, refreshed.Groups, nil
 }
 

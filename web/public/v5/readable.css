@@ -1,0 +1,224 @@
+:root{--read-card:#fbfaff;--read-inner:#f0eefb;--read-scrim:rgba(238,236,250,.90);--read-border:rgba(45,30,95,.24);--read-code:#f7f7f8}
+html.dark{--read-card:#211a48;--read-inner:#2b2356;--read-scrim:rgba(24,17,54,.90);--read-border:rgba(255,255,255,.20);--read-code:#17171d}
+
+/* Sparse pages sit on a quiet surface below the navigation. */
+html #page:has(> .appr-stage),html #page:has(> .advbody),html #page:has(> .agents.ag-empty){isolation:isolate}
+html #page:has(> .appr-stage)::before,html #page:has(> .advbody)::before,html #page:has(> .agents.ag-empty)::before{
+ content:"";position:absolute;left:14px;right:14px;top:54px;bottom:10px;z-index:-1;pointer-events:none;
+ background:var(--read-scrim);border-radius:22px;
+}
+html.narrow #page:has(> .appr-stage)::before,html.narrow #page:has(> .advbody)::before,html.narrow #page:has(> .agents.ag-empty)::before{display:none}
+
+html #page > .pagehead{color:var(--ink)}
+html #page > .pagehead > .pagesub,html #page > .pagehead > h1{color:var(--ink)}
+html.narrow #page:has(> .appr-stage),html.narrow #page:has(> .advbody),html.narrow #page:has(> .agents.ag-empty){
+ background:var(--read-scrim);
+}
+html.narrow #page:not(:has(> .appr-stage)):not(:has(> .advbody)):not(:has(> .agents.ag-empty)) > .pagehead > .pagesub,
+html.narrow #page:not(:has(> .appr-stage)):not(:has(> .advbody)):not(:has(> .agents.ag-empty)) > .pagehead > h1{
+ background:var(--read-card);border-radius:10px;padding:3px 10px;
+}
+html #page .pagecrumbs .lvcrumbs,html #page .pagecrumbs .lvcrumbs:has(.lvnow:only-child){
+ background:var(--read-card);color:var(--ink);border:1px solid var(--read-border);
+ box-shadow:0 1px 3px rgba(20,16,48,.12);max-width:100%;padding:4px 10px;border-radius:10px;
+}
+html .lvcrumbs small,html .lvcrumbs .lvsep,html .lvcrumbs .lvup{color:var(--muted)}
+html .lvcrumbs .lvnow,html .lvcrumbs .lvnow b{color:var(--ink)}
+html .ctxchip{background:var(--read-card);color:var(--ink);border-color:var(--accent)}
+html .ctxchip,html .ctxchip button{color:var(--ink)}
+html .ctxchip button:hover,html .ctxchip button:focus-visible{background:var(--accent);color:#fff}
+html.dark .ctxchip button:hover,html.dark .ctxchip button:focus-visible{color:#1b1440}
+
+html #page .appr-empty-card.glass{
+ background:var(--read-card);color:var(--ink);border:1px solid var(--read-border);
+ margin:0;padding:20px 22px;max-width:100%;width:100%;text-align:left;
+ align-self:stretch;flex:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+html #page .appr-empty-card h2{color:var(--ink);white-space:normal}
+html #page .appr-empty-card .appr-primary-btn,html #page .appr-empty-card .appr-secondary-btn{margin-top:14px}
+html #page .appr-pane-list,html #page .appr-pane-detail,html #page .appr-history-wrap,html #page .appr-reconnect{
+ background:var(--read-card);color:var(--ink);border-color:var(--read-border);
+}
+html #page .appr-history-wrap{flex:0 1 auto}
+html:not(.narrow) #page > .appr-stage{overflow:auto}
+html #page > .advbody{scrollbar-gutter:stable}
+html #page #advchips{color:var(--ink);background:var(--read-card);border-radius:12px;padding:4px 10px}
+html #page .advbar > .row > select,html #page .advbar select{background:var(--read-card);color:var(--ink)}
+
+html .layer .modal{background:var(--read-card);color:var(--ink)}
+html .layer .modal .tile{background:var(--read-inner)}
+html #page > .agents,html #page > .events.ev-is-empty{
+ background:var(--read-card);
+}
+html #page .empty,html #page .ev-empty,html .layer .modal .empty,html .layer .modal .none,
+html #page .advempty.glass,#fxbody .fx-empty{
+ background:var(--read-inner);color:var(--ink);border:1px solid var(--read-border);
+ border-radius:10px;opacity:1;
+}
+html #page .advempty.glass{
+ height:auto;min-height:0;justify-content:flex-start;align-items:flex-start;
+ text-align:left;padding:20px 22px;margin:0;
+}
+html .layer .modal .empty{height:auto;min-height:56px;justify-content:flex-start;padding:12px 14px;text-align:left}
+html #page .agents.ag-empty .ag-empty-message{justify-content:flex-start;padding:0 12px;text-align:left}
+html #page .events .ev-empty{text-align:left;padding:10px 12px}
+html #page .advempty .muted,html #page .appr-empty-card .muted{color:var(--muted)}
+html #page .appr-empty-card code,html #page code.appr-code{
+ background:var(--read-inner);color:var(--ink);border-radius:4px;padding:1px 4px;
+}
+
+/* Explore tables keep their natural width and scroll inside their own card. */
+#fxbody .fx-scroll{
+ --fx-row:var(--read-card);
+ position:relative;overflow:auto;max-width:100%;background:var(--read-card);
+ border:1px solid var(--read-border);
+}
+#fxbody table.fx-t,#fxbody table.eg-t{
+ display:table;width:100%;min-width:100%;table-layout:auto;border-collapse:separate;
+ border-spacing:0;color:var(--ink);background:var(--read-card);
+}
+#fxbody table.eg-t thead,#fxbody table.eg-t tbody{display:table-row-group}
+#fxbody table.eg-t thead{position:static;display:table-header-group;width:auto;height:auto;overflow:visible;clip-path:none}
+#fxbody table.eg-t tr{display:table-row;width:auto;border:0;margin:0;padding:0;background:none}
+#fxbody table.eg-t td{display:table-cell;width:auto;text-align:left}
+#fxbody table.eg-t td[data-th]::before{content:none!important;display:none}
+#fxbody .fx-t th,#fxbody .fx-t td{
+ padding:7px 10px;border-bottom:1px solid var(--hair);
+ overflow-wrap:normal;word-break:normal;hyphens:manual;white-space:normal;
+ font-variant-numeric:tabular-nums;line-height:1.4;background:var(--fx-row);
+}
+#fxbody .fx-t th{
+ position:sticky;top:0;z-index:2;background:var(--read-inner);color:var(--muted);
+ min-width:min-content;vertical-align:bottom;
+}
+#fxbody .fx-t td,#fxbody .fx-t td *{overflow-wrap:normal;word-break:normal;hyphens:manual}
+#fxbody .fx-t .fx-keep,#fxbody .fx-t td.fx-nowrap{white-space:nowrap;font-variant-numeric:tabular-nums}
+#fxbody .fx-t .fx-prose{min-width:12ch}
+#fxbody .fx-t td.fx-long{min-width:22ch;max-width:42ch}
+#fxbody .fx-t .fx-status{min-width:88px}
+#fxbody .fx-t .fx-chip{
+ display:inline-block;white-space:nowrap;overflow-wrap:normal;word-break:normal;
+ border-radius:99px;padding:2px 9px;background:var(--read-card);
+}
+#fxbody .fx-t .fx-chip.fx-chip-long{white-space:normal;max-width:28ch}
+#fxbody input.fx-num[data-fxbudget]{
+ width:88px;min-width:88px;padding:4px 6px;font-variant-numeric:tabular-nums;
+}
+#fxbody .fx-t .fx-planning{width:1%}
+#fxbody .fx-t td .fx-bar{min-width:64px}
+#fxbody table.fx-t tr > :first-child{
+ position:sticky;left:0;z-index:1;box-shadow:1px 0 0 var(--read-border);
+}
+#fxbody table.fx-t thead tr > :first-child{z-index:4}
+#fxbody table.eg-t:not(.eg-hist) tr > :last-child{white-space:nowrap}
+/* Keep the actions within reach on screens wide enough to show them beside the first column. */
+@media(min-width:1200px){
+ #fxbody table.eg-t:not(.eg-hist) tr > :last-child{
+  position:sticky;right:0;z-index:1;box-shadow:-1px 0 0 var(--read-border);
+ }
+ #fxbody table.eg-t:not(.eg-hist) thead tr > :last-child{z-index:4}
+}
+@media(max-width:480px){
+ #fxbody .fx-t th,#fxbody .fx-t td{padding:6px 8px}
+}
+#fxbody .eg-t tr.eg-pending td{background:color-mix(in srgb,var(--amber) 10%,var(--read-card))}
+#fxbody .eg-state{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+#fxbody .eg-state-top{display:flex;align-items:center;gap:4px;white-space:nowrap}
+#fxbody .eg-detail,#fxbody .eg-agent{display:block;white-space:nowrap}
+#fxbody .eg-detail{font-size:11.5px;color:var(--muted)}
+#fxbody .eg-t td[data-th="Destination"] b{white-space:nowrap}
+#fxbody .eg-t td[data-th="Destination"] .eg-in{display:block;white-space:nowrap}
+#fxbody .eg-t tr.eg-revrow > td{position:static;box-shadow:none}
+
+#fxbody .fx-wfbox{overflow-x:auto;background:var(--read-card)}
+#fxbody .fx-wf{overflow-wrap:normal;word-break:normal}
+#fxbody .fx-wfn b,#fxbody .fx-wfn small,#fxbody .fx-row b,#fxbody .fx-row small{
+ overflow-wrap:normal;word-break:normal;hyphens:manual;
+}
+#fxbody .fx-wf > span{white-space:normal;font-variant-numeric:tabular-nums}
+#fxbody .fx-wf .fx-keep,#fxbody .fx-row .fx-keep{white-space:nowrap;font-variant-numeric:tabular-nums}
+#fxbody .fx-wf .fx-chip{white-space:nowrap;overflow-wrap:normal}
+#fxbody .fx-tile b,#fxbody .fx-tile small{white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+#fxbody .fx-tile b.fx-tile-long{white-space:normal}
+
+/* Code and diffs */
+:root{--code-add:rgba(22,150,90,.09);--code-del:rgba(210,45,65,.12);--code-add-ink:#08603f;--code-del-ink:#a30d25}
+html.dark{--code-add:rgba(79,224,166,.10);--code-del:rgba(255,110,125,.15);--code-add-ink:#6ee7b8;--code-del-ink:#ffabb2}
+html .fx-code{margin:10px 0;border:1px solid var(--read-border);border-radius:10px;overflow:hidden;background:var(--read-code);max-width:100%;min-width:0}
+html .fx-code-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px 5px 12px;border-bottom:1px solid var(--hair);background:var(--read-card);color:var(--muted);font-size:12px}
+html .fx-code-foot{padding:6px 10px;border-top:1px solid var(--hair);background:var(--read-card)}
+html .fx-code > pre.fx-pre,html .fx-code > pre.fx-diff,html .fx-code > pre.eg-diff,html .fx-code > pre.yaml,html .fx-code > pre.appr-args,html .fx-code > pre.fix-diff,html .fx-code > pre.fix-yaml,html .fx-code > pre.fix-cmd{
+ margin:0;background:var(--read-code);color:var(--ink);border:0;border-radius:0;
+ font:12px/1.6 "JetBrains Mono Variable",ui-monospace,SFMono-Regular,Menlo,monospace;
+ padding:8px 0;max-height:none;max-width:100%;overflow:auto;white-space:pre;
+ overflow-wrap:normal;word-break:normal;tab-size:2;
+}
+html .fx-code pre .fx-code-line{
+ display:flex;align-items:flex-start;width:max-content;min-width:100%;box-sizing:border-box;
+ background:transparent;color:var(--ink);font-weight:400;padding:0 12px 0 0;margin:0;
+}
+html .fx-code pre .fx-code-line.add{background:var(--code-add)}
+html .fx-code pre .fx-code-line.del{background:var(--code-del)}
+html .fx-code .fx-code-gutter{
+ position:sticky;left:0;flex:0 0 32px;width:32px;align-self:stretch;text-align:center;
+ user-select:none;-webkit-user-select:none;color:var(--muted);background:var(--read-code);
+ border-right:1px solid var(--hair);margin-right:10px;
+}
+html .fx-code .add .fx-code-gutter{color:var(--code-add-ink);background:linear-gradient(var(--code-add),var(--code-add)),var(--read-code);font-weight:700}
+html .fx-code .del .fx-code-gutter{color:var(--code-del-ink);background:linear-gradient(var(--code-del),var(--code-del)),var(--read-code);font-weight:700}
+html .fx-code .h .fx-code-text{color:var(--muted);font-weight:600}
+html .fx-code .at .fx-code-text{color:var(--accent)}
+html .fx-code .fx-code-text{white-space:pre;flex:1 0 auto}
+html .fx-code .fx-code-line[hidden]{display:none}
+
+html.a11y,html.a11y body{--read-card:#fff;--read-inner:#fff;--read-scrim:#e9ebf1;--read-code:#fff}
+html.a11y.dark,html.a11y.dark body{--read-card:#0d0920;--read-inner:#0d0920;--read-scrim:#0d0920;--read-code:#0d0920}
+
+html .fx-code pre .fx-code-line > span{
+ display:block;width:auto;min-width:0;box-sizing:border-box;
+}
+html .fx-code pre .fx-code-line > .fx-code-gutter{flex:0 0 36px;width:36px;min-width:36px}
+html .fx-code pre .fx-code-line > .fx-code-text{flex:1 0 auto;width:auto}
+#fxbody .fx-t th .fx-keep{white-space:nowrap}
+@media(min-width:951px) and (max-width:1199px){
+ #fxbody .eg-t:not(.eg-hist) th,#fxbody .eg-t:not(.eg-hist) td{padding:7px 6px;font-size:12px}
+ #fxbody .eg-seg .fx-btn{padding:4px 7px}
+}
+
+html .fx-code pre .fx-code-line{width:100%;min-width:100%}
+html .fx-code pre .fx-code-line > .fx-code-text{
+ flex:1 1 0;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;
+ padding-left:var(--code-indent,2ch);text-indent:calc(-1 * var(--code-indent,2ch));
+ box-sizing:border-box;
+}
+html .layer .modal .fx-code{text-align:left}
+#fxbody table.eg-t:not(.eg-hist) td[data-th="Last seen"]{white-space:normal}
+#fxbody .eg-state-top{width:max-content}
+
+
+/* The action column stays at the right edge while the rest of the table scrolls. */
+#fxbody table.eg-t:not(.eg-hist) tr > td:last-child,
+#fxbody table.eg-t:not(.eg-hist) tr > th:last-child{
+ position:sticky;right:0;z-index:1;box-shadow:-1px 0 0 var(--read-border);
+}
+#fxbody table.eg-t:not(.eg-hist) thead tr > th:last-child{z-index:4}
+@media(max-width:700px){
+ #fxbody table.eg-t:not(.eg-hist) tr > :first-child{position:static;box-shadow:none}
+}
+#fxbody table.eg-t:not(.eg-hist) tr.eg-revrow > td:last-child{position:static;box-shadow:none}
+@media(min-width:941px) and (max-width:1199px){
+ html #fx{grid-template-columns:172px minmax(0,1fr)}
+ html #fxbody{padding-left:18px;padding-right:18px}
+}
+/* Scrollbars remain visible so a table that is wider than its card can be moved sideways. */
+#fxbody .fx-scroll{scrollbar-width:thin;scrollbar-color:var(--read-border) transparent}
+
+/* Desktop canvas: the same surface behind the heading and the content below it. */
+html:not(.narrow) #stage:has(> #page > .appr-stage),
+html:not(.narrow) #stage:has(> #page > .advbody),
+html:not(.narrow) #stage:has(> #page > .agents.ag-empty){
+ background:var(--read-scrim);
+}
+html:not(.narrow) #page:has(> .appr-stage)::before,
+html:not(.narrow) #page:has(> .advbody)::before,
+html:not(.narrow) #page:has(> .agents.ag-empty)::before{display:none}

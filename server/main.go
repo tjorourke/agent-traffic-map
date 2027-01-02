@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -82,6 +83,10 @@ func main() {
 	app := &Server{KagentUIURL: kagentUI, Builder: builder, Recorder: &Recorder{dir: dir, builder: builder}, TempoURL: tempo, Static: static, History: &History{CH: ch, LokiURL: loki}}
 	app.status = newStatusState(dir)
 	app.approvals = newApprovalState(dir)
+	app.auth = newAuthState()
+	if app.auth.configured() && os.Getenv("AUTH_SESSION_KEY") != "" {
+		app.auth.persistSessions(filepath.Join(dir, "agent-flow-ui-sessions.enc"))
+	}
 	go app.runSnapshots(ctx, dir)
 	// The sources need a moment, or the first look reads as everything resolved.
 	go app.runStatus(ctx, 30*time.Second)
