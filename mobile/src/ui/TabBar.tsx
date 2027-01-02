@@ -5,6 +5,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { tone } from '../shared/palette'
+import { useApprovals } from '../approvals-state'
 import { useStore } from '../state'
 import { SPRING, tick, useCalm } from './motion'
 import { font, useTheme } from './theme'
@@ -14,6 +15,7 @@ const TABS = [
   { href: '/alerts', label: 'Alerts' },
   { href: '/agents', label: 'Agents' },
   { href: '/workers', label: 'Workers' },
+  { href: '/approvals', label: 'Approvals' },
 ] as const
 
 function Badge({ count, color, ink }: { count: number; color: string; ink: string }) {
@@ -36,8 +38,10 @@ export function TabBar() {
   const path = usePathname()
   const { snapshot } = useStore()
   const open = snapshot?.alerts.filter((a) => !a.resolved).length ?? 0
+  const approvals = useApprovals()
+  const waiting = ((approvals.gate === 'ok' || approvals.gate === 'sample') ? approvals.pending.length : 0) + (approvals.reconnects?.length ?? 0)
   // Settings and what it opens belong to the cog in the header, so no tab is lit there.
-  const active = path.startsWith('/alert') ? '/alerts' : path.startsWith('/agent') ? '/agents' : path
+  const active = path.startsWith('/alert/') ? '/alerts' : path.startsWith('/approval/') ? '/approvals' : path.startsWith('/agent') ? '/agents' : path
   const [slots, setSlots] = useState<Record<string, { x: number; w: number }>>({})
   const x = useSharedValue(0)
   const w = useSharedValue(0)
@@ -75,9 +79,10 @@ export function TabBar() {
             <Pressable key={t.href} testID={`tab-${t.label.toLowerCase()}`} accessibilityRole="tab" accessibilityState={{ selected: on }}
               onLayout={(e) => { const { x: lx, width } = e.nativeEvent.layout; setSlots((s) => (s[t.href]?.x === lx && s[t.href]?.w === width ? s : { ...s, [t.href]: { x: lx, w: width } })) }}
               onPress={() => { if (!on) tick(); router.replace(t.href) }}
-              style={{ flex: 1, maxWidth: 220, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 }}>
-              <Text numberOfLines={1} allowFontScaling={false} style={{ fontFamily: on ? font.bold : font.medium, fontSize: 14.5, color: on ? p.accent : p.muted }}>{t.label}</Text>
+              style={{ flex: 1, maxWidth: 220, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4, paddingHorizontal: 2 }}>
+              <Text numberOfLines={1} allowFontScaling={false} style={{ fontFamily: on ? font.bold : font.medium, fontSize: 13, color: on ? p.accent : p.muted }}>{t.label}</Text>
               {t.href === '/alerts' && open > 0 && snapshot ? <Badge count={open} color={tone(p, snapshot.health).band} ink={p.dark ? '#141517' : '#fff'} /> : null}
+              {t.href === '/approvals' && waiting > 0 ? <Badge count={waiting} color={p.bandAmber} ink={p.dark ? '#141517' : '#fff'} /> : null}
             </Pressable>
           )
         })}
